@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The end-of-run gift scan: the shelf pages are captured until the bottom
-and named off the shop, and the run record gets the result."""
+and named off the shop, and the run record gets the result, after the
+record when the naming outlasts the wait at the end of the run."""
 import threading
 import types
 
@@ -31,6 +32,27 @@ def test_a_single_page_shelf_is_one_frame(monkeypatch):
     assert len(S._capture_shelf(1083)) == 1
 
 
+def _naming(monkeypatch):
+    """The scan's hand-over, stubbed: what reached the record now and what
+    followed it, and a naming job started the way scan_run_gifts does."""
+    sent = {"now": [], "late": []}
+    monkeypatch.setattr(S.tele, "gifts", lambda items: sent["now"].append(items))
+    monkeypatch.setattr(S.tele, "late_gifts",
+                        lambda items, at: sent["late"].append((items, at)))
+    monkeypatch.setitem(S._GIFT_SCAN, "job", None)
+    monkeypatch.setitem(S._GIFT_SCAN, "late", None)
+
+    def start(frames):
+        job = {"items": None, "late": False, "at": 123.0}
+        job["thread"] = threading.Thread(
+            target=S._name_shelf_later,
+            args=(frames, S.REG["fuse_shelf"], 1.0, {"holder"}, ["Blanket"], job))
+        S._GIFT_SCAN["job"] = job
+        job["thread"].start()
+        return job
+    return sent, start
+
+
 def test_the_shelf_is_named_off_the_shop_and_handed_to_the_run_record(monkeypatch):
     frames = [np.zeros((482, 790, 3), np.uint8)]
     monkeypatch.setattr(S, "amplify", lambda img: img)
@@ -38,14 +60,42 @@ def test_the_shelf_is_named_off_the_shop_and_handed_to_the_run_record(monkeypatc
     monkeypatch.setattr(S.LocateRGB, "try_locate",
                         lambda *a, **k: (_ for _ in ()).throw(S.gui.ImageNotFoundException()))
     monkeypatch.setattr(S, "_badge_level", lambda crop, comp=1.0: 2)     # the ++ badge
-    emitted = []
-    monkeypatch.setattr(S.tele, "gifts", lambda items: emitted.append(items))
-    S._GIFT_SCAN.update(thread=None, items=None)
-    assert S.finish_gift_scan() == [] and emitted == []                  # nothing pending
-    worker = threading.Thread(target=S._name_shelf_later,
-                              args=(frames, S.REG["fuse_shelf"], 1.0, {"holder"}, ["Blanket"]))
-    S._GIFT_SCAN["thread"] = worker
-    worker.start()
+    sent, start = _naming(monkeypatch)
+    assert S.finish_gift_scan() == [] and sent["now"] == []              # nothing pending
+    start(frames)
     assert S.finish_gift_scan(timeout=10) == [("Blanket", 2)]
-    assert emitted == [[("Blanket", 2)]]
-    assert S.finish_gift_scan() == []                                     # handed over once
+    assert sent["now"] == [[("Blanket", 2)]]
+    S.late_gift_scan()
+    assert S.finish_gift_scan() == [] and sent["late"] == []             # handed over once
+
+
+def test_gifts_still_being_named_follow_the_record(monkeypatch):
+    """The VM names a shelf in two to four minutes; the run waits 20 s."""
+    gate = threading.Event()
+
+    def slow(*_a):
+        gate.wait(10)
+        return [("Blanket", 2)]
+    monkeypatch.setattr(S, "_name_shelf", slow)
+    sent, start = _naming(monkeypatch)
+    job = start([None])
+    assert S.finish_gift_scan(timeout=0.05) == [] and sent["now"] == []
+    S.late_gift_scan()                                  # the record has gone out
+    assert sent["late"] == []
+    gate.set()
+    job["thread"].join(5)
+    assert sent["late"] == [([("Blanket", 2)], 123.0)] and sent["now"] == []
+    assert S._GIFT_SCAN == {"job": None, "late": None}
+
+
+def test_gifts_named_between_the_wait_and_the_record_follow_it_at_once(monkeypatch):
+    gate = threading.Event()
+    monkeypatch.setattr(S, "_name_shelf", lambda *_a: gate.wait(10) and [("Blanket", 1)])
+    sent, start = _naming(monkeypatch)
+    job = start([None])
+    assert S.finish_gift_scan(timeout=0.05) == []
+    gate.set()
+    job["thread"].join(5)
+    assert sent["late"] == []                           # the record has not gone out
+    S.late_gift_scan()
+    assert sent["late"] == [([("Blanket", 1)], 123.0)] and sent["now"] == []

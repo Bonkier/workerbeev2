@@ -118,6 +118,15 @@ def gifts(items):
                      for n, u in items]})
 
 
+def late_gifts(items, at):
+    """The end-of-run gift inventory named after its run's record went out
+    without it; the GUI hands it to the first record written after `at`,
+    the time of the scan."""
+    _emit({"kind": "late_gifts", "at": float(at),
+           "items": [{"name": str(n), "level": int(u), "uptied": bool(u)}
+                     for n, u in items]})
+
+
 def reset():
     """Clear transient overlay state at run start/end."""
     _emit({"kind": "reset"})

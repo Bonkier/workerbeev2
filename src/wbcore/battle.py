@@ -755,8 +755,10 @@ def fight(lux=False):
 
         if now.button("RetryStage"):
             attempts += 1
+            p.RUN_BATTLES_LOST = int(getattr(p, "RUN_BATTLES_LOST", 0) or 0) + 1
             if attempts >= 3:
-                logging.info("Got stuck in hard battle")
+                logging.info("Got stuck in hard battle (run battles lost: %d)",
+                             p.RUN_BATTLES_LOST)
                 if not p.RESTART:
                     wait_while_condition(lambda: not now.button("Confirm_retry", method=cv2.TM_SQDIFF_NORMED), lambda: win_click(1200, 400), interval=1, timer=3)
                     gui.press("space")
@@ -778,7 +780,8 @@ def fight(lux=False):
                 wait_while_condition(lambda: not now.button("Confirm_retry", method=cv2.TM_SQDIFF_NORMED), lambda: win_click(1200, 530), interval=1, timer=3)
                 gui.press("space")
                 loading_halt()
-                logging.info(f"Re-attempting the battle (attempt {attempts + 1})")
+                logging.info("Re-attempting the battle (attempt %d, run "
+                             "battles lost: %d)", attempts + 1, p.RUN_BATTLES_LOST)
                 if p.RUN_SCRIPT == "hollow":
                     p.HOLLOW_TURN = 0
 

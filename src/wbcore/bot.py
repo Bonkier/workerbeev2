@@ -7,7 +7,8 @@ from .event import event
 from .pack import pack
 from .move import move
 from .grab import grab_card, grab_EGO, confirm, get_adversity
-from .shop import shop, finish_gift_scan, snapshot_runwide
+from .shop import (shop, finish_gift_scan, late_gift_scan, snapshot_runwide,
+                   start_skill_swaps)
 from .lux import grind_lux, check_enkephalin
 from .teams import TEAMS, HARD
 from .utils import params as p
@@ -818,6 +819,7 @@ def main_loop():
     error = 0
     last_error = 0
     stuck_dumped = False
+    forfeited = False
     ck = False
     p.MOVE_ANIMATION = False
     p.LVL = 1
@@ -825,6 +827,7 @@ def main_loop():
         if getattr(p, "STUCK_FORFEIT", False):
             p.STUCK_FORFEIT = False
             _forfeit_stuck_run()
+            forfeited = True
             continue
 
         wait_while_condition(lambda: now.button("connecting"), timer=60)
@@ -860,8 +863,9 @@ def main_loop():
             return True
 
         if now.button("defeat"):
-            p.RUN_BATTLES_LOST = int(
-                getattr(p, "RUN_BATTLES_LOST", 0) or 0) + 1
+            if not forfeited:       # fight() counted the defeats behind it
+                p.RUN_BATTLES_LOST = int(
+                    getattr(p, "RUN_BATTLES_LOST", 0) or 0) + 1
             logging.info('Run Failed (run battles lost: %d)',
                          p.RUN_BATTLES_LOST)
             dungeon_fail()
@@ -1086,18 +1090,20 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
         for k, v in (settings.get('pack_search_floors') or {}).items() if v
     }
 
-    # Skill Replacement. REMAINING is deep-copied so shop can decrement without
-    # mutating the source; per-visit counters reset so nothing leaks across runs.
+    # Skill Replacement. REPEATS holds each swap's count for one run, and
+    # every run spends its own copy (start_skill_swaps); per-visit counters
+    # reset so nothing leaks across runs.
     sr_cfg = settings.get('skill_replace', {}) or {}
     p.SKILL_REPLACE_ACTIVE = {n for n in (sr_cfg.get('active') or [])}
     p.SKILL_REPLACE_ORDER = {
         n: list(order)
         for n, order in (sr_cfg.get('order') or {}).items()
     }
-    p.SKILL_REPLACE_REMAINING = {
+    p.SKILL_REPLACE_REPEATS = {
         n: dict(caps)
         for n, caps in (sr_cfg.get('repeats') or {}).items()
     }
+    start_skill_swaps()
     p.SKILL_REPLACE_SKIP_FLOORS = {int(f) for f in (sr_cfg.get('skip_floors') or [])}
     p.SKILL_REPLACE_USED_THIS_SHOP = 0
     p.SKILL_REPLACE_SINNERS_THIS_SHOP = set()
@@ -1202,6 +1208,7 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
                     p.RUN_GIFTS_SCANNED = False
                     p.CUSTOM_ENHANCE_DONE = {}
                     p.CUSTOM_FUSE_DONE = set()
+                    start_skill_swaps()
                     p.RUN_HELD = set()
                     p.PACK_STUCK = {"level": None, "fails": 0}
                     try:
@@ -1223,6 +1230,7 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
                     tele.run_result(completed, duration=time.time() - run_t0,
                                     team=(p.TEAM[0] if p.TEAM else ""),
                                     mode="mirror")
+                    late_gift_scan()        # still being named: they follow the record
                     if not completed:
                         # "Retry count on defeat" (General tab): 0 keeps the
                         # historical retry-forever; N gives up after N retries

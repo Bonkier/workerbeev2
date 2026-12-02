@@ -250,11 +250,15 @@ def rectangle(image, point1, point2, color, type):
 
 def debug_dir():
     """Update-surviving failure-dump folder: %LOCALAPPDATA%/WorkerBee/debug,
+    or the log mirror's debug folder when there is one (datadir.mirror_dir),
     falling back to tempdir. Created on demand."""
     import os
     import tempfile
+    from .datadir import mirror_dir
+    mirror = mirror_dir()
     base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-    path = os.path.join(base, "WorkerBee", "debug")
+    path = (os.path.join(mirror, "debug") if mirror
+            else os.path.join(base, "WorkerBee", "debug"))
     try:
         os.makedirs(path, exist_ok=True)
         return path

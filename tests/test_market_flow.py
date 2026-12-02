@@ -357,6 +357,72 @@ def test_tier_1_gifts_no_craft_uses_are_sold_when_the_cost_is_short(shop_screen)
     assert S._spare_tier1({4: 1, 3: 1, 1: 1}, [4, 4]) == 0
 
 
+def test_the_spare_tier_1s_go_before_a_craft_is_given_up(shop_screen, monkeypatch):
+    """The VM's run 4, floor 4: the trip began with the cost for Fragment
+    of Decay, the shelf's prices and four refreshes took it, and the last
+    tier 2 was short with 396 cost and 300 kept back for Clear Mirror's
+    ++. The four tier 1s no craft uses are sold then, not after."""
+    log = shop_screen
+    calls = []
+
+    def raise_cost(target, limit):
+        calls.append((target, limit))
+        sold = 0
+        while log["funds"] < target and sold < limit:
+            log["funds"] += 75
+            sold += 1
+    monkeypatch.setattr(p, "BUFF", [1] + [0] * 9)          # one free refresh
+    log["funds"] = 1100                                     # the fuel reckoned: 1000
+    log["shelves"] = ([{1: [], 2: [], 3: [(20, 20)]}] + _dull(3)
+                      + [{1: [], 2: [], 3: [(21, 21)]}, {1: [], 2: [(12, 12)], 3: []}])
+    log["price"] = {(20, 20): 300, (21, 21): 314, (12, 12): 200}
+    have = {1: 4, 2: 0, 3: 0, 4: 0}
+    assert S._buy_fuel(have, [DECAY], T4, keep={DECAY: 300}, raise_cost=raise_cost,
+                       paid_for=lambda name: True) == (None, [])
+    assert calls == [(300 + 200 + (60 + 75 + 90) + 40, 4)]
+    assert log["clicks"] == [(20, 20), (21, 21), (12, 12)]
+    assert have[1] == 0 and have[2] == 1 and have[3] == 2
+    assert log["refresh"] == 5 and log["funds"] == 396 + 4 * 75 - 60 - 200
+    # Once a trip: the shelves after the sale show nothing, and the trip
+    # ends when a refresh would leave less than a tier 2 costs.
+    log["shelves"], log["at"], log["refresh"], log["clicks"] = (
+        [{1: [], 2: [], 3: [(20, 20)]}] + _dull(3) + [{1: [], 2: [], 3: [(21, 21)]}], 0, 0, [])
+    log["funds"], calls[:] = 1100, []
+    p.SHELF_REFRESHES = 0
+    have = {1: 4, 2: 0, 3: 0, 4: 0}
+    short, _got = S._buy_fuel(have, [DECAY], T4, keep={DECAY: 300},
+                              raise_cost=raise_cost, paid_for=lambda name: True)
+    assert short == (DECAY, {3: 0, 2: 1}) and len(calls) == 1
+    assert log["refresh"] == 6 and log["funds"] == 396 + 300 - 60 - 75
+    # Without a way to sell, or where the floor spends no cost on the
+    # craft, it stops as before.
+    log["shelves"], log["at"], log["refresh"], log["clicks"] = (
+        [{1: [], 2: [], 3: [(20, 20)]}] + _dull(3) + [{1: [], 2: [], 3: [(21, 21)]}], 0, 0, [])
+    log["funds"], calls[:] = 1100, []
+    p.SHELF_REFRESHES = 0
+    short, _got = S._buy_fuel({1: 4, 2: 0, 3: 0, 4: 0}, [DECAY], T4, keep={DECAY: 300})
+    assert short == (DECAY, {3: 0, 2: 1}) and log["funds"] == 396
+    assert S._spare_tier1({1: 4, 2: 0, 3: 2, 4: 0}, [4]) == 4
+
+
+def test_the_fuse_menu_gets_a_second_try_after_buying(monkeypatch):
+    opens = iter([False, True])
+    closed, dumps = [], []
+    monkeypatch.setattr(S, "_open_fuse_menu", lambda: next(opens))
+    monkeypatch.setattr(S, "close_panel", lambda: closed.append(1))
+    monkeypatch.setattr(S, "dump_template_diag",
+                        lambda tag, *names, **k: dumps.append((tag, names)))
+    monkeypatch.setattr(p, "SUPER", "shop")
+    assert S._reopen_fuse_menu() and closed == [1] and dumps == []
+
+    def stuck():
+        raise RuntimeError("Verification failed after 3 retries.")
+    tries = iter([stuck, lambda: False])
+    monkeypatch.setattr(S, "_open_fuse_menu", lambda: next(tries)())
+    assert not S._reopen_fuse_menu()
+    assert closed == [1, 1] and dumps == [("fuse_reopen", ("shop", "fuse", "keywordSel"))]
+
+
 def test_sell_takes_only_the_tiers_and_the_number_asked_for(monkeypatch):
     state = {"funds": 100, "passes": []}
 

@@ -3,21 +3,22 @@
 persistent run log (see stats.py). refresh_stats() is called by the
 RunCoordinator whenever a run finishes, and on show.
 
-Two tabs: "Runs" (overview tiles + per-run history, each report expandable
-to show the packs chosen and each floor's clear time) and "Overall stats"
-(per floor, the packs ranked by fastest average clear time)."""
+Two tabs: "Runs" (overview tiles + per-run history, each run drawn as a bar
+of its floors and expandable to the packs chosen and each floor's clear
+time) and "Overall stats" (per floor, the packs ranked by fastest average
+clear time)."""
 
 import csv
 import datetime as _dt
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt
 from PySide6.QtWidgets import (
     QFileDialog, QHBoxLayout, QLabel, QMessageBox, QScrollArea, QSizePolicy,
-    QToolButton, QVBoxLayout, QWidget,
+    QToolButton, QToolTip, QVBoxLayout, QWidget,
 )
 
 
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QFontMetrics, QIcon, QPainter, QPen, QPixmap
 
 from . import stats
 
@@ -112,10 +113,10 @@ from .copy import STATS_HISTORY_EMPTY, STATS_PACKS_EMPTY
 from .theme import Colors, Sizing
 from .widgets import (
     AnimatedStack, Card, ElidedLabel, GhostButton, HRule, IconlessTabBar,
-    PageHeader, StatTiles, humanize_pack,
+    LinkButton, PageHeader, StatTiles, humanize_pack,
 )
 
-_MAX_HISTORY_ROWS = 14
+_HISTORY_PAGE = 25     # runs the history shows, and adds per "Show more"
 _MAX_RANK_ROWS = 8     # packs shown per floor in Overall stats
 
 
@@ -184,7 +185,7 @@ class StatsPage(QWidget):
             ("Runs completed", "0"),
             ("Failed runs", "0 / 0"),
             ("Average duration", "0m 0s"),
-            ("Total grind time", "0h 0m", True),
+            ("Total grind time", "0h 0m"),
         ], parent=overview)
         overview.body.addWidget(self._tiles)
         v.addWidget(overview)
@@ -197,8 +198,17 @@ class StatsPage(QWidget):
             STATS_HISTORY_EMPTY,
             w, objectName="inlineHint",
         )
+        self._history_empty.setWordWrap(True)
         self._history_body.addWidget(self._history_empty)
         history.body.addLayout(self._history_body)
+        # View all on the Dashboard lands here, so the list reaches every
+        # run, a page at a time.
+        self._history_runs = []
+        self._shown = _HISTORY_PAGE
+        self._more = LinkButton("", history)
+        self._more.clicked.connect(self._show_more)
+        self._more.setVisible(False)
+        history.body.addWidget(self._more, 0, Qt.AlignmentFlag.AlignLeft)
         v.addWidget(history)
         v.addStretch(1)
         return w
@@ -245,14 +255,40 @@ class StatsPage(QWidget):
 
     def _rebuild_history(self):
         self._clear(self._history_body)
-        runs = list(reversed(stats.load_runs()))[:_MAX_HISTORY_ROWS]
-        if not runs:
-            self._history_body.addWidget(QLabel(
-                STATS_HISTORY_EMPTY,
-                self, objectName="inlineHint"))
+        self._history_runs = list(reversed(stats.load_runs()))
+        if not self._history_runs:
+            self._shown = _HISTORY_PAGE
+            empty = QLabel(STATS_HISTORY_EMPTY, self, objectName="inlineHint")
+            empty.setWordWrap(True)
+            self._history_body.addWidget(empty)
+            self._update_more()
             return
-        for r in runs:
-            self._history_body.addWidget(_HistoryRow(r, self))
+        shown = self._history_runs[:self._shown]
+        scale = run_scale(shown)
+        for r in shown:
+            self._history_body.addWidget(_HistoryRow(r, self, scale=scale))
+        self._update_more()
+
+    def _history_rows(self) -> list:
+        items = (self._history_body.itemAt(i)
+                 for i in range(self._history_body.count()))
+        return [it.widget() for it in items
+                if isinstance(it.widget(), _HistoryRow)]
+
+    def _update_more(self):
+        left = len(self._history_runs) - self._shown
+        self._more.setVisible(left > 0)
+        if left > 0:
+            self._more.setText("Show %d more" % min(left, _HISTORY_PAGE))
+
+    def _show_more(self):
+        start, self._shown = self._shown, self._shown + _HISTORY_PAGE
+        scale = run_scale(self._history_runs[:self._shown])
+        for row in self._history_rows():
+            row.strip.set_scale(scale)
+        for r in self._history_runs[start:self._shown]:
+            self._history_body.addWidget(_HistoryRow(r, self, scale=scale))
+        self._update_more()
 
     def _rebuild_overall(self):
         self._clear(self._overall_body)
@@ -442,11 +478,167 @@ class _Lamp(QWidget):
         p.end()
 
 
-class _HistoryRow(QWidget):
-    """One run in the history list: result lamp, team, duration, age, plus a
-    'details' expander showing the packs chosen and each floor's time."""
+def _floor_time(run: dict) -> float:
+    """Seconds a run spent on its floors: the length its bar is drawn at."""
+    return sum(max(0.0, float(f.get("duration", 0) or 0))
+               for f in (run.get("floors") or []) if isinstance(f, dict))
 
-    def __init__(self, run: dict, parent: QWidget | None = None):
+
+def run_scale(runs) -> float:
+    """The floor time of the longest run in a list, which every bar in that
+    list is drawn against."""
+    return max((_floor_time(r) for r in runs), default=0.0)
+
+
+def _mark_tone() -> str:
+    """A neutral for chart marks: as dim as still stands 3:1 off the
+    lightest surface a row sits on, the floor for a mark that carries
+    meaning, so the bars stay quieter than the text beside them."""
+    from .themes import _mix, contrast
+    toward = 0.7
+    while toward > 0:
+        tone = _mix(Colors.TEXT_SECONDARY, Colors.BG_BASE, toward)
+        if contrast(tone, Colors.BG_OVERLAY) >= 3.0:
+            return tone
+        toward -= 0.05
+    return Colors.TEXT_SECONDARY
+
+
+class _RunStrip(QWidget):
+    """A run drawn as its floors: one block per floor, as long as the floor
+    took, on the scale its list shares, so runs read against each other down
+    the list. The floor a lost run ended on is red. Pointing at a block names
+    the floor, its pack and its time."""
+
+    WIDTH = 200
+    _H = 16
+    _BAR = 6
+    _GAP = 2
+    _MIN = 3
+    _SLOTS = 5          # floors in a Mirror Dungeon; their gaps are set aside
+
+    def __init__(self, run: dict, scale: float, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.floors = [f for f in (run.get("floors") or []) if isinstance(f, dict)]
+        self.lost = not run.get("completed")
+        self._scale = float(scale or 0.0)
+        self._hover = -1
+        self.setFixedSize(self.WIDTH, self._H)
+        self.setMouseTracking(True)
+
+    def set_scale(self, scale: float):
+        self._scale = float(scale or 0.0)
+        self.update()
+
+    def refresh_theme(self):
+        self.update()
+
+    def spans(self) -> list:
+        """(x, width) of each floor's block, left to right."""
+        usable = self.WIDTH - self._GAP * (self._SLOTS - 1)
+        scale = max(self._scale, _floor_time({"floors": self.floors}), 1.0)
+        px = lambda t: int(round(t / scale * usable))
+        out, done, shift = [], 0.0, 0
+        for i, f in enumerate(self.floors):
+            took = max(0.0, float(f.get("duration", 0) or 0))
+            x = px(done) + i * self._GAP + shift
+            w = px(done + took) + i * self._GAP + shift - x
+            if w < self._MIN:
+                shift += self._MIN - w
+                w = self._MIN
+            w = min(w, self.WIDTH - x)
+            if w <= 0:
+                break
+            out.append((x, w))
+            done += took
+        return out
+
+    def ended_here(self, i: int) -> bool:
+        return self.lost and i == len(self.floors) - 1
+
+    def floor_text(self, i: int) -> str:
+        f = self.floors[i]
+        pack = str(f.get("pack", ""))
+        took = stats.fmt_duration(f.get("duration", 0))
+        if pack == "Restart":
+            return "Restarted  ·  %s" % took
+        text = "Floor %s  ·  %s  ·  %s" % (
+            f.get("floor") or "?", humanize_pack(pack) or "(skipped)", took)
+        return text + ("\nThe run ended here." if self.ended_here(i) else "")
+
+    def index_at(self, x: float) -> int:
+        half = self._GAP / 2.0
+        for i, (sx, w) in enumerate(self.spans()):
+            if sx - half <= x < sx + w + half:
+                return i
+        return -1
+
+    def colour(self, i: int) -> QColor:
+        if self.ended_here(i):
+            red = QColor(Colors.ERROR)
+            return red.lighter(125) if i == self._hover else red
+        if str(self.floors[i].get("pack", "")) == "Restart":
+            return QColor(Colors.TEXT_DISABLED)
+        return QColor(Colors.TEXT_SECONDARY if i == self._hover
+                      else _mark_tone())
+
+    def paintEvent(self, _event):
+        from .skins import is_voxel
+        spans = self.spans()
+        if not spans:
+            return
+        p = QPainter(self)
+        p.setPen(Qt.PenStyle.NoPen)
+        voxel = is_voxel()
+        if not voxel:
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        y = (self.height() - self._BAR) // 2
+        for i, (x, w) in enumerate(spans):
+            if voxel:
+                p.fillRect(x, y, w, self._BAR, self.colour(i))
+            else:
+                p.setBrush(self.colour(i))
+                p.drawRoundedRect(QRectF(x, y, w, self._BAR), 2, 2)
+        p.end()
+
+    def mouseMoveEvent(self, event):
+        i = self.index_at(event.position().x())
+        if i != self._hover:
+            self._hover = i
+            self.update()
+            if i < 0:
+                QToolTip.hideText()
+            elif QToolTip.isVisible():
+                QToolTip.showText(event.globalPosition().toPoint(),
+                                  self.floor_text(i), self)
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event):
+        if self._hover != -1:
+            self._hover = -1
+            self.update()
+        super().leaveEvent(event)
+
+    def event(self, event):
+        if event.type() == QEvent.Type.ToolTip:
+            i = self.index_at(event.pos().x())
+            if i >= 0:
+                QToolTip.showText(event.globalPos(), self.floor_text(i), self)
+            else:
+                QToolTip.hideText()
+                event.ignore()
+            return True
+        return super().event(event)
+
+
+class _HistoryRow(QWidget):
+    """One run in the history list: result lamp, team, the run drawn as its
+    floors, duration, age, plus a 'details' expander showing the packs chosen
+    and each floor's time. `scale` is the floor time of the list's longest
+    run, so every row's bar is drawn against the same length."""
+
+    def __init__(self, run: dict, parent: QWidget | None = None,
+                 scale: float | None = None):
         super().__init__(parent)
         col = QVBoxLayout(self)
         col.setContentsMargins(0, Sizing.SPACE_XXS, 0, Sizing.SPACE_XXS)
@@ -474,23 +666,34 @@ class _HistoryRow(QWidget):
         self._after_name = row.count()
         row.addStretch(1)
 
+        # The bar and the numbers after it keep fixed widths, so every row's
+        # bar starts at the same x and the lengths compare down the list.
+        self.strip = _RunStrip(
+            run, run_scale([run]) if scale is None else scale, top)
+        row.addWidget(self.strip, 0, Qt.AlignmentFlag.AlignVCenter)
+        row.addSpacing(Sizing.SPACE_SM)
         dur = QLabel(stats.fmt_duration(run.get("duration", 0)), top,
                      objectName="inlineMeta")
-        row.addWidget(dur)
         sep = QLabel("·", top, objectName="inlineMeta")
-        row.addWidget(sep)
         ago = QLabel(stats.fmt_ago(run.get("ts", 0)), top,
                      objectName="inlineMeta")
-        ago.setMinimumWidth(64)
-        ago.setAlignment(Qt.AlignmentFlag.AlignRight
-                         | Qt.AlignmentFlag.AlignVCenter)
+        for lbl, widest in ((dur, "88m 88s"), (ago, "888d ago")):
+            lbl.ensurePolished()
+            lbl.setFixedWidth(QFontMetrics(lbl.font()).horizontalAdvance(widest)
+                              + Sizing.SPACE_XS)
+            lbl.setAlignment(Qt.AlignmentFlag.AlignRight
+                             | Qt.AlignmentFlag.AlignVCenter)
+        row.addWidget(dur)
+        row.addWidget(sep)
         row.addWidget(ago)
         col.addWidget(top)
 
-        floors = [f for f in (run.get("floors") or []) if isinstance(f, dict)]
-        gifts = [g for g in (run.get("gifts") or []) if isinstance(g, dict)]
+        self._floors = [f for f in (run.get("floors") or [])
+                        if isinstance(f, dict)]
+        self._gifts = [g for g in (run.get("gifts") or [])
+                       if isinstance(g, dict)]
         self._details = None
-        if floors or gifts:
+        if self._floors or self._gifts:
             self._toggle = QToolButton(top)
             self._toggle.setObjectName("expander")
             self._toggle.setCheckable(True)
@@ -506,56 +709,60 @@ class _HistoryRow(QWidget):
             # doubled the panel's height for one word.
             self._row.insertWidget(self._after_name, self._toggle)
 
-            self._details = QWidget(self)
-            dv = QVBoxLayout(self._details)
-            dv.setContentsMargins(Sizing.SPACE_LG, 0, 0, Sizing.SPACE_XS)
-            dv.setSpacing(0)
-            if floors:
-                strip = QWidget(self._details)
-                sh = QHBoxLayout(strip)
-                sh.setContentsMargins(0, Sizing.SPACE_LG, 0, Sizing.SPACE_SM)
-                sh.setSpacing(Sizing.SPACE_SM)
-                for f in floors:
-                    raw_pack = str(f.get("pack", ""))
-                    dur_text = stats.fmt_duration(f.get("duration", 0))
-                    if raw_pack == "Restart":
-                        # An attempt restarted partway on an older build;
-                        # no floor and no pack of its own.
-                        sh.addWidget(_FloorCell(
-                            None, "", "Restart", dur_text, strip))
-                        continue
+    def _build_details(self):
+        """The packs and gifts, built the first time the row is opened, so a
+        long list of closed rows loads no art."""
+        floors, gifts = self._floors, self._gifts
+        self._details = QWidget(self)
+        dv = QVBoxLayout(self._details)
+        dv.setContentsMargins(Sizing.SPACE_LG, 0, 0, Sizing.SPACE_XS)
+        dv.setSpacing(0)
+        if floors:
+            strip = QWidget(self._details)
+            sh = QHBoxLayout(strip)
+            sh.setContentsMargins(0, Sizing.SPACE_LG, 0, Sizing.SPACE_SM)
+            sh.setSpacing(Sizing.SPACE_SM)
+            for f in floors:
+                raw_pack = str(f.get("pack", ""))
+                dur_text = stats.fmt_duration(f.get("duration", 0))
+                if raw_pack == "Restart":
+                    # An attempt restarted partway on an older build;
+                    # no floor and no pack of its own.
                     sh.addWidget(_FloorCell(
-                        f.get("floor", "?"), raw_pack,
-                        humanize_pack(raw_pack) or "(skipped)",
-                        dur_text, strip))
-                sh.addStretch(1)
-                cells = [sh.itemAt(i).widget() for i in range(sh.count())
-                         if sh.itemAt(i).widget() is not None]
-                if cells and hasattr(cells[0].title, "level_to"):
-                    # Every name gets the same slot height, centred in it, so
-                    # the cards and times line up whatever the line count.
-                    tallest = max(c.title.line_count() for c in cells)
-                    for c in cells:
-                        c.title.level_to(tallest)
-                else:
-                    tallest = max((c.title.sizeHint().height()
-                                   for c in cells), default=0)
-                    for c in cells:
-                        c.title.setFixedHeight(tallest)
-                        c.title.setAlignment(
-                            Qt.AlignmentFlag.AlignVCenter
-                            | Qt.AlignmentFlag.AlignHCenter)
-                dv.addWidget(strip)
-            if gifts:
-                # End-of-run fuse-shelf scan. Icons, not a wall of names:
-                # a run's gift haul is much easier to read as art, with a
-                # "+" or "++" badge marking the enhanced ones.
-                dv.addWidget(QLabel(
-                    f"Gifts  ({stats.gift_counts(gifts)})",
-                    self._details, objectName="inlineMeta"))
-                dv.addWidget(_GiftStrip(gifts, self._details))
-            self._details.setVisible(False)
-            col.addWidget(self._details)
+                        None, "", "Restart", dur_text, strip))
+                    continue
+                sh.addWidget(_FloorCell(
+                    f.get("floor", "?"), raw_pack,
+                    humanize_pack(raw_pack) or "(skipped)",
+                    dur_text, strip))
+            sh.addStretch(1)
+            cells = [sh.itemAt(i).widget() for i in range(sh.count())
+                     if sh.itemAt(i).widget() is not None]
+            if cells and hasattr(cells[0].title, "level_to"):
+                # Every name gets the same slot height, centred in it, so
+                # the cards and times line up whatever the line count.
+                tallest = max(c.title.line_count() for c in cells)
+                for c in cells:
+                    c.title.level_to(tallest)
+            else:
+                tallest = max((c.title.sizeHint().height()
+                               for c in cells), default=0)
+                for c in cells:
+                    c.title.setFixedHeight(tallest)
+                    c.title.setAlignment(
+                        Qt.AlignmentFlag.AlignVCenter
+                        | Qt.AlignmentFlag.AlignHCenter)
+            dv.addWidget(strip)
+        if gifts:
+            # End-of-run fuse-shelf scan. Icons, not a wall of names:
+            # a run's gift haul is much easier to read as art, with a
+            # "+" or "++" badge marking the enhanced ones.
+            dv.addWidget(QLabel(
+                f"Gifts  ({stats.gift_counts(gifts)})",
+                self._details, objectName="inlineMeta"))
+            dv.addWidget(_GiftStrip(gifts, self._details))
+        self._details.setVisible(False)
+        self.layout().addWidget(self._details)
 
     def _set_caret(self, opened: bool):
         from .pixel_icons import pixel_icon
@@ -565,6 +772,8 @@ class _HistoryRow(QWidget):
 
     def _on_toggle(self, on: bool):
         self._set_caret(on)
+        if on and self._details is None:
+            self._build_details()
         if self._details is not None:
             self._details.setVisible(on)
 

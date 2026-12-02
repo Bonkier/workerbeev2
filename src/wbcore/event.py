@@ -1,10 +1,20 @@
 from .utils.utils import *
+from .utils.utils import _prune_diag_dumps, _write_png
 
 PROBS = ["VeryHigh", "High", "Normal", "Low", "VeryLow"]
 
 # Choice titles taken over the E.G.O text rule: the "I've failed to protect
 # others, too." option of the Sinking-check event (owner, 2026-10-19).
 favorites = ["chicken", "factory", "failedprotect"]
+
+# A choice whose outcome reads "Win the battle" starts a fight and is taken
+# only when no other choice takes. Its bar sits under the E.G.O lines': a
+# false hit only passes a choice over, a miss sent a solo Faust into the
+# Drifting Fox fight on Line 2.
+_WIN_CONF = 0.8
+_SAME_CHOICE = 80              # px between two lines of one choice
+_CHOICE_ROWS = (316, 520, 730)
+_choice_frame = None
 
 # Sinner-check selection frame detection. The selected portrait wears a bright
 # orange frame; a colour mask over the slot box PERIMETER band (portrait art
@@ -137,8 +147,90 @@ def is_choice_made():
     connection()
     return wait_while_condition(lambda: now.button("choices"), interval=0.1, timer=1.5)
 
+
+def _lines(stem, conf):
+    """Centres of every match of `stem` among the choices, top first."""
+    boxes = LocateGray.locate_all(PTH[stem], region=REG["textEGO"], conf=conf)
+    return sorted(((x + w // 2, y + h // 2) for x, y, w, h in boxes),
+                  key=lambda c: c[1])
+
+
+def _near(y, ys):
+    return any(abs(y - other) < _SAME_CHOICE for other in ys)
+
+
+def _row(y):
+    """The choice row a line at height `y` belongs to."""
+    return min(range(len(_CHOICE_ROWS)), key=lambda i: abs(_CHOICE_ROWS[i] - y))
+
+
+def _take(point, what, seen):
+    win_click(point, delay=0)
+    if not is_choice_made():
+        return False
+    logging.info("Event choice: %s at y %d. %s", what, point[1], seen)
+    return True
+
+
+def _choose():
+    """Take a choice; True once one took. In order: a new gift, a gift level
+    up, a favourite title, an E.G.O gift (the team keyword's first), then
+    the rows top down. A choice that reads "Win the battle" is passed over
+    while any other is left."""
+    global _choice_frame
+    try:
+        _choice_frame = screenshot((0, 0, 1920, 1080))
+    except Exception:
+        _choice_frame = None
+    battles = [y for _x, y in _lines("textWIN", _WIN_CONF)]
+    every = _lines("textEGO", 0.85)
+    egos = [pt for pt in every if not _near(pt[1], battles)]
+    keyword = [y for aff in p.TEAM for _x, y in _lines(f"{aff.lower()}_choice", 0.85)]
+    ys = lambda points: "/".join(str(y) for y in points) or "none"
+    seen = "Seen E.G.O at y %s, %s at y %s, Win the battle at y %s (best %.2f)." % (
+        ys([y for _x, y in every]), "/".join(p.TEAM), ys(keyword), ys(battles),
+        LocateGray.get_conf(PTH["textWIN"], region=REG["textEGO"]))
+    for stem, what in (("textNew", "a new gift"), ("textLvl", "a gift level up")):
+        for point in _lines(stem, 0.9):
+            if not _near(point[1], battles) and _take(point, what, seen):
+                return True
+    if any(now_click.button(f"choice_{favorite}", "textEGO") for favorite in favorites) and is_choice_made():
+        logging.info("Event choice: a favourite title. %s", seen)
+        return True
+    keyed = [pt for pt in egos if _near(pt[1], keyword)]
+    if keyed and _take(keyed[0], "the E.G.O gift with the team keyword", seen):
+        return True
+    if egos and _take(egos[0], "the top E.G.O gift", seen):
+        return True
+    fights = {_row(y) for y in battles}
+    for i, y in sorted(enumerate(_CHOICE_ROWS), key=lambda row: row[0] in fights):
+        fight = i in fights
+        if _take((1348, y), "row %d%s" % (i + 1, ", a battle" if fight else ""), seen):
+            if fight:
+                logging.warning("Event choice: no other choice took; the battle stands.")
+            return True
+    return False
+
+
+def _battle_started():
+    """A choice that ended in a fight: say so once, and keep the frame it
+    was taken from beside the other screen dumps."""
+    global _choice_frame
+    frame, _choice_frame = _choice_frame, None
+    if frame is None:
+        return
+    logging.warning("Event: the choice led to a battle.")
+    folder = debug_dir()
+    path = os.path.join(folder, "diag_event_battle_%s.png" % time.strftime("%Y%m%d_%H%M%S"))
+    if _write_png(path, frame):
+        logging.warning("Event: the choices it was taken from are in %s.", path)
+        _prune_diag_dumps(folder)
+
+
 def event():
+    global _choice_frame
     if not now.button("event"): return False
+    _choice_frame = None
     p.RUN_EVENTS_HANDLED = int(getattr(p, "RUN_EVENTS_HANDLED", 0) or 0) + 1
     logging.info("event: entered (run event-count now %d)",
                  p.RUN_EVENTS_HANDLED)
@@ -154,51 +246,12 @@ def event():
         
         if now.button("choices"):
             time.sleep(0.1)
-            if now_click.button("textNew", "textEGO") and is_choice_made(): continue
-            if now_click.button("textLvl", "textEGO") and is_choice_made(): continue
-            if any(now_click.button(f"choice_{favorite}", "textEGO") for favorite in favorites) and is_choice_made(): continue
-
-            egos = LocateGray.locate_all(PTH["textEGO"], region=REG["textEGO"], conf=0.85)
-
-            if egos:
-                affinity = []
-                for aff in p.TEAM:
-                    affinity += LocateGray.locate_all(PTH[f"{aff.lower()}_choice"], region=REG["textEGO"], conf=0.85)
-                win = LocateGray.locate(PTH["textWIN"], region=REG["textEGO"], conf=0.85)
-
-                filtered = []
-                priority = []
-                for box in egos:
-                    if not win or abs(box[1] - win[1]) > 80:
-                        filtered.append(box)
-
-                        for aff in affinity:
-                            if abs(box[1] - aff[1]) < 80:
-                                priority.append(box)
-                
-                if priority:
-                    priority.sort(key=lambda x: x[1])
-                    win_click(gui.center(priority[0]), delay=0)
-                    if is_choice_made(): continue
-
-                if filtered:
-                    filtered.sort(key=lambda x: x[1])
-                    win_click(gui.center(filtered[0]), delay=0)
-                    if is_choice_made(): continue
-                else:
-                    win_click(1356, 498, delay=0)
-                    if is_choice_made(): continue
-            
-            for choice in [316, 520, 730]:
-                win_click(1348, choice, delay=0)
-                if is_choice_made(): break
-            else:
-                if not is_choice_made():
-                    raise RuntimeError
-
+            if _choose(): continue
+            raise RuntimeError
 
         now_click.button("Proceed")
-        now_click.button("CommenceBattle")
+        if now_click.button("CommenceBattle"):
+            _battle_started()
         now_click.button("Commence")
 
         if now.button("check"):

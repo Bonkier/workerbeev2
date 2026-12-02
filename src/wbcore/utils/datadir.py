@@ -15,19 +15,57 @@ import os
 import sys
 
 
+def app_dir() -> str:
+    """The folder WorkerBee runs from: the exe's when frozen, the repo root
+    (the 'all data' folder) in dev."""
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(os.path.abspath(sys.executable))
+    # .../<repo>/src/wbcore/utils/datadir.py -> up 4 -> <repo>
+    return os.path.dirname(os.path.dirname(os.path.dirname(
+        os.path.dirname(os.path.abspath(__file__)))))
+
+
 def wb_data_dir() -> str:
     """The writable data dir: %LOCALAPPDATA%\\WorkerBee when frozen, repo root in dev."""
     if getattr(sys, "frozen", False):
         base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
         path = os.path.join(base, "WorkerBee")
     else:
-        # .../<repo>/src/wbcore/utils/datadir.py -> up 4 -> <repo> (the 'all data' root)
-        path = os.path.dirname(os.path.dirname(os.path.dirname(
-            os.path.dirname(os.path.abspath(__file__)))))
+        path = app_dir()
     try:
         os.makedirs(path, exist_ok=True)
     except OSError:
         pass
+    return path
+
+
+# A text file beside the app whose first line names a folder: a copy of
+# game.log and the screen dumps go there (see logmirror). For a test VM
+# whose shared folder the host reads.
+MIRROR_MARKER = "log_mirror.txt"
+
+
+def mirror_dir() -> str | None:
+    """The folder log_mirror.txt names, made if need be; a relative name is
+    taken from the app's folder. None without the file, or when the folder
+    cannot be made."""
+    try:
+        with open(os.path.join(app_dir(), MIRROR_MARKER),
+                  encoding="utf-8-sig") as fh:
+            lines = [line.strip() for line in fh]
+    except OSError:
+        return None
+    named = next((ln for ln in lines if ln and not ln.startswith("#")), "")
+    if not named:
+        return None
+    path = os.path.expandvars(named)
+    if not os.path.isabs(path):
+        path = os.path.join(app_dir(), path)
+    path = os.path.normpath(path)
+    try:
+        os.makedirs(path, exist_ok=True)
+    except OSError:
+        return None
     return path
 
 

@@ -739,6 +739,13 @@ class RunCoordinator(QObject):
             self._cur_floor = int(event.get("floor", 0) or 0)
             self._cur_pack = str(event.get("pack", ""))
             return
+        if kind == "late_gifts":
+            # Named after the run's record went out (a slow PC): onto it.
+            from . import stats
+            if stats.attach_gifts(event.get("items") or [],
+                                  float(event.get("at", 0) or 0)):
+                self._refresh_stats()
+            return
         if kind == "gifts":
             # End-of-run gift inventory (floor-5 fuse shelf scan); folded
             # into the next run_result's stats record + Discord embed.

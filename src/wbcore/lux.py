@@ -33,8 +33,11 @@ def check_enkephalin(shift=0):
         gui.press("esc")
         time.sleep(0.5)
     except RuntimeError as exc:
-        # Back out instead of killing the run.
-        logging.warning("enkephalin convert flow failed: %s -- capture the convert dialog so the click steps can be retuned", exc)
+        # Back out instead of killing the run, with a picture of where the
+        # convert stopped.
+        logging.warning("Enkephalin convert failed: %s; backing out.", exc)
+        dump_template_diag("enkephalin", "ConfirmInvert.1", "connecting",
+                           note="enkephalin convert: %s" % exc)
         try:
             gui.press("esc")
         except Exception:

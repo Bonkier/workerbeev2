@@ -53,7 +53,34 @@ def _setup_logging(base: str) -> None:
         console._workerbee_v2 = True
         root.addHandler(console)
 
+    mirror = _mirror_log(root, fmt)
     logging.info("WorkerBee v2 started")
+    if mirror:
+        logging.info("Log mirror: a copy of this log goes to %s", mirror)
+
+
+def _mirror_log(root, fmt):
+    """A copy of the log in the folder a log_mirror.txt beside the app
+    names (a test VM writing where its host reads); None without one."""
+    from wbcore.utils import logmirror
+    from wbcore.utils.datadir import mirror_dir
+    folder = mirror_dir()
+    listener = logmirror.attach(root, fmt, folder) if folder else None
+    if listener is None:
+        return None
+    import atexit
+    atexit.register(listener.stop)
+    return folder
+
+
+def _serve_snapshots(app) -> None:
+    """With a log mirror, a snap.request dropped in its folder is answered
+    with a picture of the screen."""
+    from wbcore.utils.datadir import mirror_dir
+    folder = mirror_dir()
+    if folder:
+        from wbcore.utils import logmirror
+        app._wb_snap_timer = logmirror.serve_snapshots(app, folder)
 
 
 def _block_if_update_in_progress() -> bool:
@@ -158,6 +185,7 @@ def main() -> int:
     from gui_v2.main_window import MainWindow
     win = MainWindow(mode=mode)
     win.show()
+    _serve_snapshots(app)
     return app.exec()
 
 

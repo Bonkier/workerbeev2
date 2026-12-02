@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Ready-made Mirror Dungeon setups for the Basic view: what each needs in
-game, and the settings it writes when picked. A preset lays its keys over
-the saved settings one level deep, so the run count, the other runs' own
-slots and the toggles it does not name stay as they were."""
+game, and the settings it writes when picked. Applying one puts every
+Mirror Dungeon setting back to its default first, so nothing from an
+earlier setup carries over, and keeps only the run count."""
 
 from copy import deepcopy
 
@@ -16,8 +16,7 @@ _MIRROR = "mirror"
 _APP = "app_settings"
 _TEAMS = "custom_teams"
 
-# The toggles a run depends on. Bonus claiming, restarting and what happens
-# when the queue ends stay the user's.
+# The toggles a run depends on; the others stay at their defaults.
 _PLAY = {
     "enkephalin": True, "skip": True, "winrate": True, "wishmaking": False,
     "skip_restshop": False, "skip_ego_check": False, "skip_ego_fusion": False,
@@ -33,13 +32,13 @@ _NO_SEARCH = {"floors": {str(f): {"enabled": False, "pack": ""}
                          for f in range(1, 6)}}
 
 # The owner's pack preferences: the sheet's picks first, the risky packs
-# and minibosses kept out.
+# and minibosses kept out, and every Hard pack Farmwatch bosses.
 _PACKS_HOLLOW = {
     '1': {"FlatbrokeGamblers": "priority", "AutomatedFactory": "avoid", "TheUnloving": "avoid", "FaithErosion": "avoid"},
     '2': {"AutomatedFactory": "avoid", "TheUnloving": "avoid", "FaithErosion": "avoid", "HellsChicken": "priority", "TobeCrushed": "avoid"},
     '3': {"TobeCrushed": "avoid"},
     '4': {"CrawlingAbyss": "avoid", "CharmWanderDoubt": "avoid", "toClaimTheirBones": "avoid", "TimekillingTime": "avoid", "MurderontheWARPExpress": "avoid", "TheNoonofViolet": "avoid", "FullStoppedbyaBullet": "avoid", "TheDuskofAmber": "avoid", "TreadwheelSloth": "avoid", "VainPride": "avoid"},
-    '5': {"TheEvilDefining": "avoid", "TheSurrenderedWitnessing": "avoid", "Textbook": "avoid", "BladeandArtwork": "avoid", "TheUnsevering": "avoid", "TimekillingTime": "avoid", "MurderontheWARPExpress": "avoid", "Line3": "avoid", "Line4Sec3": "avoid", "Line4Sec4": "avoid", "toClaimTheirBonesBokGak": "avoid", "NocturnalSweeping": "avoid", "Line5": "avoid", "TheDuskofAmber": "avoid", "InertSloth": "avoid", "TyrannicalPride": "avoid", "PitifulEnvy": "avoid", "UnrelentingMight": "avoid", "SinkingDeluge": "avoid", "PoisedBreathing": "avoid"},
+    '5': {"TheEvilDefining": "avoid", "TheSurrenderedWitnessing": "avoid", "Textbook": "avoid", "BladeandArtwork": "avoid", "TheUnsevering": "avoid", "TimekillingTime": "avoid", "MurderontheWARPExpress": "avoid", "Line3": "avoid", "Line4Sec3": "avoid", "Line4Sec4": "avoid", "toClaimTheirBonesBokGak": "avoid", "NocturnalSweeping": "avoid", "Line5": "avoid", "TheDuskofAmber": "avoid", "InertSloth": "avoid", "TyrannicalPride": "avoid", "PitifulEnvy": "avoid", "UnrelentingMight": "avoid", "SinkingDeluge": "avoid", "PoisedBreathing": "avoid", "TheUnchanging": "avoid", "ExcessiveGluttony": "avoid"},
 }
 
 # SAIKAI picks its own packs; only the avoids carry over.
@@ -47,8 +46,8 @@ _PACKS_SAIKAI = {
     '1': {"AutomatedFactory": "avoid", "FaithErosion": "avoid", "TheUnloving": "avoid"},
     '2': {"AutomatedFactory": "avoid", "EmotionalFlood": "avoid", "FaithErosion": "avoid", "TheUnloving": "avoid", "TobeCrushed": "avoid"},
     '3': {"CharmWanderDoubt": "avoid", "CrawlingAbyss": "avoid", "FullStoppedbyaBullet": "avoid", "TheNoonofViolet": "avoid", "TobeCrushed": "avoid", "TreadwheelSloth": "avoid", "VainPride": "avoid"},
-    '4': {"CharmWanderDoubt": "avoid", "CrawlingAbyss": "avoid", "FullStoppedbyaBullet": "avoid", "MurderontheWARPExpress": "avoid", "PoisedBreathing": "avoid", "SinkingDeluge": "avoid", "TheDuskofAmber": "avoid", "TheEvilDefining": "avoid", "TheNoonofViolet": "avoid", "TimekillingTime": "avoid", "TreadwheelSloth": "avoid", "UnrelentingMight": "avoid", "VainPride": "avoid", "toClaimTheirBones": "avoid", "toClaimTheirBonesBokGak": "avoid"},
-    '5': {"BladeandArtwork": "avoid", "InertSloth": "avoid", "Line3": "avoid", "Line4": "avoid", "Line4Sec3": "avoid", "Line4Sec4": "avoid", "Line5": "avoid", "MurderontheWARPExpress": "avoid", "NocturnalSweeping": "avoid", "PitifulEnvy": "avoid", "PoisedBreathing": "avoid", "SinkingDeluge": "avoid", "Textbook": "avoid", "TheDuskofAmber": "avoid", "TheEvilDefining": "avoid", "TheSurrenderedWitnessing": "avoid", "TheUnsevering": "avoid", "TimekillingTime": "avoid", "TyrannicalPride": "avoid", "UnrelentingMight": "avoid", "toClaimTheirBonesBokGak": "avoid"},
+    '4': {"CharmWanderDoubt": "avoid", "CrawlingAbyss": "avoid", "FullStoppedbyaBullet": "avoid", "MurderontheWARPExpress": "avoid", "PoisedBreathing": "avoid", "SinkingDeluge": "avoid", "TheDuskofAmber": "avoid", "TheEvilDefining": "avoid", "TheNoonofViolet": "avoid", "TheUnchanging": "avoid", "TimekillingTime": "avoid", "TreadwheelSloth": "avoid", "UnrelentingMight": "avoid", "VainPride": "avoid", "toClaimTheirBones": "avoid", "toClaimTheirBonesBokGak": "avoid"},
+    '5': {"BladeandArtwork": "avoid", "ExcessiveGluttony": "avoid", "InertSloth": "avoid", "Line3": "avoid", "Line4": "avoid", "Line4Sec3": "avoid", "Line4Sec4": "avoid", "Line5": "avoid", "MurderontheWARPExpress": "avoid", "NocturnalSweeping": "avoid", "PitifulEnvy": "avoid", "PoisedBreathing": "avoid", "SinkingDeluge": "avoid", "Textbook": "avoid", "TheDuskofAmber": "avoid", "TheEvilDefining": "avoid", "TheSurrenderedWitnessing": "avoid", "TheUnchanging": "avoid", "TheUnsevering": "avoid", "TimekillingTime": "avoid", "TyrannicalPride": "avoid", "UnrelentingMight": "avoid", "toClaimTheirBonesBokGak": "avoid"},
 }
 
 
@@ -287,13 +286,18 @@ def default_team(run: str) -> dict:
     return {}
 
 
-def apply(key: str) -> bool:
-    """Write the preset into the saved settings. The pages re-read them
-    afterwards (the shell does that on the page's config_loaded)."""
+def apply(key: str, defaults: dict) -> bool:
+    """Write the preset into the saved settings over `defaults`, the
+    Mirror Dungeon settings of a fresh install, keeping the run count, and
+    replace its run's team card. The pages re-read them afterwards (the
+    shell does that on the page's config_loaded)."""
     preset = get(key)
     if preset is None:
         return False
-    mirror = dict(load_section(_MIRROR) or {})
+    mirror = deepcopy(defaults)
+    saved = load_section(_MIRROR) or {}
+    if "run_count" in saved:
+        mirror["run_count"] = saved["run_count"]
     for name, value in preset["mirror"].items():
         value = deepcopy(value() if callable(value) else value)
         current = mirror.get(name)
@@ -304,8 +308,7 @@ def apply(key: str) -> bool:
     app = dict(load_section(_APP) or {})
     teams = dict(app.get(_TEAMS) or app.get("saikai_thrill") or {})
     for run, team in preset["teams"].items():
-        teams[run] = {**(teams.get(run) or {}), **deepcopy(team)}
-        teams[run].setdefault("configured", False)   # the card is still untouched
+        teams[run] = {**deepcopy(team), "configured": False}
     app[_TEAMS] = teams
     save_section(_APP, app)
     return True

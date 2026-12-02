@@ -385,7 +385,8 @@ ALIASES = {
     ),
     "stats:history": (
         "past runs", "previous runs", "old runs", "run timeline", "run log",
-        "run times", "run list", "old results",
+        "run times", "run list", "old results", "floor bars",
+        "time per floor", "slowest floor", "where a run failed",
     ),
     "logs:logs": (
         "console", "error messages", "what went wrong", "bot output",

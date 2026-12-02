@@ -868,20 +868,24 @@ def scan_run_gifts(wait=False):
         close_panel()
     logging.info("Gift scan: %d shelf page(s) captured in %.1fs; naming them "
                  "off the shop.", len(frames), time.time() - started)
-    _GIFT_SCAN.update(thread=None, items=None)
+    _GIFT_SCAN["job"] = None
     if not frames:
         return []
-    worker = threading.Thread(
+    job = {"items": None, "late": False, "at": time.time()}
+    job["thread"] = threading.Thread(
         target=_name_shelf_later, name="gift-scan", daemon=True,
-        args=(frames, reg, comp, team_names, cat_names))
-    _GIFT_SCAN["thread"] = worker
-    worker.start()
+        args=(frames, reg, comp, team_names, cat_names, job))
+    _GIFT_SCAN["job"] = job
+    job["thread"].start()
     if wait:
         return finish_gift_scan(timeout=120.0)
     return []
 
 
-_GIFT_SCAN = {"thread": None, "items": None}
+# The naming under way ("job") and one the run record went out without
+# ("late"); the lock settles which side hands a late one over.
+_GIFT_SCAN = {"job": None, "late": None}
+_GIFT_LOCK = threading.Lock()
 
 
 def _shelf_frame(timeout=0.6):
@@ -958,34 +962,54 @@ def _name_shelf(frames, reg, comp, team_names, cat_names) -> list:
     return sorted(found.items())
 
 
-def _name_shelf_later(frames, reg, comp, team_names, cat_names):
+def _name_shelf_later(frames, reg, comp, team_names, cat_names, job):
     try:
         items = _name_shelf(frames, reg, comp, team_names, cat_names)
     except Exception as exc:
         logging.warning("Gift scan: naming the shelf failed: %s", exc)
         items = []
-    _GIFT_SCAN["items"] = items
+    with _GIFT_LOCK:
+        job["items"] = items
+        late = job["late"]
     logging.info("Run gifts (%d): %s", len(items),
                  ", ".join(n + (" [%s]" % ("+" * int(u)) if u else "")
                            for n, u in items)
                  or "none detected")
+    if late:
+        tele.late_gifts(items, job["at"])
 
 
 def finish_gift_scan(timeout=20.0) -> list:
     """Wait for the shelf naming started at the last shop and hand the run
-    record its gifts; [] when no scan ran or it is still going."""
-    worker = _GIFT_SCAN.get("thread")
-    if worker is None:
+    record its gifts; [] when no scan ran or it is still going, which
+    late_gift_scan then sees to."""
+    job, _GIFT_SCAN["job"] = _GIFT_SCAN.get("job"), None
+    if job is None:
         return []
-    worker.join(timeout)
-    _GIFT_SCAN["thread"] = None
-    if worker.is_alive():
-        logging.warning("Gift scan: still naming the shelf after %.0fs; the run "
-                        "record goes without it.", timeout)
+    job["thread"].join(timeout)
+    with _GIFT_LOCK:
+        items = job["items"]
+    if items is None:
+        _GIFT_SCAN["late"] = job
+        logging.info("Gift scan: still naming the shelf after %.0fs; the run "
+                     "record gets the gifts once they are named.", timeout)
         return []
-    items = _GIFT_SCAN.get("items") or []
     tele.gifts(items)
     return items
+
+
+def late_gift_scan():
+    """Once the run record has gone out: the gifts still being named at
+    finish_gift_scan follow it when named, or at once if that happened
+    in between."""
+    job, _GIFT_SCAN["late"] = _GIFT_SCAN.get("late"), None
+    if job is None:
+        return
+    with _GIFT_LOCK:
+        items = job["items"]
+        job["late"] = items is None
+    if items is not None:
+        tele.late_gifts(items, job["at"])
 
 
 def init_fuse():
@@ -1554,7 +1578,7 @@ def leave():
 
 # --- Generic Skill Replacement (all 12 sinners) ----------------------------
 # Driven by p.SKILL_REPLACE_* (active set, priority, run quota, per-shop counters).
-# shop() resets the per-shop counters; execute_me seeds the run quota.
+# shop() resets the per-shop counters; start_skill_swaps() gives each run its quota.
 
 # UI label -> PTH stem for the shop offer card template.
 _SKILL_REPLACE_OFFERS = {
@@ -1583,6 +1607,11 @@ _SKILL_REPLACE_MENU = "srep_menu"
 
 # Offer artwork is the LABEL strip below the clickable button (~this many px above the template centre).
 _SKILL_REPLACE_BUTTON_Y_OFFSET = 110
+
+# The menu's Cancel (the grab dialog's Cancel art) in the row it shares
+# with Confirm. Esc does not close the menu: it opens the pause menu.
+_SKILL_REPLACE_BUTTONS = (560, 770, 420, 90)
+_SKILL_REPLACE_CANCEL = (784, 813)
 
 
 def _skill_replace_cap_for_super(super_kind: str) -> int:
@@ -1652,12 +1681,24 @@ def _scan_active_sinner_offer():
     return None, None, None
 
 
+def start_skill_swaps():
+    """A new run's swaps: every count afresh, nothing refused yet."""
+    p.SKILL_REPLACE_REMAINING = {
+        n: dict(caps)
+        for n, caps in (getattr(p, "SKILL_REPLACE_REPEATS", None) or {}).items()
+    }
+    p.SKILL_REPLACE_REFUSED = set()
+
+
 def _pick_swap_with_quota(sinner_name: str):
     """Return the first swap-key in this sinner's priority list whose run quota
     is still > 0, or None when every priority entry is exhausted."""
     order = (getattr(p, "SKILL_REPLACE_ORDER", None) or {}).get(sinner_name, [])
     remaining = (getattr(p, "SKILL_REPLACE_REMAINING", None) or {}).get(sinner_name, {})
+    refused = getattr(p, "SKILL_REPLACE_REFUSED", None) or set()
     for key in order:
+        if (sinner_name, key) in refused:
+            continue
         try:
             if int(remaining.get(key, 0) or 0) > 0:
                 return key
@@ -1679,6 +1720,44 @@ def _wait_for_skill_replace_menu(timeout_s: float = 5.0) -> bool:
         if LocateRGB.check(tpl, wait=False, conf=0.85):
             return True
         time.sleep(0.2)
+    return False
+
+
+def _skill_replace_menu_up() -> bool:
+    tpl = PTH[_SKILL_REPLACE_MENU]
+    return bool(LocateGray.check(tpl, wait=False, conf=0.85)
+                or LocateRGB.check(tpl, wait=False, conf=0.85))
+
+
+def _skill_replace_menu_closed(timeout_s: float) -> bool:
+    for _ in range(max(1, int(timeout_s / 0.2))):
+        if not _skill_replace_menu_up():
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def _cancel_refused_swap(sinner_name, chosen, swap_tpl):
+    """The menu is still up after the retries, so Confirm never took: the
+    game will not make this swap (Ryōshū's 1>3 on some IDs). Keep a
+    picture of the menu, close it with Cancel, and leave the swap alone
+    for the rest of the run."""
+    p.SKILL_REPLACE_REFUSED.add((sinner_name, chosen))
+    logging.warning(
+        "Skill replace: Confirm stays grey for %s %s, so the game refuses it; "
+        "cancelling, and it is not tried again this run.", sinner_name, chosen)
+    dump_template_diag("skill_swap", "packconfirm", "Cancel",
+                       _SKILL_REPLACE_MENU, swap_tpl,
+                       note="%s %s: Confirm never lit" % (sinner_name, chosen))
+    for _ in range(2):
+        if not tap_center("Cancel", region=_SKILL_REPLACE_BUTTONS,
+                          tsize=(40, 12), wait=1):
+            if not _skill_replace_menu_up():
+                return True
+            win_click(*_SKILL_REPLACE_CANCEL, tsize=(40, 12))
+        if _skill_replace_menu_closed(2.0):
+            return True
+    logging.error("Skill replace: the %s menu would not close.", sinner_name)
     return False
 
 
@@ -1774,10 +1853,7 @@ def do_skill_replace():
         # (chevron templates score low). Retry up to twice.
         for retry in range(2):
             time.sleep(0.6)
-            if not LocateGray.check(PTH[_SKILL_REPLACE_MENU],
-                                    wait=False, conf=0.85) \
-               and not LocateRGB.check(PTH[_SKILL_REPLACE_MENU],
-                                       wait=False, conf=0.85):
+            if not _skill_replace_menu_up():
                 break
             logging.info(
                 "Skill replace: %s %s menu still visible; retry %d/2.",
@@ -1795,6 +1871,11 @@ def do_skill_replace():
                 extra_confirms += 1
                 time.sleep(0.6)
             confirms += extra_confirms
+
+        if not _skill_replace_menu_closed(1.0):
+            p.SKILL_REPLACE_SINNERS_THIS_SHOP.add(sinner_name)
+            _cancel_refused_swap(sinner_name, chosen, swap_tpl)
+            continue
 
         if confirms == 0:
             # No confirm appeared; treat as no-op (don't decrement quota).
@@ -1847,6 +1928,26 @@ def _open_fuse_menu() -> bool:
         lambda: time.sleep(0.1),
     ])
     return bool(now.button("fuse") or now.button("keywordSel"))
+
+
+def _reopen_fuse_menu() -> bool:
+    """The fuse menu again after a buying trip, tried a second time once
+    whatever the trip left over the shop is closed, and pictured when that
+    fails too."""
+    for attempt in (1, 2):
+        try:
+            if _open_fuse_menu():
+                if attempt == 2:
+                    logging.info("Custom market: the fuse menu opened at the "
+                                 "second try.")
+                return True
+        except RuntimeError as exc:
+            logging.info("Custom market: the fuse menu click failed: %s", exc)
+        if attempt == 1:
+            close_panel()
+    dump_template_diag("fuse_reopen", p.SUPER, "fuse", "keywordSel",
+                       note="the fuse menu would not reopen after buying")
+    return False
 
 
 def _select_fuse_keyword(checks) -> bool:
@@ -2091,10 +2192,11 @@ def _buy_fuel(have, names, tier_of, keep=0, paid_for=None, stock=None,
     Every purchase is confirmed by the cost dropping, and `have` follows.
     With every craft covered, tier 3s still on the shelf are bought down
     to `stock` (not at all when None). `raise_cost(target, limit)`, when
-    given, is called first if the cost is short of what the crafts that
-    may have cost spent on them need: it sells up to `limit` tier 1 gifts
-    no craft uses. Returns (short, got): the first craft still short as
-    (name, deficit), or None, and the plan's gifts bought outright."""
+    given, sells up to `limit` tier 1 gifts no craft uses: first if the
+    cost is short of what the crafts that may have cost spent on them
+    need, and once more before the trip gives up on such a craft for want
+    of cost. Returns (short, got): the first craft still short as (name,
+    deficit), or None, and the plan's gifts bought outright."""
     def kept(name):
         return int((keep.get(name, 0) if isinstance(keep, dict) else keep) or 0)
 
@@ -2116,6 +2218,7 @@ def _buy_fuel(have, names, tier_of, keep=0, paid_for=None, stock=None,
             raise_cost(target, spare)
             have[1] = int(have.get(1, 0) or 0) - spare
     got, dud, fails, refreshes, dry, blind = [], [], 0, 0, 0, 0
+    late_sale = raise_cost is not None
     while True:
         owed = [n for n in names if n not in got]
         tiers = [tier_of[n] for n in owed]
@@ -2204,6 +2307,20 @@ def _buy_fuel(have, names, tier_of, keep=0, paid_for=None, stock=None,
                             short[0], dry, deficit)
             return short, got
         if room - fee < _SHELF_PRICE[need] + _PRICE_MARGIN:
+            spare = _spare_tier1(have, tiers) if late_sale and pays else 0
+            if spare:
+                # The shelf's prices and the refreshes took what the start
+                # of the trip reckoned on: the spare tier 1s go before the
+                # craft is given up, once a trip.
+                late_sale = False
+                logging.info("Custom market: '%s' is short %s with %d cost "
+                             "left (%d kept back); selling up to %d tier 1 "
+                             "gift(s) no craft uses first.", short[0], deficit,
+                             funds, kept(short[0]), spare)
+                raise_cost(kept(short[0]) + _fuel_cost(deficit) + _search_fee()
+                           + _PRICE_MARGIN, spare)
+                have[1] = int(have.get(1, 0) or 0) - spare
+                continue
             logging.info("Custom market: '%s' is short %s with %d cost left "
                          "(%d kept back); no more fuel.", short[0], deficit,
                          funds, kept(short[0]))
@@ -2389,7 +2506,7 @@ def _fuse_session(names, done_fuse, buy_allowed=True, sequential=False,
                     # A trip that stopped short has spent what the cost and
                     # the floor allow on that craft and the ones after it.
                     stuck = sequence.index(short[0]) if short else len(sequence)
-                    if not _open_fuse_menu():
+                    if not _reopen_fuse_menu():
                         logging.warning("Custom market: the fuse menu did "
                                         "not reopen after buying.")
                         return

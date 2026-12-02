@@ -18,16 +18,20 @@ visible on the monitor you picked.
 Dashboard:
 The landing page. The line under the title sums up your record: runs
 completed, success rate, the average run, the time spent and when the last
-run ended. Recent activity lists the newest runs, each with its details, and
-View all opens Statistics, where the full figures are. The page refreshes
-itself after every run; Refresh rereads the record by hand.
+run ended. Recent activity lists the newest runs, each drawn as a bar of its
+floors (see Statistics) with its details, and View all opens Statistics,
+where the full figures are. The page refreshes itself after every run;
+Refresh rereads the record by hand.
 
 Mirror Dungeon:
 Two views, switched at the top of the page.
 - Basic: pick a preset card, read the run sheet behind it (difficulty, team
-  keyword, graces, gift and pack searches, market plan) and press Start. The
-  plate beside the title names the preset or saved config in use, or Custom
-  once you change anything.
+  keyword, graces, gift and pack searches, avoided packs, market plan) and
+  press Start.
+  Apply config first puts every Mirror Dungeon setting back to its default,
+  so nothing from an earlier setup carries over (the run count stays), then
+  writes the preset. The plate beside the title names the preset or saved
+  config in use, or Custom once you change anything.
 - Advanced: every control, on four tabs. General holds the run count, team
   rotation, difficulty, custom run, behaviour and skill replacement. Build
   holds the starting gifts and graces, with the starlight each grace costs on
@@ -45,8 +49,10 @@ Two views, switched at the top of the page.
   refreshes), on a defeat (retries, restart, claim rewards) and when the queue
   runs out (close Limbus, log out of Windows).
 - Skill replacement: per sinner, which skill slots are swapped, in what order
-  and how often. The floor strip under it picks the floors whose shops take
-  the offers; all five lit means every shop.
+  and how many times in each run. The floor strip under it picks the floors
+  whose shops take the offers; all five lit means every shop. A swap the game
+  will not make (its Confirm stays grey) is cancelled and left alone for the
+  rest of the run.
 - Configs: save the whole page under a name, load it back, import and export
   files to share. Presets are built in and never change.
 
@@ -78,11 +84,15 @@ scheduler and it works down the list; F2 stops it like any run.
 
 Statistics:
 Every run is recorded with its outcome, team, duration, the pack taken on
-each floor and the gifts it ended with.
-- Runs: the history, newest first. A row opens to its floors, packs and
-  gifts.
-- Overall stats: the headline tiles and, per floor, the packs you clear
-  fastest on average.
+each floor and the gifts it ended with. The gifts are named in the
+background, so on a slow PC they can join the record a few minutes after
+the run ends.
+- Runs: the headline figures, then the history, newest first, 25 runs at a
+  time. Each run is a bar of its floors, every block as long as the floor
+  took and all on one scale down the list, so slow floors and short runs
+  stand out; a lost run's last block is red, where it ended. Point at a
+  block for its floor, pack and time. Details opens to the packs and gifts.
+- Overall stats: per floor, the packs you clear fastest on average.
 - Export CSV writes the history to a file. Clear stats starts the record over.
 
 Logs:

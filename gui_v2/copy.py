@@ -35,14 +35,19 @@ SETTINGS_CONFIG_COMBO_PLACEHOLDER = (
 # Dashboard page
 
 DASHBOARD_ACTIVITY_EMPTY = (
-    "No activity yet. Completed runs will show up here."
+    "Each run shows up here when it ends, won or lost, as a bar of its "
+    "floors: every block as long as the floor took. Details lists the packs "
+    "it took and the gifts it ended with."
 )
 
 
 # Stats page
 
 STATS_HISTORY_EMPTY = (
-    "No runs recorded yet. Your run history will appear here."
+    "No runs yet. Each run shows up here when it ends, won or lost, as a "
+    "bar of its floors: every block as long as the floor took, red where a "
+    "lost run ended. Details lists the packs it took and the gifts it ended "
+    "with."
 )
 
 STATS_PACKS_EMPTY = (

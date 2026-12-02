@@ -137,17 +137,20 @@ HOLLOW_NODE = ""
 # SHOP: Skill Replacement (all 12 sinners).
 # ACTIVE            - sinner names to accept offers for.
 # ORDER             - sinner -> priority list of swap keys ("1>2"|"1>3"|"2>3").
-# REMAINING         - sinner -> {swap: count}; decremented per swap, skipped at 0.
+# REPEATS           - sinner -> {swap: count} for one run, from the settings.
+# REMAINING         - this run's copy of REPEATS; decremented per swap, skipped at 0.
 # USED_THIS_SHOP    - swaps this visit. Capped at 1 (regular) / 2 (supershop).
 # SINNERS_THIS_SHOP - sinners already swapped this visit, so a refresh can't
 #                     retrigger the same sinner.
 SKILL_REPLACE_ACTIVE = set()
 SKILL_REPLACE_ORDER = {}
+SKILL_REPLACE_REPEATS = {}
 SKILL_REPLACE_REMAINING = {}
 SKILL_REPLACE_SKIP_FLOORS = set()    # floors whose shops take no skill offer
 SKILL_REPLACE_USED_THIS_SHOP = 0
 SKILL_REPLACE_SINNERS_THIS_SHOP = set()
 SKILL_REPLACE_SCAN_LOGGED = False
+SKILL_REPLACE_REFUSED = set()        # (sinner, swap) the game refused this run
 
 # LUXCAVATION.
 # THD_DIFFICULTY - level 20/30/40/50/60; maps to lux_lv{N} template.

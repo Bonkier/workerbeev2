@@ -2,6 +2,8 @@
 """Mirror Dungeon page - the full run-config surface."""
 
 
+from copy import deepcopy
+
 from PySide6.QtCore import (
     Property, QEasingCurve, QEvent, QMimeData, QPoint, QPointF,
     QPropertyAnimation, QRect, QRectF, QSize, Qt, QTimer, Signal,
@@ -3040,6 +3042,9 @@ class MirrorDungeonPage(QWidget):
         self._origin = {}            # the saved config the settings came from
         self._details = None         # the open run sheet, if any
         self._build()
+        # The settings as a fresh install has them: what Apply config puts
+        # back before it writes a preset.
+        self._defaults = deepcopy(self.state())
         self._connect_persistence()
         self._restore_state()
         self._init_view()
@@ -3915,9 +3920,10 @@ class MirrorDungeonPage(QWidget):
 
     # --- which config the settings are ------------------------------
     def _preset_matches(self, key: str, state=None) -> bool:
-        """Whether every setting the preset writes still holds, compared
-        the way the preset lays them down: a dict one key at a time, so
-        what it leaves alone does not count."""
+        """Whether the settings are what Apply config leaves: what the
+        preset writes, laid over the defaults a dict one key at a time,
+        and every other setting at its default. The run count is not part
+        of a config."""
         from . import presets
         preset = presets.get(key)
         if preset is None:
@@ -3929,10 +3935,18 @@ class MirrorDungeonPage(QWidget):
                 value = self._floor_packs.offered(value)
             if isinstance(value, dict):
                 current = _norm(state.get(name), name) or {}
-                for k, v in value.items():
-                    if _norm(v, str(k)) != current.get(str(k)):
+                base = _norm(self._defaults.get(name), name) or {}
+                laid = {str(k): _norm(v, str(k)) for k, v in value.items()}
+                for k in set(current) | set(base) | set(laid):
+                    want = laid[k] if k in laid else base.get(k)
+                    if want != current.get(k):
                         return False
             elif _norm(value, name) != _norm(state.get(name), name):
+                return False
+        for name, value in self._defaults.items():
+            if name in preset["mirror"] or name == "run_count":
+                continue
+            if _norm(value, name) != _norm(state.get(name), name):
                 return False
         return True
 
@@ -4151,6 +4165,12 @@ class MirrorDungeonPage(QWidget):
             self._floor_packs.reset()
             if s.get("packs"):
                 self._floor_packs.apply_state(s["packs"])
+            else:
+                # A config saved with no packs gets a fresh install's avoids.
+                self._floor_packs.apply_state({
+                    floor: dict.fromkeys(HARD_BANNED if self._floor_is_hard(floor)
+                                         else BANNED, "avoid")
+                    for floor in range(1, 6)})
             if s.get("global_packs"):
                 self._floor_packs.apply_global_state(s["global_packs"])
         except (TypeError, ValueError):
@@ -4251,12 +4271,13 @@ class MirrorDungeonPage(QWidget):
         self._team_warn.setVisible(bool(text))
 
     def _use_preset(self, key: str):
-        """Write the preset, let the shell reload every page, then offer
-        the custom run settings (sinner order, the swap list, the team's
-        keyword) before the defaults stand."""
+        """Put every setting back to its default and write the preset, let
+        the shell reload every page, then offer the custom run settings
+        (sinner order, the swap list, the team's keyword) before the
+        defaults stand."""
         from . import presets
         preset = presets.get(key)
-        if preset is None or not presets.apply(key):
+        if preset is None or not presets.apply(key, self._defaults):
             return
         self._set_origin(None)
         self._basic_note(

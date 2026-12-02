@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from . import settings as app_settings
 from . import stats
-from .stats_page import _HistoryRow
+from .stats_page import _HistoryRow, run_scale
 from .copy import DASHBOARD_ACTIVITY_EMPTY
 from .theme import Sizing
 from .widgets import (
@@ -116,6 +116,7 @@ class DashboardPage(QWidget):
             DASHBOARD_ACTIVITY_EMPTY,
             card, objectName="inlineHint",
         )
+        self._activity_empty.setWordWrap(True)
         self._activity_body.addWidget(self._activity_empty)
         card.body.addLayout(self._activity_body)
         return card
@@ -155,10 +156,12 @@ class DashboardPage(QWidget):
                 DASHBOARD_ACTIVITY_EMPTY,
                 self, objectName="inlineHint",
             )
+            self._activity_empty.setWordWrap(True)
             self._activity_body.addWidget(self._activity_empty)
             return
+        scale = run_scale(newest)
         for r in newest:
-            self._activity_body.addWidget(_HistoryRow(r, self))
+            self._activity_body.addWidget(_HistoryRow(r, self, scale=scale))
 
     def showEvent(self, event):
         super().showEvent(event)

@@ -79,24 +79,30 @@ def test_the_basic_run_count_is_the_general_tabs(page):
     assert page._basic_runs.value() == 3
 
 
-def test_the_hollow_preset_writes_the_run_and_the_team(store):
+def test_the_hollow_preset_writes_the_run_and_the_team(page, store):
     from gui_v2 import presets as P
     from gui_v2.run_config import HOLLOW_GRACE_SEED, HOLLOW_LABEL, hollow_market_seed
-    store["mirror"] = {"run_count": 7, "behaviour": {"altf4": True, "winrate": False},
+    fresh = page._defaults
+    store["mirror"] = {"run_count": 7, "retry_count": 9,
+                       "behaviour": {"altf4": True, "winrate": False},
                        "grace_slots": {"normal": {"Star Shower": 2}},
+                       "skill_replace": {"active": ["Ryōshū"]},
                        "packs": {"1": {"TheOutcast": "priority"}}}
     store["app_settings"] = {"volume": 3, "custom_teams": {
         "SAIKAI": {"order": ["Outis"], "keyword": "Poise"},
-        "Hollow": {"order": ["Faust", "Gregor"], "keyword": "Sinking"}}}
-    assert P.apply("hollow")
+        "Hollow": {"order": ["Faust", "Gregor"], "keyword": "Sinking",
+                   "configured": True}}}
+    assert P.apply("hollow", fresh)
     m = store["mirror"]
     assert m["custom_run"] is True and m["custom_strategy"] == HOLLOW_LABEL
     assert m["difficulty"] == "Normal" and m["hard_from_floor"] == 5
     assert m["run_count"] == 7                                   # stays the user's
-    assert m["behaviour"]["altf4"] is True                       # not the preset's to set
+    assert m["behaviour"]["altf4"] is False                      # back to its default
+    assert m["skill_replace"] == fresh["skill_replace"] and not m["skill_replace"]["active"]
+    assert m["retry_count"] == fresh["retry_count"]
     assert m["behaviour"]["winrate"] is True and m["behaviour"]["skip_ego_check"] is False
     assert {n: v for n, v in m["grace_slots"]["hollow"].items() if v} == HOLLOW_GRACE_SEED
-    assert m["grace_slots"]["normal"] == {"Star Shower": 2}      # the other run's picks
+    assert m["grace_slots"]["normal"] == fresh["grace_slots"]["normal"]
     assert m["grace"] == m["grace_slots"]["hollow"]
     assert m["gift_search"] == ["Sharp Needle & Thread", "Grand Welcome"]
     assert m["starter_gift"] == "Torn Bandolier"       # the sheet's Normal-start gift
@@ -112,16 +118,17 @@ def test_the_hollow_preset_writes_the_run_and_the_team(store):
     assert team["heal"] == "Hong Lu" and team["keyword"] == "Rupture"
     assert team["exclude"] == ["Faust"] and team["exclude_set"] is True
     assert "Faust" not in team["order"] and len(team["order"]) == 7
+    assert "Gregor" not in team["order"] and team["configured"] is False
     assert app["custom_teams"]["SAIKAI"] == {"order": ["Outis"], "keyword": "Poise"}
     assert P.active(True, HOLLOW_LABEL) == "hollow"
     assert P.active(False, HOLLOW_LABEL) is None and P.active(True, "") is None
 
 
-def test_the_saikai_preset_seeds_the_market_and_the_house_of_spiders(store):
+def test_the_saikai_preset_seeds_the_market_and_the_house_of_spiders(page, store):
     from gui_v2 import presets as P
     from gui_v2.run_config import SAIKAI_LABEL
     from wbcore.market_catalog import SAIKAI_MARKET_TAGS
-    assert P.apply("saikai")
+    assert P.apply("saikai", page._defaults)
     m = store["mirror"]
     assert m["custom_run"] is True and m["custom_strategy"] == SAIKAI_LABEL
     assert m["hard_from_floor"] == 4
@@ -134,7 +141,7 @@ def test_the_saikai_preset_seeds_the_market_and_the_house_of_spiders(store):
     team = store["app_settings"]["custom_teams"]["SAIKAI"]
     assert team["order"][0] == "Ryōshū" and len(team["order"]) == 7
     assert team["keyword"] == "Poise" and set(team["exclude"]) == set(team["order"])
-    assert P.apply("nope") is False and P.get("nope") is None
+    assert P.apply("nope", page._defaults) is False and P.get("nope") is None
 
 
 def test_the_preset_rosters_and_pack_searches_are_real():
@@ -166,6 +173,65 @@ def test_the_preset_rosters_and_pack_searches_are_real():
     assert P.default_team("Hollow")["order"][0] == "Hong Lu"
     assert P.default_team("SAIKAI")["order"][0] == "Ry\u014dsh\u016b"
     assert P.default_team("Thrill") == {}
+
+
+def _applied(page, store, key):
+    """Apply a preset the way the card does, through the settings file."""
+    import json
+    from gui_v2 import presets as P
+    assert P.apply(key, page._defaults)
+    store["mirror"] = json.loads(json.dumps(store["mirror"]))
+    page._restore_state()
+    return page.state()
+
+
+def test_farmwatch_is_avoided_wherever_it_can_boss(page, store):
+    """Farmwatch bosses The Unchanging, Excessive Gluttony and Unrelenting
+    Might: a fresh Hard floor avoids each one its pool holds, and so do
+    both presets on their Hard floors."""
+    from gui_v2.mirror_dungeon_page import HARD_BANNED, HARD_FLOORS
+    farmwatch = {"TheUnchanging", "ExcessiveGluttony", "UnrelentingMight"}
+    assert farmwatch <= set(HARD_BANNED)
+    for key, hard in (("hollow", (5,)), ("saikai", (4, 5))):
+        packs = _applied(page, store, key)["packs"]
+        for floor in hard:
+            offered = farmwatch & set(HARD_FLOORS[floor])
+            assert offered and all(packs[floor].get(k) == "avoid" for k in offered), (key, floor)
+
+
+def test_a_config_saved_without_packs_gets_the_default_avoids(page, store):
+    """It used to load with every pack neutral."""
+    from gui_v2.mirror_dungeon_page import BANNED, HARD_BANNED
+    store["mirror"] = {"run_count": 2, "difficulty": "Normal", "hard_from_floor": 4}
+    page._restore_state()
+    packs = page._floor_packs.state()
+    for floor in range(1, 6):
+        chips = set(page._floor_packs._chips[floor])
+        want = chips & set(HARD_BANNED if floor >= 4 else BANNED)
+        assert packs[floor] == dict.fromkeys(want, "avoid"), floor
+    assert packs[1]["TheUnloving"] == "avoid" and packs[5]["TheUnchanging"] == "avoid"
+    store["mirror"] = dict(store["mirror"], packs={str(f): {} for f in range(1, 6)})
+    page._restore_state()                       # a save that cleared them stays clear
+    assert not any(page._floor_packs.state().values())
+
+
+def test_both_run_sheets_count_the_avoided_packs(page, store):
+    """The preset's run sheet and the start overlay give the number the
+    pack picker holds once the preset is applied."""
+    from gui_v2 import presets as P
+    from gui_v2 import run_summary as RS
+    from gui_v2.preset_details import _facts
+    for key in ("hollow", "saikai"):
+        md = _applied(page, store, key)
+        avoided = RS._count_states(md["packs"], md.get("global_packs"), "avoid")
+        assert avoided == 33 and dict(_facts(P.get(key)))["Avoided packs"] == "33", key
+        rows = {label: value for _cap, section in RS.md_summary(md)
+                for label, value in section}
+        if key == "hollow":
+            assert rows["Avoided packs"] == "33"
+        else:
+            assert rows["Packs"].endswith(", 33 avoided") and "Avoided packs" not in rows
+    assert dict(_facts({"mirror": {}, "teams": {}}))["Avoided packs"] == "None"
 
 
 def test_applying_a_preset_from_its_card_sets_the_run_up_and_names_it(page, store, monkeypatch):
@@ -205,6 +271,35 @@ def test_applying_a_preset_from_its_card_sets_the_run_up_and_names_it(page, stor
     assert card.is_active() and plate.text() == "HOLLOW"
     page._custom_run.setChecked(False)         # the frame follows the settings
     assert not card.is_active() and plate.text() == "CUSTOM"
+
+
+def test_apply_config_leaves_nothing_of_an_earlier_setup(page, store, monkeypatch):
+    """Applying a config wipes the settings before it writes the preset's
+    (the owner, after a Hollow run kept an old Ryōshū skill swap): only
+    the run count stays, and any setting changed afterwards is Custom."""
+    from copy import deepcopy
+    import gui_v2.mirror_dungeon_page as M
+    monkeypatch.setattr(M, "ask_choice", lambda *a: "secondary")
+    page._use_preset("hollow")
+    page._restore_state()
+    clean = deepcopy(page.state())
+    store["mirror"] = dict(
+        deepcopy(clean), run_count=7, retry_count=9, difficulty="Hard", starter_gift=None,
+        gift_search=["Grand Welcome"], market_gifts={"buy": ["Clear Mirror"]},
+        skill_replace=dict(clean["skill_replace"], active=["Ryōshū"]),
+        behaviour={k: not v for k, v in clean["behaviour"].items()})
+    page._restore_state()
+    assert page.state()["skill_replace"]["active"] == ["Ryōshū"]
+    assert page._config_plate.text() == "CUSTOM"
+    page._preset_buttons["hollow"].apply.click()
+    page._restore_state()
+    after = page.state()
+    assert after.pop("run_count") == 7 and clean.pop("run_count") != 7
+    assert after == clean
+    assert page._config_plate.text() == "HOLLOW"
+    page._on_skill_sinner_toggle_active("Ryōshū")
+    page._save_state()
+    assert page._config_plate.text() == "CUSTOM"
 
 
 def test_the_prompt_can_open_the_custom_run_settings(page, store, monkeypatch):
@@ -386,11 +481,12 @@ def test_more_details_opens_the_run_sheet(page, store, monkeypatch):
     assert all(not u.art.pixmap().isNull() for u in dlg.units)
     assert [p.label.text() for p in dlg.facts] == [
         "DIFFICULTY", "TEAM KEYWORD", "SKILL 3 ONLY", "GRACES", "STARTING GIFTS",
-        "GIFT SEARCH", "PACK SEARCH", "MARKET"]
+        "GIFT SEARCH", "PACK SEARCH", "AVOIDED PACKS", "MARKET"]
     values = {p.label.text(): p.value.text() for p in dlg.facts if p.value is not None}
     chips = {p.label.text(): p.chips for p in dlg.facts if p.value is None}
     assert values["DIFFICULTY"] == "3N2H \u00b7 Hard from floor 4"
     assert values["TEAM KEYWORD"] == "Poise" and values["PACK SEARCH"] == "Off"
+    assert values["AVOIDED PACKS"] == "33"
     assert sorted(chips) == ["GIFT SEARCH", "GRACES", "MARKET", "STARTING GIFTS"]
     # Stone Tomb is the pick; Star Shower adds the other of the first two.
     assert [c.name for c in chips["STARTING GIFTS"]] == ["Stone Tomb", "Cigarette Holder"]
@@ -565,9 +661,9 @@ def test_a_preset_does_not_count_as_configuring_the_team(monkeypatch):
     monkeypatch.setattr(P, "load_section", lambda name: store.get(name, {}))
     monkeypatch.setattr(P, "save_section",
                         lambda name, value: store.__setitem__(name, value))
-    assert P.apply("saikai") and P.apply("hollow")
+    assert P.apply("saikai", {}) and P.apply("hollow", {})
     teams = store["app_settings"]["custom_teams"]
     assert teams["SAIKAI"]["configured"] is False
     assert teams["SAIKAI"]["order"] == P.default_team("SAIKAI")["order"]
-    assert teams["Hollow"]["configured"] is True             # the user's flag stays
+    assert teams["Hollow"]["configured"] is False            # the preset's card now
     assert teams["Hollow"]["order"][0] == "Hong Lu"

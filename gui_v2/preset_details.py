@@ -92,6 +92,28 @@ def _tagged(tags: dict) -> list:
     return list(out.items())
 
 
+def _avoided(m: dict) -> int:
+    """The packs a preset avoids, each once, on the floors whose pool can
+    offer them: the picker holds no other."""
+    from .mirror_dungeon_page import FLOORS, HARD_FLOORS
+    try:
+        flip = int(m.get("hard_from_floor") or 0)
+    except (TypeError, ValueError):
+        flip = 0
+    if str(m.get("difficulty") or "Normal") != "Normal":
+        flip = 1
+    seen = set()
+    for floor, packs in (m.get("packs") or {}).items():
+        try:
+            floor = int(floor)
+        except (TypeError, ValueError):
+            continue
+        pool = (HARD_FLOORS if 1 <= flip <= floor else FLOORS).get(floor, ())
+        seen |= {pk for pk, st in (packs or {}).items()
+                 if st == "avoid" and pk in pool}
+    return len(seen)
+
+
 def _facts(preset: dict) -> list:
     """What the run does, as (label, value) pairs for the ledger: text, or
     a list of the art items a row shows instead (("grace", name),
@@ -126,6 +148,8 @@ def _facts(preset: dict) -> list:
              for fl, cfg in sorted(floors.items(), key=lambda kv: int(kv[0]))
              if cfg.get("enabled") and cfg.get("pack")]
     facts.append(("Pack search", packs if packs else "Off"))
+    avoided = _avoided(m)
+    facts.append(("Avoided packs", str(avoided) if avoided else "None"))
     tags = None
     for key in ("market_gifts_hollow", "market_gifts_saikai", "market_gifts"):
         if key in m:

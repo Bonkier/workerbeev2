@@ -61,6 +61,22 @@ def test_a_record_carries_the_run_name_and_each_gift_level(store):
     assert stats.aggregate()["completed"] == 1 and stats.aggregate()["total"] == 2
 
 
+def test_gifts_named_late_go_to_the_record_written_after_their_scan(store):
+    stats._save({"runs": [
+        {"ts": 100.0, "completed": False, "mode": "mirror", "gifts": []},
+        {"ts": 200.0, "completed": True, "mode": "exp", "gifts": []},
+        {"ts": 300.0, "completed": True, "mode": "mirror", "gifts": []}]})
+    late = [{"name": "Torn Bandolier", "level": 2}, "junk"]
+    assert stats.attach_gifts(late, at=150.0)           # past the Lux run, onto 300
+    runs = stats.load_runs()
+    assert runs[2]["gifts"] == [{"name": "Torn Bandolier", "level": 2, "uptied": True}]
+    assert runs[0]["gifts"] == [] and runs[1]["gifts"] == []
+    assert not stats.attach_gifts(late, at=250.0)       # it has its gifts already
+    assert not stats.attach_gifts(late, at=400.0)       # no record after the scan
+    assert stats.attach_gifts([{"name": "Decay"}], at=50.0)
+    assert stats.load_runs()[0]["gifts"] == [{"name": "Decay", "level": 0, "uptied": False}]
+
+
 def test_the_log_keeps_only_the_newest_runs(store, monkeypatch):
     monkeypatch.setattr(stats, "_MAX_RUNS", 3)
     for i in range(5):

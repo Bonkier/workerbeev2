@@ -255,6 +255,9 @@ def md_summary(md: dict, app: dict | None = None) -> list:
             _count_states(md.get("packs"), md.get("global_packs"), "priority"),
             _count_states(md.get("packs"), md.get("global_packs"), "avoid"))),
     ]
+    if hollow:
+        avoided = _count_states(md.get("packs"), md.get("global_packs"), "avoid")
+        shop.append(("Avoided packs", str(avoided) if avoided else "None"))
     floors = _floor_settings(md, "saikai" if saikai else "hollow" if hollow
                              else "normal")
     if floors:

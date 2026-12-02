@@ -95,6 +95,12 @@ def gift_counts(gifts: list) -> str:
     return ", ".join(parts)
 
 
+def _gift_rows(gifts) -> list:
+    return [{"name": str(g.get("name", "")), "level": gift_level(g),
+             "uptied": gift_level(g) > 0}
+            for g in (gifts or []) if isinstance(g, dict)]
+
+
 def record_run(completed: bool, duration: float = 0.0, team: str = "",
                mode: str = "mirror", floors: list | None = None,
                gifts: list | None = None, run: str = "") -> None:
@@ -117,15 +123,27 @@ def record_run(completed: bool, duration: float = 0.0, team: str = "",
              "duration": max(0.0, float(f.get("duration", 0) or 0))}
             for f in (floors or []) if isinstance(f, dict)
         ],
-        "gifts": [
-            {"name": str(g.get("name", "")), "level": gift_level(g),
-             "uptied": gift_level(g) > 0}
-            for g in (gifts or []) if isinstance(g, dict)
-        ],
+        "gifts": _gift_rows(gifts),
     })
     if len(runs) > _MAX_RUNS:
         del runs[:-_MAX_RUNS]
     _save(data)
+
+
+def attach_gifts(gifts: list, at: float) -> bool:
+    """End-of-run gifts named after their record was written: they go to
+    the first Mirror Dungeon record written after the scan at `at`, when
+    it has none. True when one took them."""
+    data = _load()
+    for run in data["runs"]:
+        if (float(run.get("ts", 0) or 0) >= at
+                and run.get("mode", "mirror") == "mirror"):
+            if run.get("gifts"):
+                return False
+            run["gifts"] = _gift_rows(gifts)
+            _save(data)
+            return True
+    return False
 
 
 def load_runs() -> list[dict[str, Any]]:

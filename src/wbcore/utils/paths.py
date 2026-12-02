@@ -437,6 +437,7 @@ HARD_BANNED = [
     'toClaimTheirBonesBokGak', 'TheEvilDefining',
     'SinkingDeluge', 'PoisedBreathing', 'InertSloth', 'EmotionalFlood', 'CrawlingAbyss', 
     'TreadwheelSloth', 'VainPride', 'PitifulEnvy', 'TyrannicalPride', 'UnrelentingMight', 
+    'TheUnchanging', 'ExcessiveGluttony',
     'Line5', 'TheSurrenderedWitnessing', 'ImpenetrablePath', "TheDuskofAmber", 
     "CharmWanderDoubt", "Textbook", "BladeandArtwork", "TheUnsevering"
 ]
