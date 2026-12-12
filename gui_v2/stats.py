@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Persistent run statistics: bounded append log under config/."""
 
+import bisect
+import gzip
 import json
 import os
 import sys
 import time
+import zlib
 from typing import Any
 
 
@@ -41,6 +44,7 @@ def _migrate_legacy_stats(path: str) -> None:
 _STATS_PATH = _stats_path()
 _migrate_legacy_stats(_STATS_PATH)
 _MAX_RUNS = 10000  # cap history so the file can't grow without limit
+_LEAD = 180        # s before an older run's start its log is taken from
 
 
 def _load() -> dict:
@@ -101,16 +105,65 @@ def _gift_rows(gifts) -> list:
             for g in (gifts or []) if isinstance(g, dict)]
 
 
+def _logs_dir() -> str:
+    """Each run's own log, beside the stats file it belongs to."""
+    return os.path.join(os.path.dirname(_STATS_PATH), "run_logs")
+
+
+def _save_log(text: str, ts: float) -> str:
+    """Keep a run's log lines, compressed. Returns the file's name for the
+    run's record, or "" when there was nothing to keep."""
+    if not text:
+        return ""
+    stamp = int(ts * 1000)
+    while os.path.exists(os.path.join(_logs_dir(), "%d.log.gz" % stamp)):
+        stamp += 1
+    name = "%d.log.gz" % stamp
+    try:
+        os.makedirs(_logs_dir(), exist_ok=True)
+        with gzip.open(os.path.join(_logs_dir(), name), "wt",
+                       encoding="utf-8") as f:
+            f.write(text)
+    except OSError:
+        return ""
+    return name
+
+
+def _drop_logs(runs) -> None:
+    for r in runs:
+        name = os.path.basename(str(r.get("log") or ""))
+        if name:
+            try:
+                os.remove(os.path.join(_logs_dir(), name))
+            except OSError:
+                pass
+
+
+def run_log(run: dict) -> str:
+    """The run's own log lines; "" when none was kept or it cannot be read."""
+    name = os.path.basename(str(run.get("log") or ""))
+    if not name:
+        return ""
+    try:
+        with gzip.open(os.path.join(_logs_dir(), name), "rt",
+                       encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except (OSError, EOFError, zlib.error):
+        return ""
+
+
 def record_run(completed: bool, duration: float = 0.0, team: str = "",
                mode: str = "mirror", floors: list | None = None,
-               gifts: list | None = None, run: str = "") -> None:
+               gifts: list | None = None, run: str = "",
+               log: str = "") -> None:
     """Append one finished-run record. `floors` is an optional list of
     {floor, pack, duration} dicts giving per-floor pack timing; `gifts` an
     optional [{name, level}] inventory from the end-of-run fuse-shelf scan;
-    `run` the custom run's name, empty for a standard run."""
+    `run` the custom run's name, empty for a standard run; `log` the run's
+    own log lines (runlog), kept compressed beside the stats."""
     data = _load()
     runs = data["runs"]
-    runs.append({
+    record = {
         "ts": time.time(),
         "completed": bool(completed),
         "duration": max(0.0, float(duration or 0.0)),
@@ -124,8 +177,13 @@ def record_run(completed: bool, duration: float = 0.0, team: str = "",
             for f in (floors or []) if isinstance(f, dict)
         ],
         "gifts": _gift_rows(gifts),
-    })
+    }
+    name = _save_log(log, record["ts"])
+    if name:
+        record["log"] = name
+    runs.append(record)
     if len(runs) > _MAX_RUNS:
+        _drop_logs(runs[:-_MAX_RUNS])
         del runs[:-_MAX_RUNS]
     _save(data)
 
@@ -153,6 +211,51 @@ def load_runs() -> list[dict[str, Any]]:
 
 def clear() -> None:
     _save({"runs": []})
+    try:
+        for name in os.listdir(_logs_dir()):
+            if name.endswith(".log.gz"):
+                os.remove(os.path.join(_logs_dir(), name))
+    except OSError:
+        pass
+
+
+def keep_old_logs(lines=None) -> int:
+    """Once, while no run log folder exists yet: hand the runs recorded
+    before each run kept its own log the lines game.log still holds for
+    them, from the run before (or a little before the run's start) up to
+    its end. `lines` is runlog.game_log_lines()'s. Returns how many took
+    some."""
+    if os.path.isdir(_logs_dir()):
+        return 0
+    data = _load()
+    took = 0
+    if data["runs"]:
+        if lines is None:
+            from .runlog import game_log_lines
+            lines = game_log_lines()
+        times = [t for t, _ in lines]
+        prev = 0.0
+        for r in data["runs"]:
+            ts = float(r.get("ts", 0) or 0)
+            if ts and not r.get("log"):
+                lo = bisect.bisect_left(
+                    times, ts - float(r.get("duration", 0) or 0) - _LEAD)
+                if prev:
+                    lo = max(lo, bisect.bisect_right(times, prev + 1))
+                hi = bisect.bisect_right(times, ts + 1)
+                name = _save_log("\n".join(line for _, line in lines[lo:hi]),
+                                 ts) if hi > lo else ""
+                if name:
+                    r["log"] = name
+                    took += 1
+            prev = max(prev, ts)
+        if took:
+            _save(data)
+    try:
+        os.makedirs(_logs_dir(), exist_ok=True)
+    except OSError:
+        pass
+    return took
 
 
 def aggregate() -> dict:

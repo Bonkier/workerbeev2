@@ -4,9 +4,9 @@ persistent run log (see stats.py). refresh_stats() is called by the
 RunCoordinator whenever a run finishes, and on show.
 
 Two tabs: "Runs" (overview tiles + per-run history, each run drawn as a bar
-of its floors and expandable to the packs chosen and each floor's clear
-time) and "Overall stats" (per floor, the packs ranked by fastest average
-clear time)."""
+of its floors, expandable to the packs chosen and each floor's clear time,
+and with its own log a click away) and "Overall stats" (per floor, the packs
+ranked by fastest average clear time)."""
 
 import csv
 import datetime as _dt
@@ -370,7 +370,8 @@ class StatsPage(QWidget):
     def _clear_stats(self):
         resp = QMessageBox.question(
             self, "Clear stats",
-            "Delete all recorded run history and stats? This cannot be undone.",
+            "Delete all recorded run history, stats and run logs? "
+            "This cannot be undone.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -640,6 +641,7 @@ class _HistoryRow(QWidget):
     def __init__(self, run: dict, parent: QWidget | None = None,
                  scale: float | None = None):
         super().__init__(parent)
+        self._run = run
         col = QVBoxLayout(self)
         col.setContentsMargins(0, Sizing.SPACE_XXS, 0, Sizing.SPACE_XXS)
         col.setSpacing(Sizing.SPACE_XXS)
@@ -708,6 +710,17 @@ class _HistoryRow(QWidget):
             # On the title line, not a line of its own: a second row per run
             # doubled the panel's height for one word.
             self._row.insertWidget(self._after_name, self._toggle)
+        if run.get("log"):
+            self._log_btn = QToolButton(top)
+            self._log_btn.setObjectName("expander")
+            self._log_btn.setText("log")
+            self._log_btn.setToolTip("This run's own log")
+            self._log_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            self._log_btn.setStyleSheet("QToolButton { border: none; }")
+            self._log_btn.clicked.connect(self._open_log)
+            self._row.insertWidget(
+                self._after_name + (1 if self._floors or self._gifts else 0),
+                self._log_btn)
 
     def _build_details(self):
         """The packs and gifts, built the first time the row is opened, so a
@@ -776,6 +789,29 @@ class _HistoryRow(QWidget):
             self._build_details()
         if self._details is not None:
             self._details.setVisible(on)
+
+    def _log_dialog(self):
+        """The window with the run's own log, named after the run."""
+        from .logs_page import RunLogDialog
+        run = self._run
+        team = (run.get("team") or "").strip().title()
+        script = (run.get("run") or "").strip()
+        bits = [f"{script} ({team})" if script and team
+                else script or team or "Mirror Dungeon",
+                "Completed" if run.get("completed") else "Failed"]
+        stem = "workerbee_run"
+        if run.get("ts"):
+            when = _dt.datetime.fromtimestamp(run["ts"])
+            bits.append(when.strftime("%d %b %Y, %H:%M"))
+            stem += when.strftime("_%Y-%m-%d_%H%M")
+        bits.append(stats.fmt_duration(run.get("duration", 0)))
+        return RunLogDialog("  \u00b7  ".join(bits), stats.run_log(run),
+                            stem, self.window())
+
+    def _open_log(self):
+        dlg = self._log_dialog()
+        dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        dlg.show()
 
 
 class _BlockBar(QWidget):

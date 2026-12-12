@@ -16,9 +16,10 @@ from datetime import datetime
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QFont, QTextOption
 from PySide6.QtWidgets import (
-    QHBoxLayout, QPlainTextEdit, QVBoxLayout, QWidget,
+    QFileDialog, QHBoxLayout, QLabel, QPlainTextEdit, QVBoxLayout, QWidget,
 )
 
+from .dialogs import FramelessDialog
 from .theme import Colors, Fonts, Sizing
 from .widgets import ElidedLabel, GhostButton, PageHeader, Segmented
 
@@ -169,6 +170,58 @@ def _parse(line: str) -> _ParsedLine | None:
                        loc="", message=line, raw=line)
 
 
+def _keep(level: str) -> set:
+    """The levels a filter pick shows. ALL is everything but DEBUG (DEBUG is
+    opt-in via its own pick, and shows DEBUG and above); any other pick
+    shows its level only."""
+    if level == "ALL":
+        return {"INFO", "WARNING", "ERROR", "CRITICAL"}
+    if level == "DEBUG":
+        return {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+    return {level}
+
+
+def _lines_html(parsed: list, now: datetime | None = None) -> str:
+    """A block per line, each field its own coloured span; with `now`, each
+    time is followed by how long ago it was."""
+    blocks = []
+    for p in parsed:
+        parts = []
+        if p.ts is not None:
+            parts.append(_span(p.ts.strftime("%d/%m/%Y %H:%M:%S"),
+                               _TIMESTAMP_COLOR))
+            if now is not None:
+                parts.append(_span("  (%s)" % _time_ago(p.ts, now),
+                                   Colors.TEXT_DISABLED))
+            parts.append("  ")
+        color = _LEVEL_COLOR.get(p.level, Colors.TEXT_SECONDARY)
+        parts.append(_span("%-8s" % p.level, color, bold=True))
+        if p.module:
+            parts.append("  " + _span(p.module, _MODULE_COLOR))
+        if p.loc:
+            parts.append("  " + _span(p.loc, _LOC_COLOR))
+        parts.append("  " + _span(p.message, color,
+                                  bold=p.level == "CRITICAL"))
+        blocks.append("<div>%s</div>" % "".join(parts))
+    return "".join(blocks)
+
+
+def _log_view(parent) -> QPlainTextEdit:
+    """The read-only mono view the lines are drawn into."""
+    view = QPlainTextEdit(parent)
+    view.setObjectName("logView")
+    view.setReadOnly(True)
+    view.setFont(QFont(Fonts.FAMILY_MONO.split(",")[0].strip(),
+                       Fonts.SIZE_SM))
+    # Wrap: NoWrap put over half of every line off-screen behind a
+    # scrollbar, and the message payload is the point of the page.
+    view.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+    view.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+    # The lines land as rich-text blocks; keep their column padding.
+    view.document().setDefaultStyleSheet("div { white-space: pre-wrap; }")
+    return view
+
+
 class LogsPage(QWidget):
 
     # The log view scrolls internally; don't let the shell wrap us.
@@ -227,19 +280,7 @@ class LogsPage(QWidget):
         filt.addWidget(self._path_lbl, 1)
         outer.addLayout(filt)
 
-        self._view = QPlainTextEdit(self)
-        self._view.setObjectName("logView")
-        self._view.setReadOnly(True)
-        self._view.setFont(QFont(Fonts.FAMILY_MONO.split(",")[0].strip(),
-                                 Fonts.SIZE_SM))
-        # Wrap: NoWrap put over half of every line off-screen behind a
-        # scrollbar, and the message payload is the point of the page.
-        self._view.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
-        self._view.setWordWrapMode(
-            QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
-        # The lines land as rich-text blocks; keep their column padding.
-        self._view.document().setDefaultStyleSheet(
-            "div { white-space: pre-wrap; }")
+        self._view = _log_view(self)
         outer.addWidget(self._view, stretch=1)
 
         self._reload()
@@ -304,15 +345,7 @@ class LogsPage(QWidget):
             self._last_text = None
             return
 
-        # ALL shows everything except DEBUG (DEBUG is opt-in via its own
-        # pick); picking DEBUG shows DEBUG and above.
-        if self._level == "ALL":
-            keep = {"INFO", "WARNING", "ERROR", "CRITICAL"}
-        elif self._level == "DEBUG":
-            keep = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
-        else:
-            keep = {self._level}
-
+        keep = _keep(self._level)
         parsed = []
         for ln in lines[-4000:]:    # tail-only; 4000 lines is plenty
             p = _parse(ln)
@@ -339,29 +372,9 @@ class LogsPage(QWidget):
         sb.setValue(sb.maximum() if at_bottom else min(prev, sb.maximum()))
 
     def _render(self, parsed: list[_ParsedLine]):
-        """Paint the visible tail in one pass: a block per line, each
-        field its own coloured span."""
-        now = datetime.now()
-        blocks = []
-        for p in parsed:
-            parts = []
-            if p.ts is not None:
-                parts.append(_span(p.ts.strftime("%d/%m/%Y %H:%M:%S"),
-                                   _TIMESTAMP_COLOR))
-                parts.append(_span("  (%s)" % _time_ago(p.ts, now),
-                                   Colors.TEXT_DISABLED))
-                parts.append("  ")
-            color = _LEVEL_COLOR.get(p.level, Colors.TEXT_SECONDARY)
-            parts.append(_span("%-8s" % p.level, color, bold=True))
-            if p.module:
-                parts.append("  " + _span(p.module, _MODULE_COLOR))
-            if p.loc:
-                parts.append("  " + _span(p.loc, _LOC_COLOR))
-            parts.append("  " + _span(p.message, color,
-                                      bold=p.level == "CRITICAL"))
-            blocks.append("<div>%s</div>" % "".join(parts))
+        """Paint the visible tail in one pass."""
         self._view.clear()
-        self._view.document().setHtml("".join(blocks))
+        self._view.document().setHtml(_lines_html(parsed, datetime.now()))
 
     # --- visibility-aware refresh ---------------------------------------
 
@@ -377,3 +390,69 @@ class LogsPage(QWidget):
         # Drop back to INFO when the page isn't visible so DEBUG never
         # floods game.log in the background.
         logging.getLogger().setLevel(logging.INFO)
+
+
+_MOST_SHOWN = 20000     # lines the run log window draws; Save as keeps all
+
+
+class RunLogDialog(FramelessDialog):
+    """One run's own log (stats.run_log) in a window of its own, with the
+    Logs page's level filter and colours, and Save as for a bug report."""
+
+    def __init__(self, caption: str, text: str, stem: str = "workerbee_run",
+                 parent: QWidget | None = None):
+        super().__init__("Run log", parent)
+        self.setMinimumWidth(640)
+        self.resize(980, 700)
+        self._text = text
+        self._stem = stem
+        self._parsed = [p for p in map(_parse, text.splitlines())
+                        if p is not None]
+
+        self.lede = QLabel(caption, self, objectName="ledeText")
+        self.lede.setWordWrap(True)
+        self.body.addWidget(self.lede)
+
+        bar = QHBoxLayout()
+        bar.setSpacing(Sizing.SPACE_SM)
+        self.filter = Segmented(list(_LEVELS), default="ALL", parent=self)
+        self.filter.selection_changed.connect(self._show)
+        bar.addWidget(self.filter)
+        bar.addStretch(1)
+        self.save = GhostButton("Save as", self)
+        self.save.setEnabled(bool(text))
+        self.save.clicked.connect(self._save)
+        bar.addWidget(self.save)
+        self.body.addLayout(bar)
+
+        self.view = _log_view(self)
+        self.body.addWidget(self.view, 1)
+        self._show("ALL")
+
+    def _show(self, level: str):
+        if not self._text:
+            self.view.setPlainText("This run's log could not be read.")
+            return
+        keep = _keep(level)
+        shown = [p for p in self._parsed if p.level in keep]
+        if not shown:
+            self.view.setPlainText("Nothing at this level in this run.")
+            return
+        left = len(shown) - _MOST_SHOWN
+        head = "<div>%s</div>" % _span(
+            "%d earlier lines are left out here; Save as keeps them all."
+            % left, Colors.TEXT_DISABLED) if left > 0 else ""
+        self.view.clear()
+        self.view.document().setHtml(head + _lines_html(shown[-_MOST_SHOWN:]))
+
+    def _save(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save run log", self._stem + ".log",
+            "Log files (*.log);;Text files (*.txt)")
+        if not path:
+            return
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(self._text + "\n")
+        except OSError:
+            pass

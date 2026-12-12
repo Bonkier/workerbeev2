@@ -84,7 +84,7 @@ scheduler and it works down the list; F2 stops it like any run.
 
 Statistics:
 Every run is recorded with its outcome, team, duration, the pack taken on
-each floor and the gifts it ended with. The gifts are named in the
+each floor, the gifts it ended with and its log. The gifts are named in the
 background, so on a slow PC they can join the record a few minutes after
 the run ends.
 - Runs: the headline figures, then the history, newest first, 25 runs at a
@@ -92,8 +92,12 @@ the run ends.
   took and all on one scale down the list, so slow floors and short runs
   stand out; a lost run's last block is red, where it ended. Point at a
   block for its floor, pack and time. Details opens to the packs and gifts.
+- Log, on a run, opens the lines that run wrote, kept with its record long
+  after game.log has moved on. Save as writes them to a file for a bug
+  report.
 - Overall stats: per floor, the packs you clear fastest on average.
-- Export CSV writes the history to a file. Clear stats starts the record over.
+- Export CSV writes the history to a file. Clear stats starts the record
+  over, run logs included.
 
 Logs:
 The live log of what WorkerBee sees and does. The level filter starts at
@@ -160,7 +164,8 @@ Troubleshooting:
 Where your data lives:
 Everything of yours sits in %LOCALAPPDATA%\WorkerBee, outside the install
 folder.
-- config: your settings, saved configs and the run record.
+- config: your settings, saved configs and the run record, with each run's
+  log in config\run_logs.
 - game.log: the log, the same lines as the Logs page.
 - debug: green-box match reports while Debug image matches is on.
 The updater rebuilds the install folder from scratch, so keep nothing of your

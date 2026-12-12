@@ -70,6 +70,14 @@ class RunCoordinator(QObject):
         # Initialised here so attribute access before the first bot start
         # never blows up (`_discord_stats` may be polled while idle).
         self._reset_live_state()
+        # Each run keeps its own log with its stats record; runs recorded
+        # before that take what game.log still holds for them, once.
+        from . import runlog, stats
+        self._runlog = runlog.attach()
+        try:
+            stats.keep_old_logs()
+        except Exception:
+            logging.exception("Could not keep the logs of earlier runs")
 
         self._md = main_ui.page("mirror_dungeon")
         self._lux = main_ui.page("luxcavation")
@@ -625,6 +633,7 @@ class RunCoordinator(QObject):
 
     # --- controller feedback ---------------------------------------
     def _on_started(self):
+        self._runlog.begin()
         logging.info("Automation started")
         self._reset_live_state()
         self._run_start_ts = time.time()
@@ -636,6 +645,7 @@ class RunCoordinator(QObject):
 
     def _on_stopped(self):
         logging.info("Automation stopped")
+        self._runlog.end()
         self._play_alert("off")
         self._overlay_run(False)
         for page in (self._md, self._lux):
@@ -765,6 +775,7 @@ class RunCoordinator(QObject):
         run_gifts = getattr(self, "_cur_gifts", None) or []
         self._cur_gifts = []
         label = getattr(self, "_run_label", "") or ""
+        log = self._runlog.cut()
         try:
             stats.record_run(
                 completed=completed,
@@ -774,6 +785,7 @@ class RunCoordinator(QObject):
                 floors=self._finalize_floors(),
                 gifts=run_gifts,
                 run=label,
+                log=log,
             )
         except Exception:
             pass
