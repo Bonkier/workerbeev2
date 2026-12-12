@@ -176,6 +176,8 @@ def apply_saved_theme():
     if seasonal.is_halloween():
         _apply_accent(seasonal.RED)
         _apply_background(seasonal.BACKGROUND)
+    elif seasonal.is_jollybee():
+        _apply_background(seasonal.WINTER)
 
 
 def apply_colour_scheme(app=None) -> None:

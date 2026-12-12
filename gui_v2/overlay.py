@@ -822,11 +822,14 @@ class RunOverlay(QWidget):
         from .voxel import draw_pixel_text, pixel_text_width
         head_y = panel.y() + pad
         from . import seasonal
-        if seasonal.is_halloween():
+        word = {seasonal.HALLOWEEN: ("EVIL", seasonal.RED, seasonal.BONE),
+                seasonal.JOLLYBEE: ("JOLLY", seasonal.CANDY, seasonal.SNOW),
+                }.get(seasonal.active())
+        if word:
             used = draw_pixel_text(painter, panel.x() + pad, head_y,
-                                   "EVIL", 2, seasonal.RED)
+                                   word[0], 2, word[1])
             draw_pixel_text(painter, panel.x() + pad + used + 2, head_y,
-                            "BEE", 2, seasonal.BONE)
+                            "BEE", 2, word[2])
         else:
             draw_pixel_text(painter, panel.x() + pad, head_y,
                             "WORKERBEE", 2, Colors.TEXT_PRIMARY)
@@ -1024,6 +1027,15 @@ class RunOverlay(QWidget):
         "Y": "#e01e2f", "B": "#14060a", "H": "#14060a",
         "E": "#ffb000", "S": "#14060a", "W": "#7a1422",
     }
+    # December: the bee holds a candy cane up in front of its face.
+    _JOLLY_ROWS = (
+        "....WW.WW..C.",
+        "...WWWWWWWR.R",
+        ".SBBYYBBYYHHC",
+        "SSBBYYBBYYHER",
+        ".SBBYYBBYYHHC",
+        "............R",
+    )
     _BEE_UNIT = 3
 
     def _draw_bee(self, painter: QPainter, x: float, y: float):
@@ -1039,9 +1051,13 @@ class RunOverlay(QWidget):
 
         from . import seasonal
         evil = seasonal.is_halloween()
+        jolly = seasonal.is_jollybee()
         u = self._BEE_UNIT
-        rows = self._BAT_ROWS if evil else self._BEE_ROWS
+        rows = (self._BAT_ROWS if evil
+                else self._JOLLY_ROWS if jolly else self._BEE_ROWS)
         pal = self._BAT_PAL if evil else self._BEE_PAL
+        if jolly:
+            pal = dict(pal, R=seasonal.CANDY, C=seasonal.SNOW)
         w = len(rows[0]) * u
         h = len(rows) * u
         ox, oy = -w / 2.0, -h / 2.0

@@ -103,8 +103,7 @@ class _LoadingPane(QWidget):
         text_col.addWidget(self.subtitle)
 
         # Tip rotation, paused when explicit subtitle text is pinned.
-        self._tips = list(seasonal.SPOOKY_TIPS if seasonal.is_halloween()
-                          else _LOADING_TIPS)
+        self._tips = list(seasonal.tips(_LOADING_TIPS))
         random.shuffle(self._tips)
         self._tip_index = 0
         self._tips_pinned = False
@@ -282,6 +281,7 @@ class _BeeScenery(QWidget):
     # (period in units, height in units, colour, speed multiplier)
     _HILLS = ((60, 8, "#2b2340", 0.35), (37, 5, "#3a2d55", 0.6))
     _SPOOKY_HILLS = ((60, 8, "#24142b", 0.35), (37, 5, "#32193a", 0.6))
+    _SNOWY_HILLS = ((60, 8, "#2a3a60", 0.35), (37, 5, "#3d5180", 0.6))
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -290,6 +290,12 @@ class _BeeScenery(QWidget):
         self._timer = QTimer(self)
         self._timer.setInterval(self._TICK)
         self._timer.timeout.connect(self._advance)
+        # December's flakes: x and y as fractions of the band, fall in px
+        # per frame, sway phase, and whether it is a big one.
+        rng = random.Random(12)
+        self._flakes = [(rng.random(), rng.random(), rng.uniform(0.7, 1.8),
+                         rng.uniform(0.0, 6.3), rng.random() < 0.3)
+                        for _ in range(42)]
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -352,6 +358,48 @@ class _BeeScenery(QWidget):
         p.fillRect(int(x - u), int(y), u, u, dark)          # head
         wing = _c("#cfe6ff", 150 if int(self._t) % 2 else 90)
         p.fillRect(int(x + u), int(y - u), 2 * u, u, wing)
+        if seasonal.is_jollybee():
+            # A candy cane held out in front, hook up.
+            for i, (cx, cy) in enumerate(((-4, 0), (-4, -1), (-3, -1),
+                                          (-2, -1), (-2, 0), (-2, 1),
+                                          (-2, 2))):
+                p.fillRect(int(x + cx * u), int(y + cy * u), u, u,
+                           _c(seasonal.CANDY if i % 2 == 0
+                              else seasonal.SNOW))
+
+    # --- the December set: snowed in, pines strung with lights ---------
+    def _snowcap(self, p, x, y, u):
+        """Snow heaped on a hive's top band."""
+        snow = _c("#b4c3e0")
+        p.fillRect(int(x - 2 * u), int(y - u), 4 * u, u, snow)
+        p.fillRect(int(x - u), int(y - 2 * u), 2 * u, u, snow)
+
+    def _pine(self, p, x, base, u, phase):
+        """A small pine dusted with snow, its lights blinking on `phase`."""
+        green, snow = _c("#1f5a3a"), _c("#b4c3e0")
+        rows = (1, 3, 5, 3, 5, 7)               # top down: two tiers
+        top = base - (len(rows) + 1) * u
+        for i, wd in enumerate(rows):
+            p.fillRect(int(x - wd * u // 2), int(top + i * u), wd * u, u,
+                       snow if i in (0, 3) else green)
+        p.fillRect(int(x - u // 2), int(base - u), u, u, _c("#5d4416"))
+        lights = ("#ff4d4d", "#ffd23f", "#6ec6ff")
+        for k, (dx, dy) in enumerate(((-1, 2), (1, 2), (0, 4),
+                                      (-2, 5), (2, 5))):
+            if math.sin(self._t * 0.18 + phase + k * 1.7) > 0.2:
+                p.fillRect(int(x + dx * u - u // 2), int(top + dy * u),
+                           u, u, _c(lights[k % 3]))
+
+    def _snowfall(self, p, w, floor, u):
+        """Flakes drifting down to the ground, each at its own speed."""
+        span = floor + 2 * u
+        for fx, fy, speed, phase, big in self._flakes:
+            y = (fy * span + self._t * speed) % span - u
+            x = (fx * w - self._t * 0.4
+                 + math.sin(self._t * 0.07 + phase) * 2 * u) % w
+            size = u if big else max(1, u // 2)
+            p.fillRect(int(x), int(y), size, size,
+                       _c(seasonal.SNOW, 220 if big else 150))
 
     # --- the October set: a graveyard under a low moon -----------------
     def _moon(self, p, cx, cy, u):
@@ -422,6 +470,7 @@ class _BeeScenery(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         spooky = seasonal.is_halloween()
+        snowy = seasonal.is_jollybee()
         u = self._UNIT
         w, h = self.width(), self.height()
         # Ground sits well above the band's bottom edge: the fade below it is
@@ -431,10 +480,13 @@ class _BeeScenery(QWidget):
 
         if spooky:
             self._moon(p, w * 0.80, base * 0.10, u)
-        for period, height, colour, speed in (
-                self._SPOOKY_HILLS if spooky else self._HILLS):
+        hills = (self._SPOOKY_HILLS if spooky
+                 else self._SNOWY_HILLS if snowy else self._HILLS)
+        for period, height, colour, speed in hills:
             off = (self._t * speed) % (period * u)
             col = _c(colour)
+            # Moonlit snow, a shade off white so the wordmark reads over it.
+            cap = _c("#5d6f99" if speed < 0.5 else "#8496c0")
             x = -off
             while x < w + period * u:
                 for step in range(period):
@@ -443,13 +495,19 @@ class _BeeScenery(QWidget):
                     bar = int(height * u * frac)
                     if bar > 0:
                         p.fillRect(int(x + step * u), base - bar, u, bar, col)
+                        if snowy:           # snow lying along the tops
+                            p.fillRect(int(x + step * u), base - bar, u,
+                                       min(bar, u), cap)
                 x += period * u
 
-        # Ground line, then grass across it.
-        p.fillRect(0, base, w, u, _c("#2a1c30" if spooky else "#243d1e"))
+        # Ground line, then grass across it (under snow in December).
+        if snowy:
+            p.fillRect(0, base, w, 2 * u, _c("#9fb0d2"))
+        else:
+            p.fillRect(0, base, w, u, _c("#2a1c30" if spooky else "#243d1e"))
         tuft = 0
         gx = -((self._t * 1.0) % (6 * u))
-        while gx < w:
+        while gx < w and not snowy:
             self._grass(p, gx, base, u, tuft)
             gx += 6 * u
             tuft += 1
@@ -467,6 +525,15 @@ class _BeeScenery(QWidget):
             for at in (104, 222):
                 self._dead_tree(p, x + at * u, base, u)
             self._tombstone(p, x + 150 * u, base - 5 * u, u)
+            x += self._SPAN * u
+        while snowy and x < w + self._SPAN * u:
+            # Hives under snow, and pines strung with lights where the
+            # flowers grow the rest of the year.
+            for at in (30, 150):
+                self._hive(p, x + at * u, base - 5 * u, u)
+                self._snowcap(p, x + at * u, base - 5 * u, u)
+            for at, phase in ((78, 0.0), (96, 1.9), (196, 3.4), (214, 5.0)):
+                self._pine(p, x + at * u, base, u, phase)
             x += self._SPAN * u
         while x < w + self._SPAN * u:
             self._hive(p, x + 30 * u, base - 5 * u, u)
@@ -489,6 +556,8 @@ class _BeeScenery(QWidget):
                 self._bat(p, bx, by, u)
             else:
                 self._bee(p, bx, by, u)
+        if snowy:
+            self._snowfall(p, w, base, u)
 
         # Fade the band into whatever is below it, starting at the ground.
         top = int(h * 0.60)
@@ -510,6 +579,9 @@ class _SplashCard(QFrame):
         if seasonal.is_halloween():
             grad.setColorAt(0.0, QColor("#1c0a14"))
             grad.setColorAt(0.45, QColor("#0d0509"))
+        elif seasonal.is_jollybee():
+            grad.setColorAt(0.0, QColor("#15224a"))
+            grad.setColorAt(0.45, QColor("#0b1430"))
         else:
             grad.setColorAt(0.0, QColor("#1b1533"))
             grad.setColorAt(0.45, QColor("#120e20"))

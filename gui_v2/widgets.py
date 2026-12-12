@@ -15,8 +15,8 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QAbstractButton, QFrame, QGraphicsDropShadowEffect,
     QGraphicsOpacityEffect, QHBoxLayout, QLabel, QLayout,
-    QLineEdit, QListWidget, QListWidgetItem, QPushButton, QScrollArea,
-    QSizePolicy, QStackedWidget, QStyle, QStyledItemDelegate,
+    QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton,
+    QScrollArea, QSizePolicy, QStackedWidget, QStyle, QStyledItemDelegate,
     QVBoxLayout, QWidget,
 )
 
@@ -521,7 +521,8 @@ class Card(QFrame):
 class PageBackdrop(QWidget):
     """Container that tiles a faint pixel grid over its stylesheet background
     on the voxel skin. Large flat areas otherwise read as a dead black void;
-    the grid gives them the graph-paper texture the skin is built around."""
+    the grid gives them the graph-paper texture the skin is built around.
+    In December the snow falls here as well (snow.Snowfall), on either skin."""
 
     _STEP = 8          # px between dots
     _MAJOR = 4         # every Nth dot is brighter
@@ -532,6 +533,9 @@ class PageBackdrop(QWidget):
         super().__init__(parent)
         self._tile = None
         self._sparks = []
+        self._snow = None
+        self._covered = []          # what the snow falls behind
+        self._frames = 0
         self._timer = QTimer(self)
         self._timer.setInterval(self._TICK)
         self._timer.timeout.connect(self._advance)
@@ -562,22 +566,65 @@ class PageBackdrop(QWidget):
             if sp[2] >= 1.0:
                 sp[:] = self._spawn()
             self.update(self._dirty(sp))
+        if self._snow is not None:
+            for rect in self._snow.step(self._TICK / 1000.0, self._covers()):
+                self.update(rect)
+
+    def _covers(self) -> list:
+        """Where the cards and the log view are: the snow falls behind
+        them. They are looked up about once a second and placed every
+        frame, as a page scrolls under them."""
+        self._frames += 1
+        if self._frames % 16 == 1:
+            self._covered = [w for kind in (Card, QPlainTextEdit)
+                             for w in self.findChildren(kind)]
+        out = []
+        for w in self._covered:
+            try:
+                if not w.isVisible():
+                    continue
+                at = w.mapTo(self, QPoint(0, 0))
+            except RuntimeError:            # deleted since the last look
+                self._frames = 0
+                continue
+            out.append((at.x(), at.y(), at.x() + w.width(),
+                        at.y() + w.height()))
+        return out
+
+    def _animate(self):
+        if self.isVisible() and (self._tile is not None
+                                 or self._snow is not None):
+            self._timer.start()
+        else:
+            self._timer.stop()
 
     def showEvent(self, event):
         super().showEvent(event)
-        if self._tile is not None:
-            self._timer.start()
+        self._animate()
 
     def hideEvent(self, event):
         super().hideEvent(event)
         self._timer.stop()
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self._snow is not None:
+            self._snow.resize(self.width(), self.height())
+
     def refresh_theme(self):
+        from . import seasonal
         from .skins import is_voxel
+        if seasonal.is_jollybee():
+            if self._snow is None:
+                from .snow import Snowfall
+                self._snow = Snowfall()
+                self._snow.resize(self.width(), self.height())
+        else:
+            self._snow = None
         if not is_voxel():
             self._tile = None
             self._sparks = []
-            self._timer.stop()
+            self._animate()
             self.update()
             return
         span = self._STEP * self._MAJOR
@@ -593,26 +640,31 @@ class PageBackdrop(QWidget):
         p.end()
         self._tile = tile
         self._sparks = [self._spawn() for _ in range(self._SPARKS)]
-        if self.isVisible():
-            self._timer.start()
+        self._animate()
         self.update()
 
     def paintEvent(self, event):
         # The stylesheet background is already painted by the time we get
-        # here (WA_StyledBackground); this only lays the grid over it.
+        # here (WA_StyledBackground); this only lays the grid and the snow
+        # over it.
         super().paintEvent(event)
-        if self._tile is None:
+        if self._tile is None and self._snow is None:
             return
         area = event.rect()
         p = QPainter(self)
-        p.drawTiledPixmap(area, self._tile, QPoint(area.x(), area.y()))
-        # Sparks are drawn per-frame, but each one only ever dirties a 4x4
-        # rect, so a frame repaints ~300px total rather than the whole page.
-        for x, y, phase, _speed in self._sparks:
-            if not area.intersects(QRect(x - 1, y - 1, 4, 4)):
-                continue
-            glow = math.sin(math.pi * phase)
-            p.fillRect(x, y, 2, 2, QColor(255, 255, 255, int(130 * glow)))
+        if self._tile is not None:
+            p.drawTiledPixmap(area, self._tile, QPoint(area.x(), area.y()))
+            # Sparks are drawn per-frame, but each one only ever dirties a
+            # 4x4 rect, so a frame repaints ~300px total rather than the
+            # whole page.
+            for x, y, phase, _speed in self._sparks:
+                if not area.intersects(QRect(x - 1, y - 1, 4, 4)):
+                    continue
+                glow = math.sin(math.pi * phase)
+                p.fillRect(x, y, 2, 2,
+                           QColor(255, 255, 255, int(130 * glow)))
+        if self._snow is not None:
+            self._snow.paint(p, area)
 
 
 class ElidedLabel(QLabel):

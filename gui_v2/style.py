@@ -65,6 +65,15 @@ def build_global_qss() -> str:
             qss += _voxel_qss()
     except Exception:
         pass
+    try:
+        from . import seasonal
+        if seasonal.is_jollybee():
+            # The snow falls on the page backdrop, so the legacy skin's
+            # opaque page stack has to let it through.
+            qss += ("QWidget#contentInset QStackedWidget#contentStack "
+                    "{ background: transparent; }")
+    except Exception:
+        pass
     return qss
 
 
@@ -75,7 +84,7 @@ def _is_default_bg() -> bool:
         # A season sets its own (darker) base, so the ramp must derive
         # from it rather than from the skin's fixed tones.
         from . import seasonal
-        if seasonal.is_halloween():
+        if seasonal.active():
             return False
     except Exception:
         pass

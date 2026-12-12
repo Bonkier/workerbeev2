@@ -58,6 +58,17 @@ _BAT_WING_VOXELS = [
 _WING_VOXELS = [(-2, 1, 1), (-3, 1, 1), (-2, 1, 2),
                 (2, 1, 1), (3, 1, 1), (2, 1, 2)]
 
+# December: a candy cane carried at the bee's side, striped red and white
+# from the foot of the shaft round to the tip of the hook.
+_CANE_RED = "cane_red"
+_CANE_WHITE = "cane_white"
+_CANE_VOXELS = [
+    (x, y, z, _CANE_RED if i % 2 == 0 else _CANE_WHITE)
+    for i, (x, y, z) in enumerate((
+        (2, -2, -1), (2, -1, -1), (2, 0, -1), (2, 1, -1), (2, 2, -1),
+        (2, 2, -2), (2, 2, -3), (2, 1, -3)))
+]
+
 # Cube face corner offsets, per axis, as (normal, [4 corners]).
 _HALF = 0.5
 _FACES = (
@@ -132,6 +143,8 @@ class VoxelLogo(QWidget):
             _HEAD: QColor(Colors.BORDER_STRONG),
             _EYE: QColor(Colors.TEXT_PRIMARY),
             _WING: QColor(Colors.INFO),
+            _CANE_RED: QColor(seasonal.CANDY),
+            _CANE_WHITE: QColor(seasonal.SNOW),
         }
 
     def paintEvent(self, _e):
@@ -143,8 +156,10 @@ class VoxelLogo(QWidget):
         cos_y, sin_y = math.cos(yaw), math.sin(yaw)
         cos_p, sin_p = math.cos(_PITCH), math.sin(_PITCH)
         bat = seasonal.is_halloween()
-        # The bat wings reach further out, so the model is drawn smaller.
-        scale = self._px / (11.0 if bat else 9.0)
+        cane = seasonal.is_jollybee()
+        # The bat wings reach further out, and the cane further down, so the
+        # model is drawn smaller.
+        scale = self._px / (11.0 if bat else 10.0 if cane else 9.0)
         cx, cy = self.width() / 2.0, self.height() / 2.0
         pal = self._palette()
 
@@ -170,6 +185,8 @@ class VoxelLogo(QWidget):
         else:
             for wx, wy, wz in _WING_VOXELS:
                 cubes.append((wx, wy + flap, wz, _WING))
+        if cane:
+            cubes.extend(_CANE_VOXELS)
 
         # Farthest cubes first so nearer ones paint over them.
         cubes.sort(key=lambda c: project(c[0], c[1], c[2])[2])
@@ -268,6 +285,8 @@ _GLYPHS = {
     "v": (".....", ".....", "#...#", "#...#", "#...#", ".#.#.", "..#.."),
     "i": ("..#..", ".....", ".##..", "..#..", "..#..", "..#..", ".###."),
     "l": (".##..", "..#..", "..#..", "..#..", "..#..", "..#..", ".###."),
+    # "Jolly", for December, needs only the y.
+    "y": (".....", ".....", "#...#", "#...#", ".####", "....#", ".###."),
 }
 _GLYPH_W, _GLYPH_H = 5, 7
 
@@ -430,8 +449,9 @@ class PixelBlock(QWidget):
 
 
 class PixelWordmark(QWidget):
-    """The brand in a pixel font: "Worker" white and "Bee" in the accent, or
-    in October "Evil" in red and "Bee" in white."""
+    """The brand in a pixel font: "Worker" white and "Bee" in the accent, in
+    October "Evil" in red and "Bee" in white, in December "Jolly" in candy
+    red and "Bee" in snow white."""
 
     def __init__(self, pixel: int = 3, parent: QWidget | None = None):
         super().__init__(parent)
@@ -439,7 +459,7 @@ class PixelWordmark(QWidget):
         first, second = seasonal.brand()
         self._text = first + second
         self._split = len(first)
-        self._evil = seasonal.is_halloween()
+        self._season = seasonal.active()
         gap = 1
         cols = len(self._text) * (_GLYPH_W + gap) - gap
         self.setFixedSize(cols * pixel, _GLYPH_H * pixel)
@@ -452,8 +472,10 @@ class PixelWordmark(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         p.setPen(Qt.PenStyle.NoPen)
         px = self._pixel
-        if self._evil:
+        if self._season == seasonal.HALLOWEEN:
             first, second = QColor(seasonal.RED), QColor(seasonal.BONE)
+        elif self._season == seasonal.JOLLYBEE:
+            first, second = QColor(seasonal.CANDY), QColor(seasonal.SNOW)
         else:
             first = QColor(Colors.TEXT_PRIMARY)
             second = QColor(Colors.ACCENT)

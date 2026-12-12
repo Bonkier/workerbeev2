@@ -281,6 +281,14 @@ class MainWindow(QMainWindow):
         for keys in ("Ctrl+K", "Ctrl+F"):
             QShortcut(QKeySequence(keys), self).activated.connect(
                 lambda k=keys: self._search_shortcut(k))
+        # December's snow along the top and bottom edges, over everything
+        # else; hidden until the splash has gone.
+        from .snow import SnowEdge
+        self._snow = (SnowEdge("top", root), SnowEdge("bottom", root))
+        self._snow[0].watch([self._titlebar.search]
+                            + self._titlebar.findChildren(_WinButton))
+        self._main.sidebar_width_changed.connect(
+            lambda _w: self._position_snow())
         self._stack.addWidget(self._splash)
         self._stack.setCurrentWidget(self._splash)
 
@@ -429,6 +437,22 @@ class MainWindow(QMainWindow):
         search = getattr(self, "_search", None)
         if search is not None:
             search.reposition()
+        self._position_snow()
+
+    def _position_snow(self):
+        """The top snow runs the width of the window, the bottom snow only
+        under the pages: it heaps against the sidebar, not over it."""
+        edges = getattr(self, "_snow", None)
+        if not edges:
+            return
+        top, bottom = edges
+        w, h = self._root.width(), self._root.height()
+        side = self._main.sidebar_width()
+        top.setGeometry(0, 0, w, top.depth())
+        bottom.setGeometry(side, h - bottom.depth(), max(0, w - side),
+                           bottom.depth())
+        top.raise_()
+        bottom.raise_()
 
     def _apply_rounded_corners(self):
         """Windows 11 DWM rounded outer corners; no-op elsewhere."""
@@ -690,3 +714,6 @@ class MainWindow(QMainWindow):
         # so it still fits smaller displays.
         self.setMinimumSize(960, 600)
         self._on_splash = False
+        for edge in self._snow:
+            edge.arm()
+        self._position_snow()

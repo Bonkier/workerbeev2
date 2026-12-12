@@ -184,6 +184,18 @@ class SettingsPage(QWidget):
         from . import themes
         section = Card("APPEARANCE", self)
 
+        from . import seasonal
+        if seasonal.season() == seasonal.JOLLYBEE:
+            self._season_toggle = Toggle(default=seasonal.enabled(),
+                                         parent=section)
+            self._season_toggle.setToolTip(
+                "Snow, a candy cane for the bee and a winter night, "
+                "from 1 to 28 December")
+            self._season_toggle.toggled.connect(self._on_season)
+            section.body.addWidget(SettingRow(
+                "JollyBee theme", self._season_toggle, parent=section,
+            ))
+
         from . import skins
         self._legacy_ui = Toggle(default=(skins.current_skin() == skins.LEGACY),
                                  parent=section)
@@ -254,6 +266,15 @@ class SettingsPage(QWidget):
             return
         from . import skins
         skins.set_skin(skins.LEGACY if on else skins.VOXEL)
+
+    def _on_season(self, on: bool):
+        if self._loading:
+            return
+        from . import seasonal, skins, themes
+        seasonal.set_enabled(on)
+        skins._rebrand_running_app()
+        themes.reapply_theme()
+        self.window().setWindowTitle(seasonal.brand_name())
 
     def _on_theme_preset(self, name: str):
         if self._loading or name == "Custom":

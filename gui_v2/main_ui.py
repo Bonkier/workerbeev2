@@ -285,11 +285,14 @@ class MainUI(QWidget):
         brand_text.setSpacing(0)
         first, second = seasonal.brand()
         title = QLabel(first + second, host)
-        if seasonal.is_halloween():
+        colours = {seasonal.HALLOWEEN: (seasonal.RED, seasonal.BONE),
+                   seasonal.JOLLYBEE: (seasonal.CANDY, seasonal.SNOW),
+                   }.get(seasonal.active())
+        if colours:
             title.setTextFormat(Qt.TextFormat.RichText)
             title.setText(
-                f"<span style='color:{seasonal.RED}'>{first}</span>"
-                f"<span style='color:{seasonal.BONE}'>{second}</span>")
+                f"<span style='color:{colours[0]}'>{first}</span>"
+                f"<span style='color:{colours[1]}'>{second}</span>")
         title.setObjectName("sidebarBrand")
         brand_text.addWidget(title)
         tagline = ElidedLabel("Limbus automation", host)
