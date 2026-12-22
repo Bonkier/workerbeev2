@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The starter E.G.O gifts the archetype screen offers: three per keyword,
-the one the bot takes when nothing is picked, and finding a picked gift's
-row by its art (the rows reorder in game now and then)."""
+the one the bot takes when nothing is picked, and reading the screen: which
+gifts it lists (the rows reorder in game now and then) and which are chosen."""
 import logging
 import time
 
+import cv2
+
 from .teams import TEAMS
-from .utils.utils import LocateRGB
+from .utils.utils import screenshot
 
 STARTER_GIFTS = {
     "Burn": ("Hellterfly's Dream", "Fiery Down", "Pain of Stifled Rage"),
@@ -24,8 +26,15 @@ STARTER_GIFTS = {
 
 # The archetype screen: the chosen keyword's three gifts, one per row.
 ROWS_Y = (395, 549, 703)
-ROWS_REGION = (1150, 320, 240, 470)
-ART_SCALES = (1.0, 1.2, 1.35, 1.5, 0.85)
+# Where each row shows its gift, and how large against the catalogue's art.
+_CELLS = tuple((1165, y, 145, 160) for y in (318, 477, 636))
+_ART_SCALE = 1.155
+_ART_CONF = 0.80        # the right art reads 0.95 or more, an empty row 0.71
+# A chosen row wears a gold frame: where its left and right sides run.
+_FRAME_X = (1158, 1745)
+_GOLD = ((10, 150, 180), (28, 255, 255))
+
+_ART = {}
 
 
 def usual_row(keyword: str) -> int:
@@ -68,32 +77,64 @@ def taken(pick: str, star_shower=False, perfected=False) -> list:
     return [names[i] for i in rows_taken(names.index(pick), star_shower, perfected)]
 
 
-def find_row(name: str, templates=(), tries: int = 10):
-    """Which row shows `name`, found by its art at a few sizes so a reorder
-    in the game cannot pick the wrong gift. None when it is not on screen.
-    The list is still drawing in when the keyword click returns, so a few
-    looks are taken."""
-    from . import gift_catalog
-    templates = list(templates)
-    info = gift_catalog.gift_info(name)
-    if info:
-        templates.append(info["path"])
+def _arts() -> dict:
+    if not _ART:
+        from . import gift_catalog
+        for name in (n for names in STARTER_GIFTS.values() for n in names):
+            info = gift_catalog.gift_info(name)
+            art = cv2.imread(info["path"]) if info else None
+            if art is not None:
+                _ART[name] = cv2.resize(art, None, fx=_ART_SCALE, fy=_ART_SCALE)
+    return _ART
+
+
+def listed() -> list:
+    """The gifts the screen lists, top to bottom: for each row the starter
+    gift whose art fits it best, None where none does."""
+    rows = []
+    for cell in _CELLS:
+        img = screenshot(region=cell)
+        if img.shape[:2] != (cell[3], cell[2]):
+            img = cv2.resize(img, cell[2:], interpolation=cv2.INTER_AREA
+                             if img.shape[0] > cell[3] else cv2.INTER_CUBIC)
+        conf, name = max(
+            ((float(cv2.matchTemplate(img, art, cv2.TM_CCOEFF_NORMED).max()) + 1) / 2, name)
+            for name, art in _arts().items())
+        rows.append(name if conf >= _ART_CONF else None)
+    return rows
+
+
+def keyword_listed() -> str:
+    """The keyword whose gifts are listed, or "" while they do not read."""
+    names = [n for n in listed() if n]
+    keywords = {keyword_of(n) for n in names}
+    return keywords.pop() if len(names) >= 2 and len(keywords) == 1 else ""
+
+
+def row_taken(row: int) -> bool:
+    """Whether a row is chosen: gold down both of its sides."""
+    for x in _FRAME_X:
+        side = screenshot(region=(x, ROWS_Y[row] - 45, 18, 90))
+        gold = cv2.inRange(cv2.cvtColor(side, cv2.COLOR_BGR2HSV), *_GOLD)
+        if float(gold.mean()) < 255 * 0.2:
+            return False
+    return True
+
+
+def find_row(name: str, tries: int = 10):
+    """Which row lists `name`, by its art or by the other two gifts of its
+    keyword around it. None when it is not on screen. The list is still
+    drawing in when the keyword click returns, so a few looks are taken."""
+    others = [n for n in STARTER_GIFTS.get(keyword_of(name), ()) if n != name]
     for _ in range(tries):
-        for tpl in templates:
-            for scale in ART_SCALES:
-                try:
-                    box = LocateRGB.locate(tpl, region=ROWS_REGION, conf=0.8,
-                                           comp=scale)
-                except Exception as exc:
-                    logging.debug("Starter gift: art of %s @%.2f failed: %s",
-                                  name, scale, exc)
-                    continue
-                if box:
-                    cy = box[1] + box[3] / 2
-                    row = min(range(len(ROWS_Y)),
-                              key=lambda i: abs(ROWS_Y[i] - cy))
-                    logging.info("Starter gift: %s is row %d (art at %.2f).",
-                                 name, row + 1, scale)
-                    return row
-        time.sleep(0.15)
+        rows = listed()
+        if name in rows:
+            row = rows.index(name)
+        elif others and all(n in rows for n in others):
+            row = next(i for i, n in enumerate(rows) if n not in others)
+        else:
+            time.sleep(0.15)
+            continue
+        logging.info("Starter gift: %s is row %d.", name, row + 1)
+        return row
     return None

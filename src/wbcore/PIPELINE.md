@@ -52,7 +52,7 @@ retry. After the refactor:
 # At app startup (once):
 from wbcore.pipeline import build_pipeline
 from wbcore.regionspec import WindowGeometry
-from wbcore.utils import os_windows_backend as gui  # or os_x11_backend
+from wbcore.utils import os_windows_backend as gui
 
 finder, mouse, verifier = build_pipeline(
     window=WindowGeometry(*p.WINDOW),
@@ -82,9 +82,8 @@ fake; each has no global state.
 - The 270+ existing legacy call sites. They keep using `Locate*` from
   `utils.utils` until somebody migrates them one at a time. The new
   modules are purely additive.
-- `os_windows_backend` and `os_x11_backend`. They already satisfy the
-  shape we need; production code instantiates Vision and Input with
-  them directly.
+- `os_windows_backend`. It already satisfies the shape we need;
+  production code instantiates Vision and Input with it directly.
 - `p.WINDOW`, `p.LIMBUS_NAME`, the rest of params. These are app-level
   state that callers translate into a `WindowGeometry` at app start.
 - Hardcoded regions/click targets/slot positions in `bot.py`,

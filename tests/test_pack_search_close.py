@@ -8,6 +8,7 @@ ESC past a screen it knows."""
 import os
 import time as real_time
 
+import numpy as np
 import pytest
 
 from wbcore import pack
@@ -18,7 +19,7 @@ STEM, KEY = "ps_Line 2", "Line2"
 
 
 class _Hit:
-    center = (1000, 500)
+    x, y, center, confidence = 922, 352, (1000, 500), 1.0
 
 
 class _Clock:
@@ -64,6 +65,9 @@ class _Screen:
             return _Hit() if self.note and self.card_clicks else None
         return _Hit() if name in (STEM, "packconfirm") else None
 
+    def move_to(self, *a, **k):
+        pass
+
     def click_at(self, point=None, **kw):
         if point == pack._SAIKAI_PACK_CANCEL:
             self.cancelled = True
@@ -90,6 +94,14 @@ def env(monkeypatch):
     dumps = []
     monkeypatch.setattr(pack, "time", _Clock())
     monkeypatch.setattr(pack, "tap_center", lambda *a, **k: True)
+    monkeypatch.setattr(pack, "screenshot",
+                        lambda region=None: np.zeros((4, 4, 3), np.uint8))
+    # The window's cards by name: how one is told is test_pack_step's.
+    monkeypatch.setattr(pack, "_card_part", lambda stem: stem)
+    monkeypatch.setattr(pack, "_find_search_card",
+                        lambda stem, key: pack.ops.find(stem))
+    monkeypatch.setattr(pack, "_marked_unselectable",
+                        lambda hit: pack.ops.find("unselectable") is not None)
     monkeypatch.setattr(pack, "dump_template_diag",
                         lambda tag, *names: dumps.append(tag))
 
@@ -569,10 +581,6 @@ def test_a_pick_that_did_not_take_is_not_followed_by_another_search(monkeypatch)
         def find(self, name, region=None, **kw):
             return _Hit() if name == "PackChoice" else None
 
-        def click_at(self, point=None, **kw):
-            if point == pack._FLOOR_BAR_POINT:
-                calls["refresh"] += 1
-
         def move_to(self, *a, **k):
             pass
 
@@ -581,6 +589,10 @@ def test_a_pick_that_did_not_take_is_not_followed_by_another_search(monkeypatch)
     def search(level):
         calls["search"] += 1
         return False
+
+    def refresh(regions):
+        calls["refresh"] += 1
+        return True
 
     monkeypatch.setattr(pack, "ops", Ops())
     monkeypatch.setattr(pack, "time", _Clock())
@@ -591,6 +603,7 @@ def test_a_pick_that_did_not_take_is_not_followed_by_another_search(monkeypatch)
     monkeypatch.setattr(pack, "_configured_search_candidates",
                         lambda level: [(STEM, KEY)])
     monkeypatch.setattr(pack, "_configured_pack_search", search)
+    monkeypatch.setattr(pack, "_refresh_cards", refresh)
     monkeypatch.setattr(pack, "_evaluate_packs",
                         lambda level, regions, skip, skips, strict=False, only=None:
                         None if strict else 1)

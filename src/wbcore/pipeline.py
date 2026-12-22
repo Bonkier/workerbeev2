@@ -13,15 +13,15 @@ from .verifier import Verifier
 
 
 class BackendAdapter:
-    """Wraps an os_*_backend gui module to satisfy both CaptureFn and InputBackend.
+    """Wraps the os_windows_backend gui module to satisfy both CaptureFn and InputBackend.
 
     Translates name mismatches (moveTo/move_to, get_position/position) and
-    coerces screenshots to a writable, contiguous, uint8 ndarray - mss/GDI
+    coerces screenshots to a writable, contiguous, uint8 ndarray - GDI
     frames can otherwise land as read-only views, which breaks cv2.rectangle.
     """
 
     def __init__(self, gui_module: Any):
-        # gui_module is duck-typed; production is os_windows_backend or os_x11_backend.
+        # gui_module is duck-typed; production is os_windows_backend.
         self._gui = gui_module
 
     def __call__(self, rect: ScreenRect) -> np.ndarray:

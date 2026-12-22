@@ -307,6 +307,8 @@ class RunOverlay(QWidget):
             self._phase = "Run complete"
         elif "run failed" in low:
             self._phase = "Run failed"
+        elif "run forfeited" in low:
+            self._phase = "Run forfeited"
 
     # --- geometry + visibility -------------------------------------
     def _track(self):
@@ -674,6 +676,7 @@ class RunOverlay(QWidget):
         the WorkerBee window shows, for a user who has already tabbed in.
         It cannot take clicks (the overlay is input-transparent), so the
         way out it names is the stop hotkey."""
+        from . import seasonal
         from .voxel import draw_pixel_text, pixel_text_width
         from .start_overlay import pixel_safe
         pend = self._pending
@@ -687,26 +690,40 @@ class RunOverlay(QWidget):
             painter.fillRect(0, 0, w, h, QColor(0, 0, 0, 96))
 
         pad = 24.0
-        # Wide enough that values rarely wrap, never wider than the game.
-        pw = float(min(max(780, w * 0.46), 900, w - 40))
-        inner = pw - 2 * pad
-
-        # The kind of run is the largest text on the panel: the countdown
-        # is a size down, and the title only shrinks if it would not fit.
         count = str(max(0, int(pend["remaining"])))
         count_px = 5
         count_w = pixel_text_width("00", count_px)
-        title_px = next((px for px in (6, 5, 4)
-                         if pixel_text_width(title, px)
-                         <= inner - count_w - 24), 4)
-        title_h, sub_h, hint_h = 7.0 * title_px, 21.0, 20.0
-        head_h = 14 + 10 + title_h + ((10 + sub_h) if sub else 0)
-        gifts_h = (self._pending_gifts(None, gifts, 0, 0, inner)
-                   if gifts else 0.0)
-        body_h = self._pending_rows(None, sections, 0, 0, inner)
-        ph = (pad + head_h + 12 + hint_h + ((14 + gifts_h) if gifts else 0)
-              + 16 + body_h + pad)
-        px, py = round((w - pw) / 2.0), round((h - ph) / 2.0)
+        sub_h, hint_h = 21.0, 20.0
+
+        def measure(width):
+            inner = width - 2 * pad
+            # The kind of run is the largest text on the panel: the countdown
+            # is a size down, and the title only shrinks if it would not fit.
+            title_px = next((px for px in (6, 5, 4)
+                             if pixel_text_width(title, px)
+                             <= inner - count_w - 24), 4)
+            head_h = 14 + 10 + 7.0 * title_px + ((10 + sub_h) if sub else 0)
+            gifts_h = (self._pending_gifts(None, gifts, 0, 0, inner)
+                       if gifts else 0.0)
+            body_h = self._pending_rows(None, sections, 0, 0, inner)
+            ph = (pad + head_h + 12 + hint_h
+                  + ((14 + gifts_h) if gifts else 0) + 16 + body_h + pad)
+            return ph, inner, title_px, head_h, gifts_h
+
+        # Wide enough that values rarely wrap, never wider than the game. A
+        # panel too tall for the game's window is widened until it fits.
+        pw = float(min(max(780, w * 0.46), 900, w - 40))
+        size = measure(pw)
+        for wider in range(int(pw) + 60, w - 39, 60):
+            if size[0] <= h - 16:
+                break
+            trial = measure(float(wider))
+            if trial[0] < size[0]:
+                pw, size = float(wider), trial
+        ph, inner, title_px, head_h, gifts_h = size
+        title_h = 7.0 * title_px
+        # Still too tall: the end is cut off, never the countdown.
+        px, py = round((w - pw) / 2.0), max(0, round((h - ph) / 2.0))
 
         painter.setPen(QPen(_c(Colors.ACCENT, 170), 1))
         painter.setBrush(_c("#0e1013", 240))
@@ -715,7 +732,7 @@ class RunOverlay(QWidget):
         x, y = px + pad, py + pad
         draw_pixel_text(painter, x, y, "STARTING IN", 2, Colors.TEXT_SECONDARY)
         draw_pixel_text(painter, x, y + 14 + 10, title, title_px,
-                        Colors.TEXT_PRIMARY)
+                        Colors.TEXT_PRIMARY, letters=seasonal.letters(title))
         if sub:
             draw_pixel_text(painter, x, y + 14 + 10 + title_h + 10, sub, 3,
                             Colors.ACCENT)
@@ -827,7 +844,8 @@ class RunOverlay(QWidget):
                 }.get(seasonal.active())
         if word:
             used = draw_pixel_text(painter, panel.x() + pad, head_y,
-                                   word[0], 2, word[1])
+                                   word[0], 2, word[1],
+                                   letters=seasonal.letters(word[0]))
             draw_pixel_text(painter, panel.x() + pad + used + 2, head_y,
                             "BEE", 2, word[2])
         else:
@@ -1027,14 +1045,17 @@ class RunOverlay(QWidget):
         "Y": "#e01e2f", "B": "#14060a", "H": "#14060a",
         "E": "#ffb000", "S": "#14060a", "W": "#7a1422",
     }
-    # December: the bee holds a candy cane up in front of its face.
+    # December: a santa hat, its tip trailing behind, and a candy cane held
+    # out in front.
     _JOLLY_ROWS = (
-        "....WW.WW..C.",
-        "...WWWWWWWR.R",
-        ".SBBYYBBYYHHC",
-        "SSBBYYBBYYHER",
-        ".SBBYYBBYYHHC",
-        "............R",
+        "........CRRR....",
+        "....WW.WW.RRR...",
+        "...WWWWWWWCCC...",
+        ".SBBYYBBYYHH.RCR",
+        "SSBBYYBBYYHE.C.C",
+        ".SBBYYBBYYHH.R..",
+        ".............C..",
+        ".............R..",
     )
     _BEE_UNIT = 3
 
@@ -1058,9 +1079,10 @@ class RunOverlay(QWidget):
         pal = self._BAT_PAL if evil else self._BEE_PAL
         if jolly:
             pal = dict(pal, R=seasonal.CANDY, C=seasonal.SNOW)
-        w = len(rows[0]) * u
-        h = len(rows) * u
-        ox, oy = -w / 2.0, -h / 2.0
+        # Centred on the bee itself: a hat goes above it, a cane beside it.
+        wings = next(i for i, row in enumerate(rows) if "W" in row)
+        ox = -len(self._BEE_ROWS[0]) * u / 2.0
+        oy = -(len(self._BEE_ROWS) / 2.0 + wings) * u
         # Wings beat: the top and bottom rows only show on alternate frames.
         beat = math.sin(self._bee_phase) > 0
         for ry, row in enumerate(rows):
@@ -1070,7 +1092,7 @@ class RunOverlay(QWidget):
                 if ch == "W":
                     # Wings sit above the body only; the outer row drops on
                     # alternate frames so they read as a beat.
-                    if ry == 0 and not beat:
+                    if ry == wings and not beat:
                         continue
                     painter.setBrush(_c(pal["W"], 235 if evil else 165))
                 else:

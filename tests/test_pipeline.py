@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Fixture tests for `src.wbcore.pipeline`.
 
-The adapter shape mirrors `os_windows_backend` / `os_x11_backend`:
-both expose `screenshot(region=tuple)`, `moveTo`, `click`, `dragTo`,
-and `get_position`. We build a fake module with that exact shape and
+The adapter shape mirrors `os_windows_backend`: it exposes
+`screenshot(region=tuple)`, `moveTo`, `click`, `dragTo`, and
+`get_position`. We build a fake module with that exact shape and
 verify the adapter routes correctly.
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ from src.wbcore.input import Mouse
 # ---- fake gui module ----------------------------------------------------
 
 class _FakeGui:
-    """Shape-compatible with os_windows_backend / os_x11_backend."""
+    """Shape-compatible with os_windows_backend."""
 
     def __init__(self) -> None:
         self.screenshot_calls: list[tuple[int, int, int, int]] = []
@@ -87,7 +87,7 @@ def test_adapter_screenshot_unpacks_screenrect_to_tuple():
 
 def test_adapter_coerces_non_ndarray_to_ndarray():
     gui = _FakeGui()
-    # Some backends return mss-style lazy frames. Adapter normalizes.
+    # A backend may return a frame that is not an ndarray. Adapter normalizes.
     gui.frame = [[0, 0, 0]] * 4  # type: ignore[assignment]
 
     adapter = BackendAdapter(gui)

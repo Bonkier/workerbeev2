@@ -359,13 +359,18 @@ class _BeeScenery(QWidget):
         wing = _c("#cfe6ff", 150 if int(self._t) % 2 else 90)
         p.fillRect(int(x + u), int(y - u), 2 * u, u, wing)
         if seasonal.is_jollybee():
+            red, white = _c(seasonal.CANDY), _c(seasonal.SNOW)
             # A candy cane held out in front, hook up.
-            for i, (cx, cy) in enumerate(((-4, 0), (-4, -1), (-3, -1),
-                                          (-2, -1), (-2, 0), (-2, 1),
-                                          (-2, 2))):
+            for i, (cx, cy) in enumerate(((-4, 1), (-4, 0), (-3, 0),
+                                          (-2, 0), (-2, 1), (-2, 2),
+                                          (-2, 3))):
                 p.fillRect(int(x + cx * u), int(y + cy * u), u, u,
-                           _c(seasonal.CANDY if i % 2 == 0
-                              else seasonal.SNOW))
+                           white if i % 2 else red)
+            # A santa hat, its tip trailing behind.
+            for cx, cy, wide, colour in ((-1, -1, 2, white), (-1, -2, 2, red),
+                                         (0, -3, 1, red), (1, -3, 1, white)):
+                p.fillRect(int(x + cx * u), int(y + cy * u), wide * u, u,
+                           colour)
 
     # --- the December set: snowed in, pines strung with lights ---------
     def _snowcap(self, p, x, y, u):

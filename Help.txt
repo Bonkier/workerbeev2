@@ -35,10 +35,11 @@ Two views, switched at the top of the page.
 - Advanced: every control, on four tabs. General holds the run count, team
   rotation, difficulty, custom run, behaviour and skill replacement. Build
   holds the starting gifts and graces, with the starlight each grace costs on
-  its card. Floor Packs/Market holds, per floor, the packs to take, Pack
-  Search with the pack's card, the Hard switch, the shop steps, the skill
-  swap switch and the market gifts with their Keep, Sell and Fuse tags. EGO
-  Gift Search holds the gifts to hunt.
+  its card. Floor Packs/Market holds the market actions and, per floor, the
+  packs to take, Pack Search with the pack's card, the Hard switch, the shop
+  steps, the skill swap and forfeit switches and the market gifts with their
+  Buy, Fuse, Enhance, Sell and Keep tags. EGO Gift Search holds the gifts to
+  hunt.
 - Difficulty: Normal and Hard are five floors. Click a floor on the strip to
   start Normal and flip to Hard from there; every floor after the flip is Hard
   too. Extreme is still work in progress.
@@ -47,12 +48,44 @@ Two views, switched at the top of the page.
 - Behaviour: what the run does on the way (bonus charges, enkephalin to
   modules, skip dialogue, winrate picks, max-energy swaps, wishmaking, pack
   refreshes), on a defeat (retries, restart, claim rewards) and when the queue
-  runs out (close Limbus, log out of Windows).
+  runs out (bank the last run, close Limbus, log out of Windows).
+- Claim rewards on defeat: a lost run's reward is claimed instead of given up,
+  which costs modules like any claim. No weekly bonus is spent on it: a lost
+  run pays by the floors it cleared, so the bonuses wait for a finished one.
+- Bank last run: the last run's reward is left unclaimed, To Window instead of
+  Claim. The next Mirror Dungeon start claims it first and then plays its own
+  runs.
 - Skill replacement: per sinner, which skill slots are swapped, in what order
-  and how many times in each run. The floor strip under it picks the floors
-  whose shops take the offers; all five lit means every shop. A swap the game
-  will not make (its Confirm stays grey) is cancelled and left alone for the
-  rest of the run.
+  and how many times in each run. The rows are tried from the top; when the
+  shop cannot do the first one at that moment, the next row with a count left
+  is taken. The floor strip under it picks the floors whose shops take the
+  offers; all five lit means every shop. A swap that is only short of cost
+  waits for the next shop; one the game refuses (its Confirm stays grey) is
+  left alone until that sinner's skills change.
+- Market actions: what a shop visit does, from the top down: Buy, Sell, Fuse,
+  Enhance and Swap. Drag the rows into the order you want, add an action with
+  its button or drag it in between (the same one can be there more than
+  once), and take one out with its x. With none left the macro heals and
+  leaves the shop. Gifts are bought, fused and enhanced in the order their
+  tags were put on, which the numbers on them show.
+- Market gifts: a gift's tags say what the shop does with it. The gifts your
+  teams' keywords go for are tagged from the start: what to buy, the tier 4s to
+  fuse and what to enhance twice. These starter tags follow the team rotation;
+  a row you change stays the way you left it, and Starter tags puts them all
+  back. With more than one team, Skip other teams' gifts has each run go for
+  its own team's keywords and leave the others'.
+- Recipe gifts: some gifts come only from fusing the exact gifts of a recipe.
+  Rest the pointer on a gift to see what it is fused from or goes into. Tagged
+  Fuse target, its ingredients are bought when a shelf shows them and kept from
+  being fused away or sold, a missing one is fused for with spare gifts, and
+  the recipe is made once all of them are there. An ingredient tagged Enhance
+  waits for the last shop, in case the recipe takes it first. With an
+  ingredient tagged Keep, no fuse, the recipe is left alone.
+- Forfeit run on this floor: a switch on every floor of Floor Packs/Market.
+  The run is given up when it reaches that floor and the next one starts: with
+  it on for floor 4, a run plays floors 1 to 3. Its reward is claimed only
+  with Claim rewards on defeat on. Statistics lists such a run as forfeited,
+  not as lost.
 - Configs: save the whole page under a name, load it back, import and export
   files to share. Presets are built in and never change.
 
@@ -65,6 +98,16 @@ strategy.
 - Hollow: Faust alone with the Hollow E.G.O (Le Trou). Set the sinner to heal,
   the fallback sinners that field the miniboss and the team keyword under
   Settings > Custom run teams.
+- Hard Mao: the Rupture team around the three Mao Branch identities, Hard on
+  every floor. Floors 1 to 3 are chained by hand to keep Skill 3 out, except
+  the bosses of floors 2 and 3, which go on win rate like everything from
+  floor 4 on. Lasso Faust is thrown at the Hell's Chicken boss when it is
+  equipped, and of the reward cards the one whose Mounting Trial adds the
+  least Max HP is taken. Set the sinner order, the swap exclusion and the
+  team keyword under Settings > Custom run teams.
+- Each run keeps market tags and market actions of its own, Hollow and Hard
+  Mao graces too, and Hard Mao skill swaps. Leaving the run brings your own
+  back.
 - A run whose card you never touched asks once before it starts: "[run] has
   not been configured. Default settings will be used." Yes keeps going with
   the defaults and the question is not asked again.
@@ -114,7 +157,8 @@ Settings:
 - Configs: load, save, import, export and delete Mirror Dungeon configs.
 - Sinners: for each team type, the order sinners are picked in and the ones
   never swapped out.
-- Custom run teams: the SAIKAI and Hollow setups described under Custom runs.
+- Custom run teams: the SAIKAI, Hollow and Hard Mao setups described under
+  Custom runs.
 - Humanized input: how the cursor moves (Safe, Fast, Chaotic), rhythm pauses
   and mouse speed. Capture through DXGI reads the screen the way the display
   shows it; off, WorkerBee reads the desktop copy, which Windows 10 stops

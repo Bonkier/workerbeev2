@@ -5,9 +5,12 @@ Pure functions of the page state dicts: no widgets, no settings I/O, so the
 wording can be tested without a window. Each returns a list of sections,
 [(caption, [(label, value), ...]), ...]."""
 
-from .run_config import (HOLLOW_LABEL, PRESET_GRACES, SAIKAI_LABEL,
-                         _GRACE_ORDER, floors_phrase, hollow_pack_names,
-                         skip_floor_set)
+from .run_config import (HOLLOW_LABEL, MAO_LABEL, MAO_STARTER_GIFT,
+                         PLANNED_SLOTS, PRESET_GRACES, RUN_FLIPS, RUN_SLOTS,
+                         SAIKAI_LABEL, _GRACE_ORDER, floors_phrase,
+                         mao_searched_floors, market_actions, market_gifts_for,
+                         planned_tags, run_pack_names, scripted_run,
+                         shares_tags, skip_floor_set, slot_start_actions)
 
 # Behaviour toggles by state key. pack_search is left out: it is reported
 # with the pack settings instead of as a bare toggle.
@@ -27,6 +30,7 @@ BEHAVIOUR_LABELS = {
     "skip_ego_enhancing": "Skip EGO enhancing",
     "skip_ego_buying": "Skip EGO buying",
     "skip_sinner_healing": "Skip sinner healing",
+    "bank_last": "Bank last run",
     "altf4": "Close Limbus when finished",
     "logout_on_finish": "Log out of Windows when finished",
 }
@@ -52,18 +56,25 @@ def _count_states(packs, global_packs, state):
 _GRACE_SUFFIX = ("", "", " +", " ++")
 
 
-def _starter_gift(md, saikai=False, hollow=False):
+def _own_starter(strategy) -> str:
+    """The starting gift a scripted run takes when none is picked, or ""."""
+    if strategy == HOLLOW_LABEL:
+        from wbcore.hollow import STARTING_GIFT
+        return STARTING_GIFT
+    return MAO_STARTER_GIFT if strategy == MAO_LABEL else ""
+
+
+def _starter_gift(md, strategy=""):
     """The BUILD panel's starter pick with its keyword; nothing picked takes
-    the team keyword's usual one, Torn Bandolier for Hollow."""
+    the run's own, or the team keyword's usual one."""
     from wbcore.starter_gifts import keyword_of, usual_pick
     pick = str(md.get("starter_gift") or "")
     if pick:
         return "%s: %s" % (keyword_of(pick) or "Unknown", pick)
-    if hollow:
-        from wbcore.hollow import STARTING_GIFT, STARTING_KEYWORD
-        return "%s: %s (the run's own)" % (STARTING_KEYWORD.title(),
-                                           STARTING_GIFT)
-    if saikai:
+    own = _own_starter(strategy)
+    if own:
+        return "%s: %s (the run's own)" % (keyword_of(own) or "Unknown", own)
+    if strategy == SAIKAI_LABEL:
         keyword = str(md.get("saikai_status") or "Poise")
         usual = usual_pick(keyword)
         if usual:
@@ -101,30 +112,31 @@ def _flip_text(flip, default):
     return "Normal, then Hard from floor %d" % n
 
 
-def _difficulty(md, saikai, hollow=False):
+def _difficulty(md, strategy=""):
     from .run_config import _page_flip
     flip = _page_flip(md)
-    if hollow:
-        return _flip_text(flip, 5)
-    if saikai:
-        return _flip_text(flip, 4)
+    if strategy in RUN_FLIPS:
+        return _flip_text(flip, RUN_FLIPS[strategy])
     diff = str(md.get("difficulty") or "Hard")
     if diff == "Normal" and flip:
         return "Normal, then Hard from floor %d" % flip
     return diff
 
 
-def _pack_search(md, hollow, saikai):
+def _pack_search(md, strategy=""):
     refreshes = int(md.get("pack_refreshes", 0) or 0)
     tail = ", %d refresh%s" % (refreshes, "" if refreshes == 1 else "es")
-    if hollow:
-        return "One pack per floor" + tail
-    if saikai:
+    if strategy == SAIKAI_LABEL:
         return "The run's own packs" + tail
-    floors = ((md.get("pack_search_cfg") or {}).get("floors") or {})
-    on = sorted(int(k) for k, ent in floors.items()
-                if isinstance(ent, dict) and ent.get("enabled") and ent.get("pack")
-                and str(k).isdigit())
+    if strategy == MAO_LABEL:
+        on = sorted(mao_searched_floors(md))
+    else:
+        floors = ((md.get("pack_search_cfg") or {}).get("floors") or {})
+        on = sorted(int(k) for k, ent in floors.items()
+                    if isinstance(ent, dict) and ent.get("enabled")
+                    and ent.get("pack") and str(k).isdigit())
+    if strategy == HOLLOW_LABEL or strategy == MAO_LABEL and len(on) == 5:
+        return "One pack per floor" + tail
     if not on:
         return "No floor configured" + tail
     names = ["Floor %d" % f for f in on] if len(on) == 1 else [str(f) for f in on]
@@ -132,16 +144,33 @@ def _pack_search(md, hollow, saikai):
     return listed + tail
 
 
-def _market(md, saikai):
-    controls = md.get("market_controls") or {}
-    tags = md.get("market_gifts_saikai" if saikai else "market_gifts") or {}
-    custom = saikai or not controls.get("default_market_workflow", True)
-    if not custom:
-        return "Default workflow"
-    buy = len(tags.get("buy") or [])
-    fuse = len(tags.get("fuse") or [])
-    uptie = len(set(tags.get("enhance1") or []) | set(tags.get("enhance2") or []))
-    return "Custom: buy %d, fuse %d, uptie %d" % (buy, fuse, uptie)
+_ACTION_WORDS = {"swap": "Swap", "buy": "Buy", "fuse": "Fuse",
+                 "sell": "Sell", "enhance": "Enhance"}
+
+
+def _market(md, strategy=""):
+    """What the shops do, in order. A run without a sheet of its own says
+    how many gifts each action has, one without any being left out."""
+    actions = market_actions(md)
+    if not actions:
+        return "No actions set: the shop is left after the heal"
+    slot = RUN_SLOTS.get(strategy, "normal")
+    if slot in PLANNED_SLOTS:
+        plan = _hollow_market(md) if slot == "hollow" else _mao_market(md)
+        if actions == slot_start_actions(slot):
+            return plan
+        return "%s. %s" % (", ".join(_ACTION_WORDS[a] for a in actions), plan)
+    tags = market_gifts_for(md) or {}
+    count = {a: len(tags.get(a) or []) for a in ("buy", "fuse", "sell")}
+    count["enhance"] = len(set(tags.get("enhance1") or [])
+                           | set(tags.get("enhance2") or []))
+    words = ["%s %d" % (_ACTION_WORDS[a], count[a]) if a in count
+             else _ACTION_WORDS[a] for a in actions if count.get(a, 1)]
+    if not any(count.get(a) for a in actions):
+        words.append("no gifts tagged" if words else "No gifts tagged")
+    elif slot == "normal" and shares_tags(md):
+        words[-1] += " (each run only its own team's)"
+    return ", ".join(words)
 
 
 _STEP_WORDS = {
@@ -165,6 +194,27 @@ def _hollow_market(md):
                     "gifts sold when that cost is short; from the floor 4 "
                     "shop the unprotected gifts are sold for the upties "
                     "once all four are crafted)")
+
+
+def _mao_market(md):
+    """What Hard Mao's tags have its shops do after the heal, in the order
+    the shop itself spends the cost."""
+    from wbcore.mao import market_plan
+    plan = market_plan(planned_tags("mao", md.get("market_gifts_mao")))
+    bits = []
+    if plan["hunt"]:
+        bits.append("Keyword Refresh for %s" % _join(plan["hunt"], limit=8))
+    if plan["fuse"]:
+        bits.append("tier 2 and 3 gifts bought as fuel for %s"
+                    % _join(plan["fuse"], limit=8))
+    for level, mark in ((2, "++"), (1, "+")):
+        names = [n for n, lv in plan["levels"].items() if lv == level]
+        if names:
+            bits.append("%s on %s" % (mark, _join(names, limit=8)))
+    if plan["extra"]:
+        bits.append("%s when a shelf shows them, from floor 4 or once the "
+                    "rest is done" % _join(plan["extra"], limit=8))
+    return "The heal, then " + "; ".join(bits or ["the skill offers"])
 
 
 def _floor_settings(md, slot):
@@ -192,25 +242,29 @@ def _floor_settings(md, slot):
 
 def md_summary(md: dict, app: dict | None = None) -> list:
     """Sections for a Mirror Dungeon start. `md` is the MD page state with
-    the SAIKAI/Hollow team keys merged in; `app` is the Settings state."""
+    the custom runs' team keys merged in; `app` is the Settings state."""
     md = md or {}
     app = app or {}
-    custom = bool(md.get("custom_run"))
-    strategy = str(md.get("custom_strategy") or "") if custom else ""
-    saikai = strategy == SAIKAI_LABEL
-    hollow = strategy == HOLLOW_LABEL
+    strategy = scripted_run(md)
+    slot = RUN_SLOTS.get(strategy, "normal")
+    planned = slot in PLANNED_SLOTS
 
     runs = int(md.get("run_count", 1) or 1)
     retries = int(md.get("retry_count", 0) or 0)
     run = [
         ("Runs", "Loop forever" if runs >= 9999 else str(runs)),
-        ("Difficulty", _difficulty(md, saikai, hollow)),
+        ("Difficulty", _difficulty(md, strategy)),
         ("Retries on defeat", "Unlimited" if retries == 0 else str(retries)),
         ("Graces", _graces(md, PRESET_GRACES.get(strategy))),
     ]
-    run.append(("Starter gift", _starter_gift(md, saikai, hollow)))
+    run.append(("Starter gift", _starter_gift(md, strategy)))
+    forfeits = skip_floor_set(md.get("forfeit_floors"))
+    if forfeits:
+        claimed = (md.get("behaviour") or {}).get("claim_on_defeat")
+        run.append(("Forfeited on", "Floor %d, its rewards %s" % (
+            min(forfeits), "claimed" if claimed else "given up")))
 
-    if hollow:
+    if strategy == HOLLOW_LABEL:
         team = [
             ("Team keyword", str(md.get("hollow_status") or "Poise")),
             ("Squad", "Faust alone"),
@@ -223,7 +277,18 @@ def md_summary(md: dict, app: dict | None = None) -> list:
         ]
         if (md.get("behaviour") or {}).get("swap_max_energy"):
             team.append(("Swap exclusion", _join(md.get("hollow_exclude"), "None")))
-    elif saikai:
+    elif strategy == MAO_LABEL:
+        team = [
+            ("Team keyword", str(md.get("mao_status") or "Rupture")),
+            ("Sinner order", _join(md.get("mao_order"), "Default", limit=12)),
+            ("Fights", "Chained by hand on floors 1 to 3; win rate on the "
+                       "bosses of floors 2 and 3 and from floor 4 on; Lasso "
+                       "on the Hell's Chicken boss"),
+        ]
+        if (md.get("behaviour") or {}).get("swap_max_energy"):
+            team.append(("Swap exclusion", _join(md.get("mao_exclude"), "None",
+                                                 limit=12)))
+    elif strategy == SAIKAI_LABEL:
         team = [
             ("Team keyword", str(md.get("saikai_status") or "Poise")),
             ("Sinner order", _join(md.get("saikai_order"), "Default")),
@@ -247,27 +312,28 @@ def md_summary(md: dict, app: dict | None = None) -> list:
     if active and skipped:
         swaps += " on %s" % floors_phrase(set(range(1, 6)) - skipped)
     shop = [
-        ("Market", _hollow_market(md) if hollow else _market(md, saikai)),
+        ("Market", _market(md, strategy)),
         ("Skill replacement", swaps),
-        ("Pack search", _pack_search(md, hollow, saikai)),
-        ("Packs", _join(hollow_pack_names(md)) if hollow
+        ("Pack search", _pack_search(md, strategy)),
+        ("Packs", _join(run_pack_names(strategy, md)) if planned
          else "%d prioritised, %d avoided" % (
             _count_states(md.get("packs"), md.get("global_packs"), "priority"),
             _count_states(md.get("packs"), md.get("global_packs"), "avoid"))),
     ]
-    if hollow:
+    if planned:
         avoided = _count_states(md.get("packs"), md.get("global_packs"), "avoid")
         shop.append(("Avoided packs", str(avoided) if avoided else "None"))
-    floors = _floor_settings(md, "saikai" if saikai else "hollow" if hollow
-                             else "normal")
+    floors = _floor_settings(md, slot)
     if floors:
         shop.append(("Floor settings", floors))
 
-    # Hollow decides win rate itself and always scans the owned shelf for
-    # its plan, so those two toggles do not apply to it.
-    overridden = {"winrate", "skip_ego_check"} if hollow else set()
+    # Hollow and Hard Mao decide win rate themselves and always scan the
+    # owned shelf for their plans, so those two toggles do not apply.
+    overridden = {"winrate", "skip_ego_check"} if planned else set()
     if not behaviour.get("bonus", True):
         overridden = overridden | {"bonus_one"}    # no charge is spent at all
+    if runs >= 9999:
+        overridden = overridden | {"bank_last"}    # there is no last run
     on = [label for key, label in BEHAVIOUR_LABELS.items()
           if behaviour.get(key) and key not in overridden]
     options = [("Switched on", _join(on, "Nothing", limit=99))]
@@ -290,40 +356,27 @@ def strategy_label(md: dict) -> str:
 
 def md_gifts(md: dict) -> list:
     """Gift art groups for the overlay: the gifts searched for at the start
-    and, on a custom market, the gifts it is set to buy, fuse or uptie."""
+    and the ones the shop's actions buy, fuse or uptie."""
     md = md or {}
-    saikai = (bool(md.get("custom_run"))
-              and md.get("custom_strategy") == SAIKAI_LABEL)
+    strategy = scripted_run(md)
+    slot = RUN_SLOTS.get(strategy, "normal")
     groups = [{"caption": "GIFT SEARCH", "named": True,
                "names": [str(n) for n in (md.get("gift_search") or []) if n]}]
-    hollow = (bool(md.get("custom_run"))
-              and md.get("custom_strategy") == HOLLOW_LABEL)
-    pick = str(md.get("starter_gift") or "")
-    if hollow and not pick:
-        from wbcore.hollow import STARTING_GIFT
-        pick = STARTING_GIFT
+    pick = str(md.get("starter_gift") or "") or _own_starter(strategy)
     if pick:
         groups.insert(0, {"caption": "STARTER GIFT", "named": True,
                           "names": [pick]})
-    controls = md.get("market_controls") or {}
-    if saikai or hollow or not controls.get("default_market_workflow", True):
-        tags = md.get("market_gifts_saikai" if saikai
-                      else "market_gifts_hollow" if hollow
-                      else "market_gifts") or {}
-        floors = (md.get("market_floors") or {}).get(
-            "saikai" if saikai else "hollow" if hollow else "normal") or {}
-        names = []
-        if hollow:
-            from .run_config import hollow_slot_tags
-            tags = hollow_slot_tags(tags)
-        for t in [tags] + [ent.get("tags") or {} for ent in floors.values()
-                           if isinstance(ent, dict)]:
-            for key in ("buy", "fuse", "enhance1", "enhance2"):
-                for n in t.get(key) or []:
-                    if n and n not in names:
-                        names.append(str(n))
+    floors = (md.get("market_floors") or {}).get(slot) or {}
+    actions, names = market_actions(md), {}
+    for t in [market_gifts_for(md) or {}] + [
+            ent.get("tags") or {} for ent in floors.values() if isinstance(ent, dict)]:
+        for mode, action in (("buy", "buy"), ("fuse", "fuse"),
+                             ("enhance1", "enhance"), ("enhance2", "enhance")):
+            if action in actions:
+                names.update(dict.fromkeys(str(n) for n in t.get(mode) or [] if n))
+    if names:
         groups.append({"caption": "MARKET TARGETS", "named": False,
-                       "names": names})
+                       "names": list(names)})
     return groups
 
 

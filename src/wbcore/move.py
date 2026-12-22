@@ -1,3 +1,4 @@
+from .forfeit import forfeit_on_map
 from .utils.utils import *
 
 # Weights = average battle time in seconds.
@@ -63,10 +64,13 @@ def get_node_name(_loc, region):
         return "Unknown"
     
 
-def position(shift=0):
+def _drag_map(dx, dy):
     x, y = random.randint(1500, 1700), random.randint(300, 500)
     win_moveTo(x, y, tsize=(1, 1))
-    win_dragTo(x - 295, y + 100 + shift*320, duration=0.41, hook=True, tsize=(1, 1))
+    win_dragTo(x + dx, y + dy, duration=0.41, hook=True, tsize=(1, 1))
+
+def position(shift=0):
+    _drag_map(-295, 100 + shift*320)
 
 def directions(is_aligned=True):
     options = {
@@ -188,6 +192,98 @@ def enter(wait=1.2):
     return False
 
 
+# The map right of the party. On Hard the fog draws back one column further
+# after every step, which reveals the nodes there.
+_AHEAD = (820, 60, 960, 900)
+
+# Where the party's marker stands on a map that is lined up, and where to look
+# for it. A good drag ends within 20 px of the place.
+_LINED_UP = (409, 480)
+_MARKER_AREA = (250, 60, 620, 860)
+
+
+def _left_to_drag(shift):
+    """How far the map still has to go after a drag. None as soon as the
+    party's marker rests in its place, or when it does not read at all."""
+    left = None
+    start = time.time()
+    while time.time() - start < 0.6:
+        marker = LocateRGB.locate(PTH["Danteh"], region=_MARKER_AREA)
+        if marker is not None:
+            x, y = gui.center(marker)
+            now_left = int(_LINED_UP[0] - x), int(_LINED_UP[1] + shift*320 - y)
+            if (left and max(map(abs, now_left)) <= 40
+                    and max(abs(a - b) for a, b in zip(left, now_left)) <= 3):
+                return None
+            left = now_left
+        time.sleep(0.05)
+    if left is None or max(map(abs, left)) <= 40:
+        return None
+    return max(-295, min(200, left[0])), max(-220, min(420, left[1]))
+
+
+def _line_up(ways):
+    """Drag the map so that the nodes ahead stand where they are read, and see
+    that it got there: a drag on a map that is still busy is dropped. Returns
+    by how many rows it was shifted."""
+    if not p.HARD:
+        wait_still(_AHEAD, timer=0.8)       # it fades in
+    shift = 0
+    if not (0 in ways and 2 in ways):
+        shift = check_connections(get_connections(region=(1140, 230, 610, 370)))
+    position(shift=shift)
+    for _ in range(2):
+        left = _left_to_drag(shift)
+        if left is None:
+            break
+        logging.info("Map: the drag left %d and %d px to go; dragging again.", *left)
+        _drag_map(*left)
+    return shift
+
+
+def _read_fork(shift):
+    """The ways on from here, the links behind them and the nodes up to three
+    columns ahead, read off the lined up map."""
+    regions = directions()
+    if shift:
+        keys = [i + shift for i in regions if 0 <= i + shift <= 2]
+        regions = {key: (634, 80 + key * 310, 282, 275) for key in keys}
+
+    links = get_connections()
+    nodes = [[None, None, None] for _ in range(3)]
+
+    for depth in range(3):
+        if depth == 0: srch_regions = regions.copy()
+        else: srch_regions = {i: (634 + 380 * depth, 80 + i * 310, 282, 275) for i in range(3)}
+
+        for level, region in srch_regions.items():
+            _loc = LocatePreset(image=screenshot(region=region), v_comp=v_list[level], distort=d_list[depth], conf=0.8, wait=False)
+
+            if now_rgb.button("coin", region, conf=0.9):
+                if now_rgb.button("gift", region, conf=0.9):
+                    if is_risky(_loc, region):
+                        nodes[depth][level] = "Risky"
+                        continue
+                    elif is_focused(_loc, region):
+                        nodes[depth][level] = "Focused"
+                        continue
+                    else:
+                        nodes[depth][level] = "Miniboss"
+                        continue
+                else:
+                    nodes[depth][level] = "Normal"
+                    continue
+
+            elif is_event(_loc, region):
+                nodes[depth][level] = "Event"
+                continue
+
+        if not any(nodes[depth]):
+            if depth != 0: nodes = nodes[:depth]
+            break
+    return regions, links, nodes
+
+
 def move():
     enter(wait=False)
     is_move = now.button("Move")
@@ -201,12 +297,18 @@ def move():
     if not is_move or \
            now.button("Confirm"): return False
     
+    # After an event the bare map shows for a moment before the window with
+    # the gift comes up over it.
+    time.sleep(0.2)
+    if now.button("Confirm"): return False
     if p.HARD:
-        time.sleep(1.2) # node reveal animation
+        # The fog takes about 1.2 s to draw back.
+        time.sleep(0.9)
+        wait_still(_AHEAD, timer=1)
         if now.button("suicide"): return False
-    else:
-        time.sleep(0.2)
     
+    if forfeit_on_map(): return True
+
     # run fail detection
     dead = LocateRGB.locate_all(PTH["0"], region=REG["alldead"], conf=0.9, threshold=40)
     p.DEAD = len(dead)
@@ -241,17 +343,16 @@ def move():
             gui.press("space")
             if enter():
                 logging.info("Entering unknown node")
-                _hollow_squad("")
+                _entering_node("")
                 return True
             return False
     
     regions = directions(is_aligned=False)
 
-    adjust = 0
     if len(regions) == 0:
         if input_with_fallback("space", lambda: win_click(705, 411), enter) or move_fallback():
             logging.info("Entering unknown node")
-            _hollow_squad("")
+            _entering_node("")
             return True
         return False
     elif len(regions) == 1:
@@ -263,71 +364,37 @@ def move():
 
         if input_with_fallback(key_name, lambda: win_click(gui.center(region)), enter):
             logging.info(f"Entering {name} {'fight'*(name!='Event' and name!='Shop')}")
-            _hollow_squad(name)
+            _entering_node(name)
             return True
         return False
-    elif all(k in regions for k in (0, 2)):
-        position()
-    else:
-        inter_connect = get_connections(region=(1140, 230, 610, 370))
-        adjust = check_connections(inter_connect)
-        position(shift=adjust)
 
-    regions = directions()
-    if adjust:
-        keys = [i + adjust for i in regions.keys() if 0 <= i + adjust <= 2]
-        regions = {key: (634, 80 + key * 310, 282, 275) for key in keys}
-    
-    inter_connect = get_connections()
-    nodes = [[None, None, None] for _ in range(3)]
-
-    for depth in range(3):
-        if depth == 0: srch_regions = regions.copy()
-        else: srch_regions = {i: (634 + 380 * depth, 80 + i * 310, 282, 275) for i in range(3)}
-
-        for level, region in srch_regions.items():
-            _loc = LocatePreset(image=screenshot(region=region), v_comp=v_list[level], distort=d_list[depth], conf=0.8, wait=False)
-
-            if now_rgb.button("coin", region, conf=0.9):
-                if now_rgb.button("gift", region, conf=0.9):
-                    if is_risky(_loc, region):
-                        nodes[depth][level] = "Risky"
-                        continue
-                    elif is_focused(_loc, region):
-                        nodes[depth][level] = "Focused"
-                        continue
-                    else:
-                        nodes[depth][level] = "Miniboss"
-                        continue
-                else:
-                    nodes[depth][level] = "Normal"
-                    continue
-
-            elif is_event(_loc, region):
-                nodes[depth][level] = "Event"
-                continue
-
-        if not any(nodes[depth]):
-            if depth != 0: nodes = nodes[:depth]
-            break
+    shift = _line_up(regions)
+    regions, links, nodes = _read_fork(shift)
+    if not any(nodes[0]):
+        time.sleep(0.5)
+        regions, links, nodes = _read_fork(shift)
     if any(nodes[0]):
-        id, name = next_step(nodes, inter_connect)
+        id, name = next_step(nodes, links)
         if not id is None:
-            key_name = keys_map.get(int(id-adjust), "d")
+            key_name = keys_map.get(int(id-shift), "d")
             region = regions[id]
             if input_with_fallback(key_name, lambda: win_click(gui.center(region)), enter):
                 logging.info(f"Entering {name} {'fight'*(name!='Event')}")
-                _hollow_squad(name)
+                _entering_node(name)
                 return True
-    elif move_fallback():
+        return False
+    dump_template_diag("map_unread", "Danteh", "_up", "_forward", "_down", "coin")
+    if move_fallback():
         logging.info("Entering unknown node")
-        _hollow_squad("")
+        _entering_node("")
         return True
     return False
 
 
-def _hollow_squad(node):
-    """HOLLOW: who the next fight deploys depends on the node just entered."""
+def _entering_node(node):
+    """Note the kind of node just entered for the run scripts. HOLLOW: who
+    the next fight deploys depends on it."""
+    p.NODE_KIND = str(node or "")
     if getattr(p, "RUN_SCRIPT", "") != "hollow":
         return
     from .hollow import squad_for

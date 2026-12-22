@@ -44,8 +44,6 @@ STARTING_KEYWORD = "PIERCE"              # the starter screen keyword it is unde
 FIRST_UPTIE = (STARTING_GIFT, 2)         # floor 1 shop, before the heal and the plan
 # Upties the owner wants left alone until this floor's shop.
 ENHANCE_FROM_FLOOR = {"Clear Mirror, Calm Water": 3, "Artistic Sense": 3}
-# The market works the Poise gifts before the rest (the Sinking ones wait).
-MARKET_KEYWORD_FIRST = "poise"
 # The market plan (owner's summary, 2026-10-07, priority of 2026-10-08):
 # the gifts kept out of the fuel pool per floor (floor 3 stands for every
 # later one), the fuse targets and the upties (from the floor 3 shop, see
@@ -64,10 +62,8 @@ MARKET_PROTECTED = {
     3: (_CONCEIT, _DECAY, STARTING_GIFT, _THREAD, _MIRROR, _SENSE),
 }
 # The guide sheet's ranking, Poise Rock > Clear Mirror > Sinking Rock >
-# Artistic Sense: the first two are crafted first, in this order, then the
-# others; fuel is bought for all four.
-MARKET_MUST = (_CONCEIT, _MIRROR)
-MARKET_OTHERS = (_DECAY, _SENSE)
+# Artistic Sense; fuel is bought for all four.
+MARKET_FUSE = (_CONCEIT, _MIRROR, _DECAY, _SENSE)
 MARKET_ENHANCE_TWICE = (_MIRROR, _SENSE)
 ENHANCE_ALL_BY_FLOOR = 4          # upties wait for every craft until this floor
 SELL_FROM_FLOOR = 4               # gifts are sold for cost from this shop: tier 1s
@@ -174,8 +170,7 @@ def starting_gift_row():
     its art (the rows reorder in game now and then). None when the art is
     not on screen."""
     from . import starter_gifts
-    templates = [PTH["bandolier"]] if "bandolier" in PTH else []
-    row = starter_gifts.find_row(STARTING_GIFT, templates)
+    row = starter_gifts.find_row(STARTING_GIFT)
     if row is None:
         usual = starting_team()["checks"][5] + 1
         logging.warning("HOLLOW: %s not seen among the %s starter gifts; "
@@ -186,24 +181,18 @@ def starting_gift_row():
     return row
 
 
-def enhance_allowed(name: str) -> bool:
-    """Whether the market may uptie this gift on the current floor."""
-    floor = int(getattr(p, "LVL", 1) or 1)
-    return floor >= ENHANCE_FROM_FLOOR.get(name, 1)
-
-
 def paid_refreshes(name: str, floor=None) -> bool:
     """Whether the shop may pay for shelf refreshes (and sell tier 1 gifts
     for the cost) while this craft's fuel is short."""
     floor = int(floor or getattr(p, "LVL", 1) or 1)
     if floor >= MARKET_REFRESH_FLOOR:
         return True
-    return name == MARKET_MUST[0] and floor >= MARKET_ROCK_FLOOR
+    return name == _CONCEIT and floor >= MARKET_ROCK_FLOOR
 
 
 def all_crafted(crafted, targets=None) -> bool:
     """Whether every fuse target of the plan is owned."""
-    names = MARKET_MUST + MARKET_OTHERS if targets is None else targets
+    names = MARKET_FUSE if targets is None else targets
     return all(n in (crafted or ()) for n in names)
 
 
@@ -225,46 +214,29 @@ def sell_ready(crafted, floor=None, targets=None) -> bool:
 
 def market_plan(floor=None, crafted=(), tags=None) -> dict:
     """The shop plan for a floor: protected gifts, the fuse targets still
-    owed (the must-gets first, in their order, then the others) and the
-    upties allowed on that floor, in the targets' order. `tags` are the
-    run's market tags for the floor, the sheet's plan as the preset writes
-    it or whatever the user made of it; without them the sheet's plan
-    stands."""
+    owed and the upties allowed on that floor, each in its order. `tags`
+    are the run's market tags for the floor, the sheet's plan as the preset
+    writes it or whatever the user made of it, order included; without them
+    the sheet's plan stands."""
     floor = int(floor or getattr(p, "LVL", 1) or 1)
     key = min(max(floor, 1), 3)
     crafted = set(crafted or ())
     if tags is None:
         protected = list(MARKET_PROTECTED[key])
-        targets = list(MARKET_MUST + MARKET_OTHERS)
+        targets = list(MARKET_FUSE)
         once, twice = [], list(MARKET_ENHANCE_TWICE)
     else:
         protected = [n for n in (tags.get("keep_fuse") or []) if n]
-        wanted = [n for n in (tags.get("fuse") or []) if n]
-        targets = [n for n in MARKET_MUST + MARKET_OTHERS if n in wanted]
-        targets += [n for n in wanted if n not in targets]
+        targets = list(dict.fromkeys(n for n in tags.get("fuse") or [] if n))
         # The starting gift's uptie is the first shop's own step.
         once = [n for n in (tags.get("enhance1") or [])
                 if n and n != STARTING_GIFT]
         twice = [n for n in (tags.get("enhance2") or [])
                  if n and n != STARTING_GIFT]
-    # Saved tags come back alphabetical; the plan's ranking decides which
-    # uptie the cost goes to first.
-    rank = {n: i for i, n in enumerate(targets)}
-    once.sort(key=lambda n: rank.get(n, len(rank)))
-    twice.sort(key=lambda n: rank.get(n, len(rank)))
     return {"protected": protected, "targets": targets,
             "fuse": [n for n in targets if n not in crafted],
-            "must": [n for n in MARKET_MUST if n in targets],
             "enhance1": [n for n in once if floor >= ENHANCE_FROM_FLOOR.get(n, 1)],
             "enhance2": [n for n in twice if floor >= ENHANCE_FROM_FLOOR.get(n, 1)]}
-
-
-def market_order(names, keyword_of) -> list:
-    """The market plan's names with the Poise gifts first; the order is
-    otherwise kept, so the owner's own ranking still applies within each
-    group. `keyword_of` maps a gift name to its catalog keyword."""
-    return sorted(names, key=lambda n: 0 if keyword_of(n) == MARKET_KEYWORD_FIRST
-                  else 1)
 
 
 def _with_fallback() -> bool:
@@ -628,7 +600,8 @@ def execute_and_hold(enter=True):
         gui.press("enter", 1, 0.1)
     time.sleep(1.2)
     if now.button("winrate"):
-        logging.info("HOLLOW: the turn did not start; pressing Enter.")
+        logging.info("%s: the turn did not start; pressing Enter.",
+                     p.RUN_SCRIPT.upper())
         gui.press("enter", 1, 0.1)
         time.sleep(1.2)
     win_moveTo(*_HOLD_PARK)
@@ -646,7 +619,8 @@ def execute_and_hold(enter=True):
             time.sleep(0.3)
     finally:
         gui.mouseUp()
-    logging.info("HOLLOW: turn executed, held %.0fs.", time.time() - start)
+    logging.info("%s: turn executed, held %.0fs.", p.RUN_SCRIPT.upper(),
+                 time.time() - start)
     time.sleep(0.5)
 
 

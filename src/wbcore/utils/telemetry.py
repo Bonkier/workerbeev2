@@ -95,12 +95,13 @@ def target(x, y, path=None):
     _emit({"kind": "target", "x": float(x), "y": float(y), "path": pts})
 
 
-def run_result(completed, duration=0.0, team="", mode="mirror"):
-    """Run finished (True=won, False=lost). Always emitted so stats record
-    even with overlay off."""
+def run_result(completed, duration=0.0, team="", mode="mirror", forfeited=0):
+    """Run finished (True=won, False=lost); `forfeited` is the floor it was
+    given up on as set. Always emitted so stats record even with overlay
+    off."""
     _emit({"kind": "run_result", "completed": bool(completed),
            "duration": float(duration), "team": str(team or ""),
-           "mode": str(mode or "mirror")})
+           "mode": str(mode or "mirror"), "forfeited": int(forfeited or 0)})
 
 
 def floor(level, pack):

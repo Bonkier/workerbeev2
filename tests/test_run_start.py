@@ -5,6 +5,7 @@ Start click that is not followed by the entry dialog is re-located instead
 of re-clicked."""
 import types
 
+import numpy as np
 import pytest
 
 from wbcore import bot as B
@@ -74,6 +75,62 @@ def _preset(monkeypatch):
     monkeypatch.setattr(U.gui, "getActiveWindowTitle", lambda: p.LIMBUS_NAME)
     monkeypatch.setattr(U, "wait_while_condition", lambda *a, **k: False)   # never verifies
     return U.LocatePreset(cl=Cl, click=True), checks
+
+
+def test_a_screen_still_coming_up_is_waited_for(monkeypatch):
+    clock = {"t": 0.0}
+    monkeypatch.setattr(B.time, "time", lambda: clock["t"])
+    monkeypatch.setattr(B.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
+    frames = {"n": 0}
+
+    def shot(region=None):
+        frames["n"] += 1
+        return np.full((region[3], region[2], 3), max(0, 200 - 40 * frames["n"]), np.uint8)
+    monkeypatch.setattr(U, "screenshot", shot)
+    region = B.REG["Start"]
+    assert B.wait_still(region, timer=1.4)
+    assert clock["t"] == pytest.approx(0.7)               # five looks fading, then three alike
+    monkeypatch.setattr(U, "screenshot", lambda region=None: np.random.default_rng(
+        int(clock["t"] * 100)).integers(0, 255, (region[3], region[2], 3), np.uint8))
+    clock["t"] = 0.0
+    assert not B.wait_still(region, timer=1.4)
+    assert 1.4 <= clock["t"] <= 1.6                       # never still: its time and no longer
+
+
+def test_the_search_switch_goes_off_once_a_search_took_nothing(monkeypatch):
+    monkeypatch.setattr(p, "RUN_SCRIPT", "")
+    monkeypatch.setattr(p, "GIFT_SEARCH", ["Blanket"])
+    switched = []
+    step = _start_from(monkeypatch, "refuse")[0]
+    monkeypatch.setattr(B, "ensure_gift_search_on", lambda: switched.append("on"))
+    monkeypatch.setattr(B, "now_click", types.SimpleNamespace(
+        button=lambda name, *a, **k: switched.append(name)))
+    monkeypatch.setattr(p, "GIFT_SEARCH_OVER", False)
+    step()
+    monkeypatch.setattr(p, "GIFT_SEARCH_OVER", True)
+    step()
+    assert switched == ["on", "giftSearch"]
+
+
+def test_a_stop_for_good_is_said_with_its_picture(monkeypatch):
+    said = []
+    monkeypatch.setattr(B, "dungeon_start", lambda: False)
+    monkeypatch.setattr(B, "now", types.SimpleNamespace(
+        button=lambda name, *a, **k: name == "refuse"))       # the start's screen, over and over
+    for phase in ("pack", "move", "fight", "event", "grab_EGO", "confirm", "grab_card", "shop"):
+        monkeypatch.setattr(B, phase, lambda *a, **k: False)
+    monkeypatch.setattr(B, "wait_while_condition", lambda *a, **k: True)
+    monkeypatch.setattr(B.time, "sleep", lambda s: None)
+    monkeypatch.setattr(B.gui, "getActiveWindowTitle", lambda: p.LIMBUS_NAME)
+    monkeypatch.setattr(B, "dump_template_diag", lambda *a, **k: "C:/x/diag_stuck_final.png")
+    for name, value in (("STUCK_FORFEIT", False), ("EXTREME", False), ("HARD", False),
+                        ("ALTF4", False), ("APP", None), ("LVL", 1), ("MOVE_ANIMATION", False),
+                        ("WARNING", said.append)):
+        monkeypatch.setattr(p, name, value)
+    with pytest.raises(B.StopExecution):
+        B.main_loop()
+    assert len(said) == 1 and said[0].startswith("WorkerBee stopped: ")
+    assert "floor 1" in said[0] and "diag_stuck_final.png" in said[0]
 
 
 def test_a_start_click_without_its_dialog_is_not_reclicked(monkeypatch):

@@ -59,15 +59,20 @@ _WING_VOXELS = [(-2, 1, 1), (-3, 1, 1), (-2, 1, 2),
                 (2, 1, 1), (3, 1, 1), (2, 1, 2)]
 
 # December: a candy cane carried at the bee's side, striped red and white
-# from the foot of the shaft round to the tip of the hook.
+# from the foot of the shaft round to the tip of the hook, and a santa hat
+# whose tip folds over to the other side.
 _CANE_RED = "cane_red"
 _CANE_WHITE = "cane_white"
 _CANE_VOXELS = [
     (x, y, z, _CANE_RED if i % 2 == 0 else _CANE_WHITE)
     for i, (x, y, z) in enumerate((
-        (2, -2, -1), (2, -1, -1), (2, 0, -1), (2, 1, -1), (2, 2, -1),
-        (2, 2, -2), (2, 2, -3), (2, 1, -3)))
+        (2, -3, -1), (2, -2, -1), (2, -1, -1), (2, 0, -1), (2, 1, -1),
+        (2, 1, -2), (2, 1, -3), (2, 0, -3)))
 ]
+_HAT_VOXELS = [
+    (x, y, z, tone) for y, tone in ((2, _CANE_WHITE), (3, _CANE_RED))
+    for x in (-1, 0, 1) for z in (-1, 0)
+] + [(0, 4, 0, _CANE_RED), (-1, 4, 0, _CANE_RED), (-2, 4, 0, _CANE_WHITE)]
 
 # Cube face corner offsets, per axis, as (normal, [4 corners]).
 _HALF = 0.5
@@ -156,11 +161,13 @@ class VoxelLogo(QWidget):
         cos_y, sin_y = math.cos(yaw), math.sin(yaw)
         cos_p, sin_p = math.cos(_PITCH), math.sin(_PITCH)
         bat = seasonal.is_halloween()
-        cane = seasonal.is_jollybee()
-        # The bat wings reach further out, and the cane further down, so the
-        # model is drawn smaller.
-        scale = self._px / (11.0 if bat else 10.0 if cane else 9.0)
+        jolly = seasonal.is_jollybee()
+        # The bat wings reach further out, the hat further up and the cane
+        # further down, so the model is drawn smaller.
+        scale = self._px / (11.0 if bat else 10.4 if jolly else 9.0)
         cx, cy = self.width() / 2.0, self.height() / 2.0
+        if jolly:
+            cy += 0.35 * scale               # the hat is taller than the cane
         pal = self._palette()
 
         def project(x, y, z):
@@ -185,8 +192,8 @@ class VoxelLogo(QWidget):
         else:
             for wx, wy, wz in _WING_VOXELS:
                 cubes.append((wx, wy + flap, wz, _WING))
-        if cane:
-            cubes.extend(_CANE_VOXELS)
+        if jolly:
+            cubes.extend(_CANE_VOXELS + _HAT_VOXELS)
 
         # Farthest cubes first so nearer ones paint over them.
         cubes.sort(key=lambda c: project(c[0], c[1], c[2])[2])
@@ -298,18 +305,22 @@ def pixel_text_width(text: str, pixel: int = 2) -> int:
 
 
 def draw_pixel_text(painter, x, y, text: str, pixel: int = 2,
-                    color=None, upper: bool = True) -> int:
+                    color=None, upper: bool = True, letters=None) -> int:
     """Draw one line of the 5x7 face straight onto a painter and return the
     width used. Widgets use PixelLabel; anything painting its own surface -
     the run overlay HUD - needs the glyphs without a widget wrapped round
-    them, and both must come from the same table or the faces drift."""
+    them, and both must come from the same table or the faces drift.
+    `letters` gives some of them a colour of their own, {position: colour}."""
     text = (text or "").upper() if upper else (text or "")
     if color is not None:
         painter.setBrush(QColor(color))
     painter.setPen(Qt.PenStyle.NoPen)
+    brush = painter.brush()
     x0 = x
-    for ch in text:
+    for i, ch in enumerate(text):
         rows = _GLYPHS.get(ch)
+        if letters:
+            painter.setBrush(QColor(letters[i]) if i in letters else brush)
         if rows:
             for ry, row in enumerate(rows):
                 for rx, cell in enumerate(row):
@@ -318,6 +329,7 @@ def draw_pixel_text(painter, x, y, text: str, pixel: int = 2,
                                                 y + ry * pixel,
                                                 pixel, pixel))
         x0 += (_GLYPH_W + 1) * pixel
+    painter.setBrush(brush)
     return pixel_text_width(text, pixel)
 
 
@@ -363,7 +375,8 @@ class PixelLabel(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(self._color or Colors.TEXT_PRIMARY))
         draw_pixel_text(p, self._inset[0], self._inset[1], self._text,
-                        self._pixel, upper=False)
+                        self._pixel, upper=False,
+                        letters=seasonal.letters(self._text))
         p.end()
 
 
@@ -451,7 +464,7 @@ class PixelBlock(QWidget):
 class PixelWordmark(QWidget):
     """The brand in a pixel font: "Worker" white and "Bee" in the accent, in
     October "Evil" in red and "Bee" in white, in December "Jolly" in candy
-    red and "Bee" in snow white."""
+    red and snow white in turn and "Bee" in white."""
 
     def __init__(self, pixel: int = 3, parent: QWidget | None = None):
         super().__init__(parent)
@@ -470,8 +483,6 @@ class PixelWordmark(QWidget):
     def paintEvent(self, _e):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-        p.setPen(Qt.PenStyle.NoPen)
-        px = self._pixel
         if self._season == seasonal.HALLOWEEN:
             first, second = QColor(seasonal.RED), QColor(seasonal.BONE)
         elif self._season == seasonal.JOLLYBEE:
@@ -479,17 +490,10 @@ class PixelWordmark(QWidget):
         else:
             first = QColor(Colors.TEXT_PRIMARY)
             second = QColor(Colors.ACCENT)
-        x0 = 0
-        for i, ch in enumerate(self._text):
-            rows = _GLYPHS.get(ch)
-            col = first if i < self._split else second
-            if rows:
-                p.setBrush(col)
-                for ry, row in enumerate(rows):
-                    for rx, cell in enumerate(row):
-                        if cell == "#":
-                            p.drawRect(QRectF(x0 + rx * px, ry * px, px, px))
-            x0 += (_GLYPH_W + 1) * px
+        letters = dict.fromkeys(range(self._split), first)
+        letters.update(seasonal.letters(self._text))
+        draw_pixel_text(p, 0, 0, self._text, self._pixel, second,
+                        upper=False, letters=letters)
         p.end()
 
 

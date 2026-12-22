@@ -6,12 +6,11 @@ If you are curious about bridge.dll implementation, you can contact Walpth on Di
 
 import ctypes
 import os
-import sys
 import atexit
 from ctypes import c_char_p, c_int, c_uint8
 
 
-WINMODE_FLAGS = 0x00000900 if sys.platform == "win32" else 0
+WINMODE_FLAGS = 0x00000900
 _EXPORTS = (
     "electric_sheep_5v",   "electric_sheep_9v",   "electric_sheep_12v",
     "electric_sheep_18v",  "electric_sheep_24v",  "electric_sheep_36v",
@@ -180,10 +179,7 @@ class Bridge:
 
         if selected_path is not None:
             # Bridge exports use default C calling convention (cdecl).
-            if os.name == "nt":
-                return ctypes.CDLL(selected_path, winmode=WINMODE_FLAGS)
-
-            return ctypes.CDLL(selected_path)
+            return ctypes.CDLL(selected_path, winmode=WINMODE_FLAGS)
 
         searched = ", ".join(os.path.abspath(path) for path in candidates)
         raise BridgeError(

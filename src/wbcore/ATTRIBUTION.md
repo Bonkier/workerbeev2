@@ -13,7 +13,7 @@ incorporating these files.
 ## Imported modules
 
 - `automation/{battle,event,grab,lux,move,pack,shop,teams}.py` from `source/`
-- `automation/utils/{utils,params,paths,profiles,os_windows_backend,os_x11_backend,log_config}.py` from `source/utils/`
+- `automation/utils/{utils,params,paths,profiles,os_windows_backend,log_config}.py` from `source/utils/`
 - `automation/utils/movement/{builder,generator,inertia,pointer_gain}.py` and `model.npz` from `source/utils/movement/`
 - `automation/bot.py` from upstream `Bot.py`
 - `automation/stats.py` from upstream `stats.py`

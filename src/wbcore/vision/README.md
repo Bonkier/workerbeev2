@@ -21,8 +21,8 @@ That makes it the natural place for a leak: imports of `gui`,
 `params`, `cv2.imread`. We hold the leak at arm's length by
 
 1. Taking the capture backend as a **callable parameter** (`CaptureFn`),
-   not an imported module. The Windows/X11 backends both happen to
-   satisfy the protocol with a one-line adapter.
+   not an imported module. The Windows backend happens to satisfy the
+   protocol with a one-line adapter.
 2. Taking the template loader as a **constructor parameter**. Tests
    pass a `TemplateLoader(prefilled={...})` and never touch disk.
 3. Taking the window geometry as a **constructor parameter**. Vision

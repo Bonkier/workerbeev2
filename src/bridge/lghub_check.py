@@ -16,7 +16,7 @@ follow. Everything here only reads; nothing on the machine is changed.
 import ctypes
 import json
 import os
-import sys
+import winreg
 
 EXPECTED_LGHUB_VERSION = "2021.11.1775"
 # What G Hub 2021.11.1775 installs, read off a working machine. The bridge
@@ -27,7 +27,6 @@ DRIVER_FILES = ("logi_joy_bus_enum.sys", "logi_joy_vir_hid.sys",
 _PROCESSES = ("lghub.exe", "lghub_agent.exe", "lghub_updater.exe")
 _DEVICES = (("mouse", "PID_C231"), ("keyboard", "PID_C232"))
 _UNINSTALL = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall"
-_WIN = sys.platform == "win32"
 
 
 class _VS_FIXEDFILEINFO(ctypes.Structure):
@@ -51,10 +50,6 @@ class _VS_FIXEDFILEINFO(ctypes.Structure):
 def _registry_install():
     """(DisplayVersion, InstallLocation) from G Hub's uninstall entry. Matched
     on "G HUB" alone: the Japanese build is branded Logicool, not Logitech."""
-    try:
-        import winreg
-    except ImportError:
-        return "", ""
     roots = ((winreg.HKEY_LOCAL_MACHINE, winreg.KEY_WOW64_64KEY),
              (winreg.HKEY_LOCAL_MACHINE, winreg.KEY_WOW64_32KEY),
              (winreg.HKEY_CURRENT_USER, 0))
@@ -103,10 +98,6 @@ def _uninstall_entries():
     current user's. Each is {"where", "path", "name", "version",
     "accepted"}; `accepted` is the bridge's name test, which is stricter
     than ours (the Japanese build is named Logicool G HUB)."""
-    try:
-        import winreg
-    except ImportError:
-        return []
     places = (
         ("this PC", "HKEY_LOCAL_MACHINE\\" + _UNINSTALL,
          winreg.HKEY_LOCAL_MACHINE, winreg.KEY_WOW64_64KEY),
@@ -328,10 +319,7 @@ def _version_problem(path):
 
 
 def installed_lghub_version():
-    """Version of the installed G Hub, or None when it cannot be determined
-    (not installed, or non-Windows)."""
-    if not _WIN:
-        return None
+    """Version of the installed G Hub, or None when it cannot be determined."""
     for exe in _lghub_exe_candidates():
         if os.path.isfile(exe):
             try:
@@ -359,8 +347,6 @@ def lghub_version_ok(version):
 def _running():
     """Which G Hub processes are alive, by image name."""
     out = {name: False for name in _PROCESSES}
-    if not _WIN:
-        return out
 
     class PROCESSENTRY32W(ctypes.Structure):
         _fields_ = [
@@ -406,8 +392,6 @@ def _running():
 def _driver_versions():
     """Version of each G Hub driver file, "" when the file is absent."""
     out = {name: "" for name in DRIVER_FILES}
-    if not _WIN:
-        return out
     root = os.environ.get("SystemRoot") or "C:\\Windows"
     for name in DRIVER_FILES:
         path = os.path.join(root, "System32", "drivers", name)
@@ -424,10 +408,6 @@ def _device_state(pid, enumerator="LGHUBDEVICE"):
     with the Device Manager error code. `enumerator` is LGHUBDEVICE for the
     virtual device itself, HID for the mouse or keyboard Windows builds on
     top of it; the bridge needs all four."""
-    try:
-        import winreg
-    except ImportError:
-        return "missing"
     enum = ("SYSTEM\\CurrentControlSet\\Enum\\" + enumerator
             + "\\VID_046D&" + pid)
     try:
@@ -476,7 +456,6 @@ def _instance_driver(instance):
     """{"version", "date", "inf"} of the driver Windows has installed for
     one device instance, read from the device's own record. Empty when
     there is none."""
-    import winreg
     hklm = winreg.HKEY_LOCAL_MACHINE
     try:
         dev = winreg.OpenKey(
@@ -502,10 +481,6 @@ def _instance_driver(instance):
 def _device_driver(pid):
     """The driver installed for one G Hub virtual device. Independent of the
     driver files, so it still answers when their version cannot be read."""
-    try:
-        import winreg
-    except ImportError:
-        return {}
     enum = "LGHUBDEVICE\\VID_046D&" + pid
     try:
         key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
@@ -529,10 +504,6 @@ def _bus_driver():
     the two virtual devices hang off. It comes from its own driver package,
     so it can be a different version from theirs."""
     try:
-        import winreg
-    except ImportError:
-        return {}
-    try:
         key = winreg.OpenKey(
             winreg.HKEY_LOCAL_MACHINE,
             "SYSTEM\\CurrentControlSet\\Services\\logi_joy_bus_enum\\Enum")
@@ -553,19 +524,16 @@ def _memory_integrity():
     """Core isolation's Memory integrity: True/False, None when unreadable.
     It refuses some older drivers, which shows up as a device problem."""
     try:
-        import winreg
         k = winreg.OpenKey(
             winreg.HKEY_LOCAL_MACHINE,
             "SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios"
             "\\HypervisorEnforcedCodeIntegrity")
         return bool(winreg.QueryValueEx(k, "Enabled")[0])
-    except (ImportError, OSError):
+    except OSError:
         return None
 
 
 def is_admin():
-    if not _WIN:
-        return False
     try:
         return bool(ctypes.windll.shell32.IsUserAnAdmin())
     except Exception:
@@ -597,21 +565,18 @@ def collect(bridge_error="", bridge_diag=""):
     """Everything readable about the G Hub install, as one dict. Pass the
     bridge's error text and/or diagnose() string when a connection was
     attempted; leave both empty for an install-only report."""
-    exe = ""
-    if _WIN:
-        exe = next((p for p in _lghub_exe_candidates() if os.path.isfile(p)), "")
+    exe = next((p for p in _lghub_exe_candidates() if os.path.isfile(p)), "")
     exe_ver = (_safe(lambda: _file_version(exe), None) or "") if exe else ""
     drivers = _safe(_driver_versions, {name: "" for name in DRIVER_FILES})
     root = os.environ.get("SystemRoot") or "C:\\Windows"
     notes = {}
-    if _WIN:
-        if exe and not exe_ver:
-            notes["lghub.exe"] = _safe(lambda: _version_problem(exe), "")
-        for name, value in drivers.items():
-            if value == "unknown":
-                path = os.path.join(root, "System32", "drivers", name)
-                notes[name] = _safe(lambda p=path: _version_problem(p), "")
-    reg_ver = _safe(lambda: _registry_install()[0], "") if _WIN else ""
+    if exe and not exe_ver:
+        notes["lghub.exe"] = _safe(lambda: _version_problem(exe), "")
+    for name, value in drivers.items():
+        if value == "unknown":
+            path = os.path.join(root, "System32", "drivers", name)
+            notes[name] = _safe(lambda p=path: _version_problem(p), "")
+    reg_ver = _safe(lambda: _registry_install()[0], "")
     pd_ver = str(_programdata_json("version.json").get("version") or "")
     auto = _programdata_json("periodic_check.json").get("downloadAutomatically")
     err = str(bridge_error or "").strip()
@@ -620,7 +585,6 @@ def collect(bridge_error="", bridge_diag=""):
     else:
         err_text = err
     return {
-        "windows": _WIN,
         "expected": EXPECTED_LGHUB_VERSION,
         "expected_driver": EXPECTED_DRIVER_VERSION,
         "exe_path": exe,
@@ -637,16 +601,16 @@ def collect(bridge_error="", bridge_diag=""):
                     for name, pid in _DEVICES},
         "hid_devices": {name: _safe(lambda pid=pid: _device_state(pid, "HID"),
                                     "missing")
-                        for name, pid in _DEVICES} if _WIN else {},
-        "uninstall": _safe(_uninstall_entries, None) if _WIN else None,
-        "bridge_view": _safe(_bridge_scan, None) if _WIN else None,
+                        for name, pid in _DEVICES},
+        "uninstall": _safe(_uninstall_entries, None),
+        "bridge_view": _safe(_bridge_scan, None),
         "locale": _safe(_c_locale, ""),
         "device_drivers": dict(
             {name: _safe(lambda pid=pid: _device_driver(pid), {})
              for name, pid in _DEVICES},
-            bus=_safe(_bus_driver, {})) if _WIN else {},
+            bus=_safe(_bus_driver, {})),
         "admin": is_admin(),
-        "memory_integrity": _memory_integrity() if _WIN else None,
+        "memory_integrity": _memory_integrity(),
         "bridge_error": err_text,
         "bridge": parse_bridge_diag(bridge_diag or err),
     }
@@ -679,8 +643,6 @@ def checks(report):
     user sees the facts behind them. Once the bridge has connected, a probe
     that disagrees is neutral, never red."""
     r = report
-    if not r.get("windows"):
-        return []
     bridge = r["bridge"]
     connected = bridge.get("is_open") == "true"
     off = None if connected else False
@@ -852,9 +814,6 @@ def findings(report):
     def add(level, title, detail="", steps=()):
         out.append({"level": level, "title": title, "detail": detail,
                     "steps": list(steps)})
-
-    if not r.get("windows"):
-        return out
 
     exp = r["expected"]
     ver = r["version"]

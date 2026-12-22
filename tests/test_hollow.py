@@ -3,7 +3,6 @@
 and Mirror Dungeon controls, and the parts of the battle script that can be
 checked against a drawn screen or with its steps stubbed out."""
 import os
-import sys
 
 import cv2
 import numpy as np
@@ -265,87 +264,10 @@ def test_the_sp_badge_is_read_beside_the_right_portrait(screen):
     assert not H._sp_badge(1, "hollow_sp45")
 
 
-def test_the_starting_gift_is_found_by_its_art(screen, monkeypatch):
-    monkeypatch.setattr(H.time, "sleep", lambda s: None)
-    assert H.starting_gift_row() is None            # nothing on screen
-    art = cv2.imread(U.PTH["bandolier"])
-    big = cv2.resize(art, None, fx=1.35, fy=1.35, interpolation=cv2.INTER_CUBIC)
-    h, w = big.shape[:2]
-    x, y = 1237 - w // 2, 549 - h // 2              # the middle row's icon
-    screen.canvas[y:y + h, x:x + w] = big
-    assert H.starting_gift_row() == 1
-    screen.canvas[y:y + h, x:x + w] = 30
-    screen("bandolier", 1237 - 55, 703 - 51)        # bottom row, unscaled
-    assert H.starting_gift_row() == 2
-
-
 def test_the_starter_keyword_is_pierce():
     team = H.starting_team()
     assert team["checks"][0] == "Pierce"
     assert team["checks"][2] == (315, 840)
-
-
-class _Clicks:
-    """Stands in for ClickAction: records the point and the verify key."""
-    log = []
-
-    def __init__(self, click, ver=None):
-        self.click, self.ver = click, ver
-
-    def execute(self, preset, ver=None):
-        _Clicks.log.append((self.click, self.ver))
-        return True
-
-
-@pytest.fixture
-def archetype(monkeypatch):
-    del _Clicks.log[:]
-    monkeypatch.setattr(B, "ClickAction", _Clicks)
-    monkeypatch.setattr(p, "GIFTS", [{"checks": ["Burn", "smallBurn", (315, 370),
-                                                 "reBurn", "bigBurn", 0]}])
-    monkeypatch.setattr(p, "BUFF", [0] * 10)
-    return _Clicks.log
-
-
-def _picked(log):
-    return [c for c, v in log if v == "selected!"]
-
-
-def test_the_archetype_screen_keeps_its_old_picks(archetype):
-    B._select_archetype_gifts()
-    assert archetype[0] == ((315, 370), "gifts!")
-    assert _picked(archetype) == [(1239, 395)]
-    assert archetype[-1] == ((1624, 882), None)
-    del archetype[:]
-    p.GIFTS[0]["checks"][5] = 1
-    B._select_archetype_gifts()
-    assert _picked(archetype) == [(1239, 549)]
-    del archetype[:]
-    p.BUFF[3] = 1                                    # Star Shower: two gifts
-    B._select_archetype_gifts()
-    assert _picked(archetype) == [(1239, 395), (1239, 549)]
-    del archetype[:]
-    p.BUFF[9] = 1                                    # and a third
-    B._select_archetype_gifts()
-    assert _picked(archetype) == [(1239, 395), (1239, 549), (1239, 703)]
-    del archetype[:]
-    p.BUFF[3] = 0
-    p.GIFTS[0]["checks"][5] = 0
-    B._select_archetype_gifts()
-    assert _picked(archetype) == [(1239, 395), (1239, 703)]
-
-
-def test_hollow_clicks_pierce_and_the_row_its_gift_is_on(archetype, monkeypatch):
-    B._select_archetype_gifts(H.starting_team(), lambda: 2)
-    assert archetype[0] == ((315, 840), "gifts!")
-    assert _picked(archetype) == [(1239, 703)]
-    del archetype[:]
-    B._select_archetype_gifts(H.starting_team(), lambda: None)   # art not seen
-    assert _picked(archetype) == [(1239, 549)]                   # Pierce's usual row
-    del archetype[:]
-    p.BUFF[3] = 1
-    B._select_archetype_gifts(H.starting_team(), lambda: 0)
-    assert _picked(archetype) == [(1239, 395), (1239, 549)]
 
 
 def test_hollow_searches_the_picks_and_never_its_starter(monkeypatch):
@@ -534,22 +456,6 @@ def test_a_corroded_faust_skips_the_menu_on_her_floor_only(steps, monkeypatch):
     assert calls == ["find", "overclock", "slot:True", "drag", "hold"]
 
 
-def test_two_upties_wait_for_the_floor_3_shop(monkeypatch):
-    from wbcore import shop as S
-    monkeypatch.setattr(p, "RUN_SCRIPT", "hollow")
-    plan = [("Clear Mirror, Calm Water", 2), ("Artistic Sense", 2),
-            ("Fragment of Decay", 1)]
-    monkeypatch.setattr(p, "LVL", 1)
-    assert S._held_back(plan) == [("Fragment of Decay", 1)]
-    monkeypatch.setattr(p, "LVL", 2)
-    assert S._held_back(plan) == [("Fragment of Decay", 1)]
-    monkeypatch.setattr(p, "LVL", 3)
-    assert S._held_back(plan) == plan
-    monkeypatch.setattr(p, "RUN_SCRIPT", "")
-    monkeypatch.setattr(p, "LVL", 1)
-    assert S._held_back(plan) == plan                 # other runs untouched
-
-
 def test_the_upties_are_ready_once_all_four_are_crafted_or_on_floor_4():
     four = ("Fragment of Conceit", "Fragment of Decay",
             "Clear Mirror, Calm Water", "Artistic Sense")
@@ -587,7 +493,6 @@ def test_the_market_plan_follows_the_sheets_ranking(monkeypatch):
     assert set(f1["protected"]) == {conceit, decay, welcome, bandolier, thread, mirror, sense}
     # Poise Rock > Clear Mirror > Sinking Rock > Artistic Sense.
     assert f1["fuse"] == [conceit, mirror, decay, sense] and f1["enhance2"] == []
-    assert f1["must"] == [conceit, mirror]
     f2 = H.market_plan(2)
     # A gift of the plan is never fuel: floor 2 keeps Clear Mirror and
     # Artistic Sense too (one crafted early used to be fused away there).
@@ -602,7 +507,6 @@ def test_the_market_plan_follows_the_sheets_ranking(monkeypatch):
     assert f3["enhance2"] == [mirror, sense]
     assert H.market_plan(3, crafted={conceit})["fuse"] == [mirror, decay, sense]
     assert H.market_plan(4, crafted={conceit, decay})["fuse"] == [mirror, sense]
-    assert H.market_plan(4, crafted={conceit, decay})["must"] == [conceit, mirror]
     assert H.market_plan(5, crafted={conceit}) == H.market_plan(3, crafted={conceit})
     from wbcore import shop as S
     monkeypatch.setattr(p, "RUN_SCRIPT", "saikai_ryoshu")
@@ -615,12 +519,12 @@ def test_the_market_plan_follows_the_sheets_ranking(monkeypatch):
     monkeypatch.setattr(p, "MARKET_GIFTS", {"buy": ["X"]}, raising=False)
     assert S._hollow_plan()["fuse"] == [conceit, mirror, decay, sense]
     assert set(S._hollow_plan()["protected"]) == set(H.MARKET_PROTECTED[2])
-    # Plan tags on the run: they are the plan, the must-gets still first.
+    # Plan tags on the run: they are the plan, in the order they were put in.
     monkeypatch.setattr(p, "MARKET_GIFTS", {"keep_fuse": [thread], "fuse": [mirror, conceit],
                                             "enhance1": [mirror], "buy": ["X"]}, raising=False)
     plan = S._hollow_plan()
-    assert plan["protected"] == [thread] and plan["fuse"] == [conceit, mirror]
-    assert plan["must"] == [conceit, mirror] and plan["targets"] == [conceit, mirror]
+    assert plan["protected"] == [thread]
+    assert plan["fuse"] == plan["targets"] == [mirror, conceit]
     assert plan["enhance1"] == [] and plan["enhance2"] == []      # upties from floor 3
     monkeypatch.setattr(p, "LVL", 3)
     assert S._hollow_plan()["enhance1"] == [mirror]
@@ -637,29 +541,9 @@ def test_the_market_plan_follows_the_sheets_ranking(monkeypatch):
     monkeypatch.setattr(p, "MARKET_GIFTS", {"fuse": [conceit],
                                             "enhance2": [bandolier, mirror]}, raising=False)
     assert S._hollow_plan()["enhance2"] == [mirror]
-    # Saved tags are alphabetical; the upties follow the plan's ranking,
-    # Clear Mirror before Artistic Sense, a gift outside the plan last.
     monkeypatch.setattr(p, "MARKET_GIFTS", {
-        "fuse": sorted([conceit, decay, mirror, sense]),
-        "enhance2": ["Artistic Sense", "Blanket", "Clear Mirror, Calm Water"]}, raising=False)
-    assert S._hollow_plan()["enhance2"] == [mirror, sense, "Blanket"]
-
-
-def test_the_market_works_poise_gifts_first(monkeypatch):
-    from wbcore import shop as S
-    plan = ["Artistic Sense", "Clear Mirror, Calm Water", "Fragment of Conceit",
-            "Fragment of Decay"]
-    kw = {"Artistic Sense": "sinking", "Clear Mirror, Calm Water": "poise",
-          "Fragment of Conceit": "poise", "Fragment of Decay": "sinking"}
-    assert H.market_order(plan, kw.get) == [
-        "Clear Mirror, Calm Water", "Fragment of Conceit",
-        "Artistic Sense", "Fragment of Decay"]
-    assert H.market_order([], kw.get) == []
-    monkeypatch.setattr(p, "RUN_SCRIPT", "hollow")
-    assert S._scripted_order(plan) == H.market_order(plan, kw.get)   # the catalog agrees
-    assert S._scripted_order(None) == []
-    monkeypatch.setattr(p, "RUN_SCRIPT", "saikai_ryoshu")
-    assert S._scripted_order(plan) == plan                 # other runs untouched
+        "fuse": [conceit, decay], "enhance2": [sense, "Blanket", mirror]}, raising=False)
+    assert S._hollow_plan()["enhance2"] == [sense, "Blanket", mirror]
 
 
 def test_a_card_that_only_highlights_is_clicked_again(monkeypatch):
@@ -1116,7 +1000,6 @@ def test_later_focused_turns_use_win_rate(steps):
 
 # --- a held mouse button survives no pause ---------------------------------
 
-@pytest.mark.skipif(sys.platform != "win32", reason="the Windows backend")
 def test_a_pause_releases_the_held_button(monkeypatch):
     from wbcore.utils import os_windows_backend as W
 
@@ -1172,7 +1055,7 @@ def test_the_builder_pins_the_hollow_run():
     assert settings["winrate"] is False
     assert settings["infinity"] is False
     assert settings["skip_ego_check"] is False
-    assert settings["default_market_workflow"] is False
+    assert settings["market_actions"] == ["swap", "buy", "fuse", "sell", "enhance"]
     assert settings["pack_search"] is True and settings["swap_max_energy"] is False
     # Swap for max energy and Pack search are the user's.
     own = RC.build_md_run(dict(_MD, behaviour={"swap_max_energy": True,
@@ -1224,8 +1107,8 @@ def test_a_pack_search_floor_switched_on_replaces_the_sheets_pack():
     assert team["priority"][1] == {"FlatbrokeGamblers": 1, "TheForgotten": 2,
                                    "NagelundHammer": 3, "HatredandDespair": 4, "Line2": 5}
     assert team["avoid"][1] == team["priority"][1]
-    assert RC.hollow_pack_names(md)[1:3] == (forgotten, nagel)
-    assert RC.hollow_pack_names({}) == ("Flat-broke gamblers", "Hell's Chicken",
+    assert RC.run_pack_names(RC.HOLLOW_LABEL, md)[1:3] == (forgotten, nagel)
+    assert RC.run_pack_names(RC.HOLLOW_LABEL, {}) == ("Flat-broke gamblers", "Hell's Chicken",
                                         "Emotional Seduction", "Hatred and Despair", "Line 2")
 
 
@@ -1338,7 +1221,7 @@ def test_settings_has_one_card_for_both_custom_runs(ui):
     page = ui.page("settings")
     assert page._team_card.plain_title == "CUSTOM RUN TEAMS"
     w = page._team_widgets
-    assert list(w["run"]._buttons) == ["SAIKAI", "Hollow"]
+    assert list(w["run"]._buttons) == ["SAIKAI", "Hollow", "Hard Mao"]
     assert page._team_run == "SAIKAI"
     assert not w["s3_only_row"].isHidden() and w["heal_row"].isHidden()
     assert w["order"]._chips["Faust"].isEnabled()
@@ -1503,7 +1386,7 @@ def test_skip_sinner_healing_applies_to_hollow(monkeypatch, caplog):
 def test_the_floor_one_shop_upties_torn_bandolier_first(monkeypatch, caplog):
     from wbcore import shop as S
     uptied = []
-    monkeypatch.setattr(S, "_enhance_catalog", lambda targets: uptied.append(list(targets)))
+    monkeypatch.setattr(S, "_enhance_catalog", lambda targets, **k: uptied.append(list(targets)))
     monkeypatch.setattr(p, "SKIP_EGO_ENHANCING", False)
     monkeypatch.setattr(p, "MARKET_GIFTS", {"enhance2": ["Torn Bandolier"]}, raising=False)
     H.begin_run()

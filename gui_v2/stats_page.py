@@ -355,7 +355,7 @@ class StatsPage(QWidget):
                         for g in (r.get("gifts") or []))
                     w.writerow([
                         when,
-                        "completed" if r.get("completed") else "failed",
+                        stats.result_text(r).lower(),
                         int(round(r.get("duration", 0) or 0)),
                         r.get("team", ""),
                         r.get("mode", "mirror"),
@@ -658,8 +658,7 @@ class _HistoryRow(QWidget):
         team = (run.get("team") or "").strip().title()
         script = (run.get("run") or "").strip()
         label = script or team or "Mirror Dungeon"
-        result = "Completed" if completed else "Failed"
-        name = QLabel(f"{label}  ·  {result}", top,
+        name = QLabel(f"{label}  ·  {stats.result_text(run)}", top,
                       objectName="settingTitle")
         row.addWidget(name)
         if script and team:
@@ -798,7 +797,7 @@ class _HistoryRow(QWidget):
         script = (run.get("run") or "").strip()
         bits = [f"{script} ({team})" if script and team
                 else script or team or "Mirror Dungeon",
-                "Completed" if run.get("completed") else "Failed"]
+                stats.result_text(run)]
         stem = "workerbee_run"
         if run.get("ts"):
             when = _dt.datetime.fromtimestamp(run["ts"])

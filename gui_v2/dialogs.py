@@ -7,7 +7,6 @@ gives error and notice popups the same edge, title face and close button as
 the window they belong to."""
 
 import logging
-import sys
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QGuiApplication
@@ -204,8 +203,6 @@ def keep_behind_game(dlg, user32=None) -> bool:
     bot's reads and takes the clicks meant for it. Only when the game is
     the window in front; True when the notice was moved."""
     if user32 is None:
-        if sys.platform != "win32":
-            return False
         import ctypes
         user32 = ctypes.windll.user32
     try:

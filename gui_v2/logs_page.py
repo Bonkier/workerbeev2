@@ -283,8 +283,6 @@ class LogsPage(QWidget):
         self._view = _log_view(self)
         outer.addWidget(self._view, stretch=1)
 
-        self._reload()
-
     # --- event handlers --------------------------------------------------
 
     def _on_level(self, level: str):

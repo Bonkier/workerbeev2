@@ -183,7 +183,7 @@ def test_the_scripted_runs_follow_the_pages_flip_and_keep_their_own_without_one(
 
 def test_every_run_takes_the_build_tabs_graces_and_falls_back_to_its_own():
     picked = {"Star of the Beginning": 1, "Star Shower": 2}
-    for label in (RC.SAIKAI_LABEL, RC.HOLLOW_LABEL):
+    for label in RC.RUN_SLOTS:
         md = {"custom_run": True, "custom_strategy": label, "grace": picked}
         buff = RC.build_md_run(md, {}, {})[2]["buff"]
         assert buff[0] == 1 and buff[3] == 2 and sum(1 for v in buff if v) == 2, label

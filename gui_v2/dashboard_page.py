@@ -5,17 +5,20 @@ record in one line, and the newest runs."""
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
+from . import seasonal, stats
 from . import settings as app_settings
-from . import stats
 from .stats_page import _HistoryRow, run_scale
 from .copy import DASHBOARD_ACTIVITY_EMPTY
 from .theme import Sizing
 from .widgets import (
     Card, GhostButton, LinkButton, PageHeader, PrimaryButton, _title_label,
+    set_title,
 )
 
 _MAX_ACTIVITY_ROWS = 10
 _KEY_DEFAULTS = {"pause": "F9", "stop": "F2"}
+_HERO = "Ready to grind"
+_START = "Start Mirror Dungeon"
 
 
 class _KeyCap(QLabel):
@@ -63,10 +66,11 @@ class DashboardPage(QWidget):
         card = Card(parent=self, padding=Sizing.SPACE_XL)
         card.body.setSpacing(Sizing.SPACE_SM)
 
-        title = _title_label("Ready to grind", card, pixel=4, section=False)
-        if isinstance(title, QLabel):
-            title.setObjectName("heroTitle")
-        card.body.addWidget(title)
+        self._hero_title = _title_label(seasonal.title(_HERO), card, pixel=4,
+                                        section=False)
+        if isinstance(self._hero_title, QLabel):
+            self._hero_title.setObjectName("heroTitle")
+        card.body.addWidget(self._hero_title)
 
         self._hero_sub = QLabel("No runs yet", card, objectName="heroSubtitle")
         self._hero_sub.setWordWrap(True)
@@ -76,11 +80,9 @@ class DashboardPage(QWidget):
 
         cta_row = QHBoxLayout()
         cta_row.setSpacing(Sizing.SPACE_LG)
-        from . import seasonal
-        start_btn = PrimaryButton(
-            seasonal.title("Start Mirror Dungeon"), card)
-        start_btn.clicked.connect(self.start_requested.emit)
-        cta_row.addWidget(start_btn)
+        self._start_btn = PrimaryButton(seasonal.title(_START), card)
+        self._start_btn.clicked.connect(self.start_requested.emit)
+        cta_row.addWidget(self._start_btn)
 
         # The two keys a running macro answers to, read from the saved
         # shortcuts so a rebind shows here too.
@@ -94,6 +96,12 @@ class DashboardPage(QWidget):
         cta_row.addStretch(1)
         card.body.addLayout(cta_row)
         return card
+
+    def rebuild_brand(self):
+        """The season was switched (skins._rebrand_running_app)."""
+        set_title(self._hero_title, seasonal.title(_HERO))
+        self._start_btn.setText(seasonal.title(_START))
+        self.refresh_stats()
 
     def _refresh_keys(self):
         try:
@@ -136,9 +144,9 @@ class DashboardPage(QWidget):
                 parts.append("last run %s" % stats.fmt_ago(last))
             self._hero_sub.setText("  ·  ".join(parts))
         else:
-            self._hero_sub.setText(
+            self._hero_sub.setText(seasonal.title(
                 "No runs yet. Set one up on the Mirror Dungeon page and the "
-                "record fills in here.")
+                "record fills in here."))
         self._refresh_keys()
         self._rebuild_activity(runs)
 

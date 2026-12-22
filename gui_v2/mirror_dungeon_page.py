@@ -19,8 +19,16 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from .run_config import (HOLLOW_GRACE_SEED, HOLLOW_LABEL, RUN_SEARCH_GIFTS,
-                         SAIKAI_LABEL, floors_phrase, skip_floor_set)
+from .run_config import (DEFAULT_TEAMS, HOLLOW_LABEL, MAO_LABEL,
+                         MARKET_CONTROLS, PLANNED_SLOTS, RUN_FLIPS,
+                         RUN_GRACE_SEEDS, RUN_SEARCH_GIFTS, RUN_SLOTS,
+                         RUN_SWAP_SEEDS, RUN_TEAMS, SAIKAI_LABEL,
+                         SAIKAI_REFRESHES, SWAP_ORDER, clean_actions,
+                         floors_phrase, normal_tags, own_tags, plan_seeded,
+                         planned_floor_tags,
+                         planned_tags, scripted_run, skip_floor_set,
+                         slot_start_actions, slot_start_tags, swap_seed,
+                         upgraded_market)
 from .grace_info import GRACES
 
 from .settings import load_section, save_section
@@ -43,25 +51,32 @@ _SECTION = "mirror"
 # name and by a fingerprint of the settings it held.
 _IDENTITY_SECTION = "md_config"
 # Lists whose order is the setting; every other list compares as a set.
-_ORDERED_KEYS = ("buy", "card")
+_ORDERED_TAGS = ("buy", "fuse", "enhance1", "enhance2")
+_ORDERED_KEYS = ("card", *_ORDERED_TAGS)
 _EMPTY = (None, False, 0, "", [], {})
 
 
-def _norm(value, key=""):
+def _norm(value, key="", ordered=_ORDERED_KEYS):
     """A setting as the identity check compares it: dict keys as strings,
     the empty and switched-off entries dropped, lists sorted unless their
-    order is the setting. Empty comes back as None, whatever it was."""
+    order is the setting. Empty comes back as None, whatever it was; a run
+    whose shop actions were all taken off keeps its empty list, and so does
+    a market tag whose starter gifts were."""
+    if key == "market_actions":
+        return value or None
     if isinstance(value, dict):
         out = {}
         for k, v in value.items():
-            nv = _norm(v, str(k))
+            nv = [] if key == "market_gifts" and v == [] else _norm(v, str(k), ordered)
             if nv is not None:
                 out[str(k)] = nv
         value = out
     elif isinstance(value, (list, tuple)):
-        items = [_norm(v, key) for v in value]
-        value = items if key in _ORDERED_KEYS else sorted(items, key=repr)
+        items = [_norm(v, key, ordered) for v in value]
+        value = items if key in ordered else sorted(items, key=repr)
     return None if value in _EMPTY else value
+
+
 _VIEW_SECTION = "md_view"
 
 # Width cap on a behaviour row, so every switch lands on the same vertical
@@ -82,6 +97,38 @@ def _gift_art(name: str, info: dict) -> str:
     inventory frame, so it reads as a black box next to the clean art)."""
     from .giftart import art_path
     return art_path(name) or info.get("path") or ""
+
+
+_gift_thumbs: dict = {}
+
+
+def _gift_thumb(name: str, info: dict, size: int):
+    """A gift's picker art at `size`, read on its tile's first paint and
+    shared by the gift and market grids."""
+    pm = _gift_thumbs.get((name, size))
+    if pm is None:
+        pm = QPixmap(_gift_art(name, info))
+        if not pm.isNull():
+            pm = pm.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio,
+                           Qt.TransformationMode.SmoothTransformation)
+        _gift_thumbs[(name, size)] = pm
+    return pm
+
+
+def _recipe_tip(name) -> str:
+    """Tooltip lines for a gift a recipe has to do with: what it is fused
+    from, and what it goes into."""
+    from wbcore.market_catalog import PACK_RECIPES, RECIPES, made_of
+    lines = []
+    if made_of(name):
+        lines.append("Fused from " + " + ".join(made_of(name)))
+    into = [n for table in (RECIPES, PACK_RECIPES) for n, parts in table.items()
+            if name in parts]
+    if into:
+        lines.append("Goes into " + ", ".join(into))
+    return "".join("\n" + line for line in lines)
+
+
 # Keyword display order within each tier (status order, keywordless last).
 _GIFT_KW_ORDER = (
     "burn", "bleed", "tremor", "rupture", "sinking", "poise",
@@ -104,11 +151,14 @@ class _GiftTile(QAbstractButton):
         self.setToolTip(
             f"{name}\n{info['keyword'].title()}  -  Tier "
             f"{_GIFT_TIER_ROMAN.get(info['tier'], '?')}")
-        pm = QPixmap(_gift_art(name, info))
-        self._pix = (pm.scaled(self._SIZE, self._SIZE,
-                               Qt.AspectRatioMode.KeepAspectRatio,
-                               Qt.TransformationMode.SmoothTransformation)
-                     if not pm.isNull() else pm)
+        self._info = info
+        self._pix = None
+
+    def thumb(self):
+        """The tile's art, read on first use."""
+        if self._pix is None:
+            self._pix = _gift_thumb(self._name, self._info, self._SIZE)
+        return self._pix
 
     def set_selected(self, on):
         on = bool(on)
@@ -136,10 +186,11 @@ class _GiftTile(QAbstractButton):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(Colors.BG_OVERLAY))
             p.drawRoundedRect(r, _rad(8), _rad(8))
-        if not self._pix.isNull():
-            x = int((self.width() - self._pix.width()) / 2)
-            y = int((self.height() - self._pix.height()) / 2)
-            p.drawPixmap(x, y, self._pix)
+        pix = self.thumb()
+        if not pix.isNull():
+            x = int((self.width() - pix.width()) / 2)
+            y = int((self.height() - pix.height()) / 2)
+            p.drawPixmap(x, y, pix)
         if self._selected:
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.setPen(QPen(QColor(Colors.ACCENT), 2))
@@ -650,7 +701,7 @@ _MARKET_MODES = (
     ("enhance2", "Enhance twice"),
 )
 _MARKET_MODE_KEYS = tuple(k for k, _label in _MARKET_MODES)
-_MARKET_SLOTS = ("normal", "saikai", "hollow")
+_MARKET_SLOTS = ("normal", *RUN_SLOTS.values())
 
 # The shop steps, by the behaviour key that skips each one. Shown as what
 # the macro does, stored the way the backend has always read them.
@@ -705,7 +756,8 @@ def _draw_tag_glyph(p, x, y, size, key, color, number=0, halo=None):
     """One tag's mark in a `size` square at (x, y), told by shape alone:
     two squares merging into one for a fuse and the cost coin for a sale,
     each struck through for the Keep that forbids it, a price tag for a buy
-    (its place in the order once it has one) and + or ++ for the upties.
+    (its place in the order once it has one), + or ++ for the upties and
+    two arrows passing each other for the skill swaps.
     One colour: the gift's own art carries the colour. `halo` is the plate
     the mark sits on, so the stroke of a Keep cuts through its glyph."""
     p.save()
@@ -759,6 +811,13 @@ def _draw_tag_glyph(p, x, y, size, key, color, number=0, halo=None):
                           QFont.Weight.Bold))
         p.drawText(QRectF(x, y, s, s), int(Qt.AlignmentFlag.AlignCenter),
                    "+" if once else "++")
+    elif key == "swap":
+        reach, barb = s * 0.36, s * 0.16
+        for row, way in ((0.32, 1), (0.68, -1)):
+            tip = QPointF(cx + way * reach, y + s * row)
+            p.drawLine(QPointF(cx - way * reach, tip.y()), tip)
+            p.drawLine(tip, QPointF(tip.x() - way * barb, tip.y() - barb))
+            p.drawLine(tip, QPointF(tip.x() - way * barb, tip.y() + barb))
     if key in ("keep_fuse", "keep_sell"):
         a = QPointF(x + s * 0.14, y + s * 0.86)
         b = QPointF(x + s * 0.86, y + s * 0.14)
@@ -772,8 +831,8 @@ def _draw_tag_glyph(p, x, y, size, key, color, number=0, halo=None):
     p.restore()
 
 
-def _draw_tag_plate(p, x, y, size, key, number=0):
-    """A tag's mark on a small dark plate, as a chip wears a buy's place."""
+def _draw_place(p, x, y, size, number):
+    """A gift's place in its tag's order, on a small dark plate."""
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     p.setPen(QPen(QColor(Colors.BORDER_STRONG), 1))
@@ -781,9 +840,7 @@ def _draw_tag_plate(p, x, y, size, key, number=0):
     p.drawRoundedRect(QRectF(x + 0.5, y + 0.5, size - 1, size - 1),
                       _rad(3), _rad(3))
     p.restore()
-    ink = Colors.ACCENT if key == "buy" and number else Colors.TEXT_PRIMARY
-    _draw_tag_glyph(p, x + 2, y + 2, size - 4, key, ink, number,
-                    halo=Colors.BG_BASE)
+    _draw_tag_glyph(p, x + 2, y + 2, size - 4, "buy", Colors.ACCENT, number)
 
 
 def _tag_label_font():
@@ -828,7 +885,8 @@ class _TagRowHead(QWidget):
 
 class _TagGiftChip(QAbstractButton):
     """A gift in a tag's row, shown as its art: hover it for the name and
-    the x that takes the tag off. A buy wears its place in the order."""
+    the x that takes the tag off. In a tag worked in order it wears its
+    place."""
 
     SIZE = 40
     _ART = 34
@@ -844,7 +902,7 @@ class _TagGiftChip(QAbstractButton):
                      if pix is not None and not pix.isNull() else QPixmap())
         self.setFixedSize(self.SIZE, self.SIZE)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("%s\nClick to remove" % name)
+        self.setToolTip("%s%s\nClick to remove" % (name, _recipe_tip(name)))
 
     def name(self):
         return self._name
@@ -879,8 +937,8 @@ class _TagGiftChip(QAbstractButton):
             p.drawLine(c - 5, c - 5, c + 5, c + 5)
             p.drawLine(c - 5, c + 5, c + 5, c - 5)
         if self._number:
-            _draw_tag_plate(p, self.width() - 18, self.height() - 18, 16,
-                            "buy", self._number)
+            _draw_place(p, self.width() - 18, self.height() - 18, 16,
+                        self._number)
         p.end()
 
 
@@ -956,7 +1014,7 @@ class _TagRow(QWidget):
 
 class _TagCheckRow(QAbstractButton):
     """One tag in a gift's popover: a check square, the tag's mark and its
-    name. A buy says its place in the order."""
+    name, then the gift's place in a tag worked in order."""
 
     _H = 32
     _BOX = 16
@@ -1094,11 +1152,10 @@ class _GiftTagPopup(QFrame):
 
     def refresh(self):
         g = self._gallery
-        pos = {n: i + 1 for i, n in enumerate(g._buy)}
         for key, row in self.rows.items():
-            note = ("#%d" % pos[self.name]
-                    if key == "buy" and self.name in pos else "")
-            row.set_state(g.has_tag(key, self.name), note)
+            place = g.place(key, self.name)
+            row.set_state(g.has_tag(key, self.name),
+                          "#%d" % place if place else "")
 
     def hideEvent(self, event):
         super().hideEvent(event)
@@ -1221,7 +1278,7 @@ class _GiftPickPopup(QFrame):
         self.rows = {}
         for name in sorted(gallery._tiles, key=str.lower):
             row = _GiftPickRow(name, gallery._cat[name],
-                               gallery._tiles[name]._pix, lst)
+                               gallery._tiles[name].thumb(), lst)
             row.clicked.connect(
                 lambda _c=False, n=name: self._gallery.toggle_tag(self.key, n))
             self.rows[name] = row
@@ -1278,34 +1335,26 @@ class _MarketGiftTile(QAbstractButton):
     def __init__(self, name, info, parent=None):
         super().__init__(parent)
         self._name = name
-        self._keep_fuse = False
-        self._keep_sell = False
-        self._sell = False
-        self._buy = 0          # 0 = not in buy order, else 1-based priority
-        self._fuse = False
-        self._enh1 = False
-        self._enh2 = False
+        self._tags = []        # (tag, buy place) in the rows' order
         self._active = False
         self._hover = False
         self.setFixedSize(self._SIZE + 8, self._SIZE + 8)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip(
             f"{name}\n{info['keyword'].title()}  -  Tier "
-            f"{_GIFT_TIER_ROMAN.get(info['tier'], '?')}")
-        pm = QPixmap(_gift_art(name, info))
-        self._pix = (pm.scaled(self._SIZE, self._SIZE,
-                               Qt.AspectRatioMode.KeepAspectRatio,
-                               Qt.TransformationMode.SmoothTransformation)
-                     if not pm.isNull() else pm)
+            f"{_GIFT_TIER_ROMAN.get(info['tier'], '?')}{_recipe_tip(name)}")
+        self._info = info
+        self._pix = None
 
-    def set_state(self, keep_fuse, keep_sell, sell, buy, fuse, enh1, enh2):
-        kf, ks, s, b = bool(keep_fuse), bool(keep_sell), bool(sell), int(buy)
-        fu, e1, e2 = bool(fuse), bool(enh1), bool(enh2)
-        if (kf, ks, s, b, fu, e1, e2) != (self._keep_fuse, self._keep_sell,
-                                          self._sell, self._buy,
-                                          self._fuse, self._enh1, self._enh2):
-            (self._keep_fuse, self._keep_sell, self._sell, self._buy,
-             self._fuse, self._enh1, self._enh2) = kf, ks, s, b, fu, e1, e2
+    def thumb(self):
+        """The tile's art, read on first use."""
+        if self._pix is None:
+            self._pix = _gift_thumb(self._name, self._info, self._SIZE)
+        return self._pix
+
+    def set_tags(self, tags):
+        if tags != self._tags:
+            self._tags = tags
             self.update()
 
     def set_active(self, on):
@@ -1324,29 +1373,6 @@ class _MarketGiftTile(QAbstractButton):
         self.update()
         super().leaveEvent(e)
 
-    def _configured(self):
-        return (self._keep_fuse or self._keep_sell or self._sell
-                or self._buy > 0 or self._fuse or self._enh1 or self._enh2)
-
-    def _badges(self):
-        """The tags on this gift as (tag, buy place), in the rows' order."""
-        out = []
-        if self._keep_fuse:
-            out.append(("keep_fuse", 0))
-        if self._keep_sell:
-            out.append(("keep_sell", 0))
-        if self._sell:
-            out.append(("sell", 0))
-        if self._buy > 0:
-            out.append(("buy", self._buy))
-        if self._fuse:
-            out.append(("fuse", 0))
-        if self._enh1:
-            out.append(("enhance1", 0))
-        if self._enh2:
-            out.append(("enhance2", 0))
-        return out
-
     def paintEvent(self, _e):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -1355,14 +1381,15 @@ class _MarketGiftTile(QAbstractButton):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(Colors.BG_OVERLAY))
             p.drawRoundedRect(r, _rad(8), _rad(8))
-        if not self._pix.isNull():
-            x = int((self.width() - self._pix.width()) / 2)
-            y = int((self.height() - self._pix.height()) / 2)
-            p.drawPixmap(x, y, self._pix)
+        pix = self.thumb()
+        if not pix.isNull():
+            x = int((self.width() - pix.width()) / 2)
+            y = int((self.height() - pix.height()) / 2)
+            p.drawPixmap(x, y, pix)
         # The tags read as ONE bar across the bottom edge, a mark per tag,
         # rather than a scatter of stickers floating on the artwork. It
         # cannot wrap or overflow however many tags are set.
-        badges = self._badges()
+        badges = self._tags
         if badges:
             bar_h = 15
             bx0 = int(r.left()) + 1
@@ -1394,7 +1421,7 @@ class _MarketGiftTile(QAbstractButton):
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.setPen(QPen(QColor(Colors.ACCENT), 2))
             p.drawRoundedRect(r, _rad(8), _rad(8))
-        elif self._configured():
+        elif self._tags:
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.setPen(QPen(QColor(Colors.BORDER_STRONG), 1.5))
             p.drawRoundedRect(r, _rad(8), _rad(8))
@@ -1409,19 +1436,19 @@ class _MarketGiftGallery(QWidget):
     """Market gift config. A row per tag lists its gifts as their art, with
     a + that adds one by name; under them, keyword tabs and the active
     keyword's gifts by tier (IV..I), and clicking a gift opens its tags.
+    Every tag holds its gifts in the order they were put in. Starter tags
+    puts back what the run starts with, wherever the tags differ from it.
     Emits `changed` on any config change."""
 
     changed = Signal()
+    # Tags that rule each other out: putting one on takes the other off.
+    _PAIRS = {"keep_sell": "sell", "sell": "keep_sell",
+              "enhance1": "enhance2", "enhance2": "enhance1"}
 
     def __init__(self, parent=None, scrollable=True):
         super().__init__(parent)
-        self._keep_fuse = set()  # names to keep out of fusion fuel
-        self._keep_sell = set()  # names to never sell
-        self._sell = set()       # names to sell
-        self._buy = []           # names to buy, in priority (click) order
-        self._fuse = set()       # names to craft via fusion
-        self._enh1 = set()       # names to enhance once
-        self._enh2 = set()       # names to enhance twice
+        self._tags = {key: [] for key in _MARKET_MODE_KEYS}
+        self._start = None       # what Starter tags puts back
         self._popup = None       # the open tag popover or add-by-name list
         self._loading = False
         self._tiles = {}
@@ -1449,6 +1476,10 @@ class _MarketGiftGallery(QWidget):
         self._count = QLabel(self, objectName="inlineMeta")
         head.addWidget(self._count)
         head.addStretch(1)
+        self._start_btn = LinkButton("Starter tags", self)
+        self._start_btn.setToolTip("Puts the tags this run starts with back")
+        self._start_btn.clicked.connect(self.to_start)
+        head.addWidget(self._start_btn)
         self._reset_btn = GhostButton("Clear all", self)
         self._reset_btn.clicked.connect(self.reset)
         head.addWidget(self._reset_btn)
@@ -1549,13 +1580,14 @@ class _MarketGiftGallery(QWidget):
             self._search.blockSignals(False)
         self._refresh_view()
 
-    def _names(self, key):
-        return {"keep_fuse": self._keep_fuse, "keep_sell": self._keep_sell,
-                "sell": self._sell, "buy": self._buy, "fuse": self._fuse,
-                "enhance1": self._enh1, "enhance2": self._enh2}[key]
-
     def has_tag(self, key, name) -> bool:
-        return name in self._names(key)
+        return name in self._tags[key]
+
+    def place(self, key, name) -> int:
+        """The gift's place in a tag worked in order, from 1; 0 when it has
+        none."""
+        names = self._tags[key] if key in _ORDERED_TAGS else ()
+        return names.index(name) + 1 if name in names else 0
 
     def _open_picker(self, key):
         self._close_popup()
@@ -1599,64 +1631,34 @@ class _MarketGiftGallery(QWidget):
         if tile is None:
             return
         self._close_popup()
-        self._popup = _GiftTagPopup(self, name, self._cat[name], tile._pix)
+        self._popup = _GiftTagPopup(self, name, self._cat[name], tile.thumb())
         tile.set_active(True)
         self._place_popup(self._popup, tile)
 
     def toggle_tag(self, key, name):
-        """Put a tag on a gift, or take it off again. The tag's exclusive
-        pair comes off with it."""
-        if key not in _MARKET_MODE_KEYS or name not in self._tiles:
+        """Put a tag on a gift, last in the tag's order, or take it off
+        again."""
+        if key not in self._tags or name not in self._tiles:
             return
-        if key == "keep_fuse":
-            if name in self._keep_fuse:
-                self._keep_fuse.discard(name)
-            else:
-                self._keep_fuse.add(name)
-        elif key == "keep_sell":
-            if name in self._keep_sell:
-                self._keep_sell.discard(name)
-            else:
-                self._keep_sell.add(name)
-                self._sell.discard(name)            # keep-no-sell excludes sell
-        elif key == "sell":
-            if name in self._sell:
-                self._sell.discard(name)
-            else:
-                self._sell.add(name)
-                self._keep_sell.discard(name)        # sell excludes keep-no-sell
-        elif key == "buy":
-            if name in self._buy:
-                self._buy.remove(name)
-            else:
-                self._buy.append(name)
-        elif key == "fuse":
-            if name in self._fuse:
-                self._fuse.discard(name)
-            else:
-                self._fuse.add(name)
-        elif key == "enhance1":
-            if name in self._enh1:
-                self._enh1.discard(name)
-            else:
-                self._enh1.add(name)
-                self._enh2.discard(name)             # one enhance level only
-        elif key == "enhance2":
-            if name in self._enh2:
-                self._enh2.discard(name)
-            else:
-                self._enh2.add(name)
-                self._enh1.discard(name)             # one enhance level only
+        names = self._tags[key]
+        if name in names:
+            names.remove(name)
+        else:
+            names.append(name)
+            other = self._tags.get(self._PAIRS.get(key), ())
+            if name in other:
+                other.remove(name)
         self._refresh_all_badges()
         self._refresh_counts()
         self.changed.emit()
 
     def _refresh_all_badges(self):
-        pos = {n: i + 1 for i, n in enumerate(self._buy)}
-        for n, t in self._tiles.items():
-            t.set_state(n in self._keep_fuse, n in self._keep_sell,
-                        n in self._sell, pos.get(n, 0),
-                        n in self._fuse, n in self._enh1, n in self._enh2)
+        marks = {}
+        for key, names in self._tags.items():
+            for at, name in enumerate(names, 1):
+                marks.setdefault(name, []).append((key, at if key == "buy" else 0))
+        for name, tile in self._tiles.items():
+            tile.set_tags(marks.get(name, []))
 
     @staticmethod
     def _clear_layout(lay, keep=None):
@@ -1668,88 +1670,65 @@ class _MarketGiftGallery(QWidget):
                 w.deleteLater()
 
     def _rebuild_rows(self):
-        """Each tag's row: its gifts as art chips (a buy numbered), then
-        the + to add one by name."""
+        """Each tag's row: its gifts as art chips (numbered in a tag worked
+        in order), then the + to add one by name."""
         if not hasattr(self, "_tag_rows"):
             return
-        pos = {n: i + 1 for i, n in enumerate(self._buy)}
         for key, flow in self._tag_rows.items():
             add = self._add_btns[key]
             self._clear_layout(flow, keep=add)
-            names = (list(self._buy) if key == "buy"
-                     else sorted(self._names(key), key=str.lower))
-            for name in names:
-                tile = self._tiles.get(name)
-                chip = _TagGiftChip(
-                    name, tile._pix if tile is not None else None,
-                    number=pos.get(name, 0) if key == "buy" else 0,
-                    parent=add.parentWidget())
+            for name in self._tags[key]:
+                chip = _TagGiftChip(name, self._tiles[name].thumb(),
+                                    number=self.place(key, name),
+                                    parent=add.parentWidget())
                 chip.clicked.connect(
-                    lambda _=False, k=key, nm=name: self._remove_tag(k, nm))
+                    lambda _=False, k=key, nm=name: self.toggle_tag(k, nm))
                 flow.addWidget(chip)
             flow.addWidget(add)
             flow.invalidate()
         self._rows_holder.updateGeometry()
 
-    def _remove_tag(self, key, name):
-        if key == "keep_fuse":
-            self._keep_fuse.discard(name)
-        elif key == "keep_sell":
-            self._keep_sell.discard(name)
-        elif key == "sell":
-            self._sell.discard(name)
-        elif key == "buy" and name in self._buy:
-            self._buy.remove(name)
-        elif key == "fuse":
-            self._fuse.discard(name)
-        elif key == "enhance1":
-            self._enh1.discard(name)
-        elif key == "enhance2":
-            self._enh2.discard(name)
-        self._refresh_all_badges()
-        self._refresh_counts()
-        self.changed.emit()
-
     def _refresh_counts(self):
-        total = len({n for names in self.config().values() for n in names})
+        total = len({n for names in self._tags.values() for n in names})
         self._count.setText("%d configured" % total)
         self._reset_btn.setEnabled(total > 0)
+        self._start_btn.setVisible(self._start not in (None, self._tags))
         self._rebuild_rows()
         if self._popup is not None:
             self._popup.refresh()
 
     def reset(self):
-        if not any(self.config().values()):
+        if not any(self._tags.values()):
             return
         self.set_config({})
         self.changed.emit()
 
+    def to_start(self):
+        self.set_config(self._start)
+        self.changed.emit()
+
     def config(self) -> dict:
-        return {"keep_fuse": sorted(self._keep_fuse),
-                "keep_sell": sorted(self._keep_sell),
-                "sell": sorted(self._sell),
-                "buy": list(self._buy),
-                "fuse": sorted(self._fuse),
-                "enhance1": sorted(self._enh1),
-                "enhance2": sorted(self._enh2)}
+        return {key: list(names) for key, names in self._tags.items()}
+
+    def _clean(self, cfg) -> dict:
+        cfg = cfg or {}
+        tags = {key: list(dict.fromkeys(n for n in cfg.get(key) or []
+                                        if n in self._tiles))
+                for key in _MARKET_MODE_KEYS}
+        for key, other in (("sell", "keep_sell"), ("enhance2", "enhance1")):
+            tags[key] = [n for n in tags[key] if n not in tags[other]]
+        return tags
 
     def set_config(self, cfg):
-        cfg = cfg or {}
-
-        def valid(key):
-            return {n for n in (cfg.get(key) or []) if n in self._tiles}
-
-        self._keep_fuse = valid("keep_fuse")
-        self._keep_sell = valid("keep_sell")
-        self._sell = valid("sell") - self._keep_sell
-        self._fuse = valid("fuse")
-        self._enh1 = valid("enhance1")
-        self._enh2 = valid("enhance2") - self._enh1
-        seen = set()
-        self._buy = [n for n in (cfg.get("buy") or [])
-                     if n in self._tiles and not (n in seen or seen.add(n))]
+        self._tags = self._clean(cfg)
         self._refresh_all_badges()
         self._refresh_counts()
+
+    def load(self, cfg, start=None):
+        """Show other tags, with the ones Starter tags puts back (None: a
+        view that starts empty)."""
+        self._start = None if start is None else self._clean(start)
+        self.set_config(cfg)
 
     def _refresh_view(self, *_):
         q = self._search.text().strip().lower()
@@ -1796,9 +1775,9 @@ _KEYWORDS = (
 )
 
 
-# Drag-reorder card stack for Shop Skill Replacement. Hand-built QFrame
-# cards with QDrag because QListWidget's delegate clipped the spinbox and
-# collapsed row heights.
+# Drag-reorder rows for Skill Replacement and the market's actions. Hand-built
+# QFrame rows with QDrag because QListWidget's delegate clipped the spinbox
+# and collapsed row heights.
 _SKILL_CARD_MIME = "application/x-workerbee-skill-swap"
 
 
@@ -1876,9 +1855,185 @@ class _SwapMark(QWidget):
         p.end()
 
 
-class _SkillSwapCard(QFrame):
+class _DragSource:
+    """A widget that can be picked up and dropped on a `_DropStack`, which
+    knows it by its `mime` type and by what it `carries`. A press on one of
+    its `controls` stays with that control."""
+
+    mime = ""
+    controls = ()
+    rest_cursor = Qt.CursorShape.OpenHandCursor
+    _drag_press: QPoint | None = None
+
+    def carries(self) -> str:
+        raise NotImplementedError
+
+    def mousePressEvent(self, event):
+        super().mousePressEvent(event)
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        pos = event.position().toPoint()
+        child = self.childAt(pos)
+        if child is None or not any(child is c or c.isAncestorOf(child)
+                                    for c in self.controls):
+            self._drag_press = pos
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+
+    def mouseMoveEvent(self, event):
+        super().mouseMoveEvent(event)
+        if self._drag_press is None:
+            return
+        if (event.position().toPoint() - self._drag_press).manhattanLength() \
+                < QApplication.startDragDistance():
+            return
+        drag = QDrag(self)
+        mime = QMimeData()
+        mime.setData(self.mime, self.carries().encode("utf-8"))
+        drag.setMimeData(mime)
+        drag.setPixmap(self.grab())
+        drag.setHotSpot(self._drag_press)
+        self._drag_press = None
+        drag.exec(Qt.DropAction.MoveAction)
+        self._let_go()
+
+    def mouseReleaseEvent(self, event):
+        super().mouseReleaseEvent(event)
+        self._let_go()
+
+    def _let_go(self):
+        self._drag_press = None
+        self.setCursor(self.rest_cursor)
+        if isinstance(self, QAbstractButton):
+            self.setDown(False)              # a drag swallows the release
+
+
+class _StackRow(_DragSource, QFrame):
+    """A row of a `_DropStack`: its place, the grip, then its own content."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("skillSwapCard")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setCursor(self.rest_cursor)
+        # setFixedHeight (not min-height) prevents QVBoxLayout collapsing.
+        self.setFixedHeight(_skill_row_h())
+        self._row = QHBoxLayout(self)
+        self._row.setContentsMargins(Sizing.SPACE_MD, 0, Sizing.SPACE_XS + 1, 0)
+        self._row.setSpacing(Sizing.SPACE_MD)
+        self._rank = QLabel("", self)
+        self._rank.setFixedWidth(10)
+        self._rank.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._row.addWidget(self._rank)
+        self._row.addWidget(_SkillGrip(self))
+
+    def set_rank(self, rank: int):
+        self._rank.setText(str(rank))
+
+
+class _DropLine(QWidget):
+    """Where the row being dragged would land."""
+
+    H = 2
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.hide()
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.fillRect(self.rect(), QColor(Colors.ACCENT))
+        p.end()
+
+
+class _DropStack(QWidget):
+    """Rows whose order is set by dragging them. The row held lands before
+    the first one whose middle is past the pointer, else last, and a line
+    shows where that is."""
+
+    mime = ""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setAcceptDrops(True)
+        self._layout = QVBoxLayout(self)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.setSpacing(Sizing.SPACE_XS)
+        self._cards: list[_StackRow] = []
+        self._line = _DropLine(self)
+
+    def _held(self, carried: str):
+        """The row of the stack that is being dragged, or None."""
+        return None
+
+    def _made(self, carried: str):
+        """A new row for something dragged in, or None."""
+        return None
+
+    def _reordered(self):
+        """The rows changed under a drop."""
+
+    def _relay(self):
+        """Lay the rows out in their order; the widgets stay alive."""
+        while self._layout.count() > 0:
+            self._layout.takeAt(0)
+        for i, card in enumerate(self._cards, 1):
+            self._layout.addWidget(card)
+            card.set_rank(i)
+
+    def _aim(self, event):
+        """(carried, the row held, the other rows, the place among them)."""
+        carried = bytes(event.mimeData().data(self.mime)).decode("utf-8")
+        held = self._held(carried)
+        others = [c for c in self._cards if c is not held]
+        y = event.position().toPoint().y()
+        at = next((i for i, c in enumerate(others)
+                   if y < c.geometry().center().y()), len(others))
+        return carried, held, others, at
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasFormat(self.mime):
+            event.acceptProposedAction()
+
+    def dragMoveEvent(self, event):
+        if not event.mimeData().hasFormat(self.mime):
+            return
+        event.acceptProposedAction()
+        _carried, _held, others, at = self._aim(event)
+        if not others:
+            return
+        gap = self._layout.spacing() // 2
+        y = (others[at].y() - gap if at < len(others)
+             else others[-1].geometry().bottom() + 1 + gap)
+        half = _DropLine.H // 2
+        self._line.setGeometry(0, max(0, min(y - half, self.height() - _DropLine.H)),
+                               self.width(), _DropLine.H)
+        self._line.raise_()
+        self._line.show()
+
+    def dragLeaveEvent(self, event):
+        self._line.hide()
+
+    def dropEvent(self, event):
+        self._line.hide()
+        if not event.mimeData().hasFormat(self.mime):
+            return
+        carried, row, others, at = self._aim(event)
+        if row is None:
+            row = self._made(carried)
+        if row is None:
+            return
+        others.insert(at, row)
+        self._cards = others
+        self._relay()
+        event.acceptProposedAction()
+        self._reordered()
+
+
+class _SkillSwapCard(_StackRow):
     """Drag-reorderable row: rank | grip | slots | label | repeats spinbox."""
 
+    mime = _SKILL_CARD_MIME
     repeats_changed = Signal(str, int)
 
     def __init__(self, swap_key: str, label: str, repeats: int,
@@ -1886,43 +2041,24 @@ class _SkillSwapCard(QFrame):
         super().__init__(parent)
         from .skins import is_voxel
         self._swap = swap_key
-        self._drag_press: QPoint | None = None
-        self.setObjectName("skillSwapCard")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setCursor(Qt.CursorShape.OpenHandCursor)
-        voxel = is_voxel()
-        # setFixedHeight (not min-height) prevents QVBoxLayout collapsing.
-        self.setFixedHeight(_skill_row_h())
-        h = QHBoxLayout(self)
-        h.setContentsMargins(Sizing.SPACE_MD, 0, Sizing.SPACE_XS + 1, 0)
-        h.setSpacing(Sizing.SPACE_MD)
-
-        # Place in the priority order; the stack renumbers it after a drop.
-        self._rank = QLabel("", self)
-        self._rank.setFixedWidth(10)
-        self._rank.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        h.addWidget(self._rank)
-        h.addWidget(_SkillGrip(self))
-        h.addWidget(_SwapMark(swap_key, self))
-
+        self._row.addWidget(_SwapMark(swap_key, self))
         self._text = QLabel(label, self, objectName="settingTitle")
-        h.addWidget(self._text)
-        h.addStretch(1)
+        self._row.addWidget(self._text)
+        self._row.addStretch(1)
 
         self._spin = QSpinBox(self)
         self._spin.setObjectName("runCount")
         self._spin.setRange(0, 99)
         self._spin.setValue(int(repeats or 0))
-        self._spin.setFixedSize(*((58, 24) if voxel else (84, 34)))
-        self._spin.setToolTip("How many times to take this swap in a run")
+        self._spin.setFixedSize(*((58, 24) if is_voxel() else (84, 34)))
+        self._spin.setToolTip("How many times to take this swap in a run; "
+                              "at 0 it is never taken")
         self._spin.valueChanged.connect(
             lambda v: self.repeats_changed.emit(self._swap, int(v)))
-        h.addWidget(self._spin, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._row.addWidget(self._spin, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.controls = (self._spin,)
 
         self.set_dim(False)
-
-    def set_rank(self, rank: int):
-        self._rank.setText(str(rank))
 
     def set_dim(self, dim: bool):
         """Read as inactive without disabling: the row stays editable."""
@@ -1938,69 +2074,28 @@ class _SkillSwapCard(QFrame):
     def swap(self) -> str:
         return self._swap
 
+    def carries(self) -> str:
+        return self._swap
+
     def repeats(self) -> int:
         return self._spin.value()
 
-    # --- drag plumbing ---------------------------------------------------
-    def mousePressEvent(self, event):
-        super().mousePressEvent(event)
-        if event.button() == Qt.MouseButton.LeftButton:
-            # Don't start a drag if the press lands on the spinbox.
-            child = self.childAt(event.position().toPoint())
-            if child is self._spin or (child is not None and
-                                       self._spin.isAncestorOf(child)):
-                return
-            self._drag_press = event.position().toPoint()
-            self.setCursor(Qt.CursorShape.ClosedHandCursor)
 
-    def mouseMoveEvent(self, event):
-        super().mouseMoveEvent(event)
-        if self._drag_press is None:
-            return
-        if (event.position().toPoint() - self._drag_press).manhattanLength() \
-                < QApplication.startDragDistance():
-            return
-        drag = QDrag(self)
-        mime = QMimeData()
-        mime.setData(_SKILL_CARD_MIME, self._swap.encode("utf-8"))
-        drag.setMimeData(mime)
-        pm = self.grab()
-        drag.setPixmap(pm)
-        drag.setHotSpot(self._drag_press)
-        drag.exec(Qt.DropAction.MoveAction)
-        self._drag_press = None
-        self.setCursor(Qt.CursorShape.OpenHandCursor)
-
-    def mouseReleaseEvent(self, event):
-        super().mouseReleaseEvent(event)
-        self._drag_press = None
-        self.setCursor(Qt.CursorShape.OpenHandCursor)
-
-
-class _SkillPriorityStack(QWidget):
+class _SkillPriorityStack(_DropStack):
     """Vertical stack of `_SkillSwapCard` widgets with drag-reorder."""
 
+    mime = _SKILL_CARD_MIME
     order_changed = Signal(list)
     repeats_changed = Signal(str, int)
 
     def __init__(self, items: list[tuple[str, str, int]],
                  parent: QWidget | None = None):
         super().__init__(parent)
-        self.setAcceptDrops(True)
-        self._layout = QVBoxLayout(self)
-        self._layout.setContentsMargins(0, 0, 0, 0)
-        self._layout.setSpacing(Sizing.SPACE_XS)
-        self._cards: list[_SkillSwapCard] = []
         for swap_key, label, repeats in items:
             card = _SkillSwapCard(swap_key, label, repeats, self)
             card.repeats_changed.connect(self.repeats_changed.emit)
             self._cards.append(card)
-            self._layout.addWidget(card)
-        self._renumber()
-
-    def _renumber(self):
-        for i, card in enumerate(self._cards, 1):
-            card.set_rank(i)
+        self._relay()
 
     def set_dim(self, dim: bool):
         for card in self._cards:
@@ -2009,45 +2104,10 @@ class _SkillPriorityStack(QWidget):
     def order(self) -> list[str]:
         return [c.swap() for c in self._cards]
 
-    def dragEnterEvent(self, event):
-        if event.mimeData().hasFormat(_SKILL_CARD_MIME):
-            event.acceptProposedAction()
+    def _held(self, carried: str):
+        return next((c for c in self._cards if c.swap() == carried), None)
 
-    def dragMoveEvent(self, event):
-        if event.mimeData().hasFormat(_SKILL_CARD_MIME):
-            event.acceptProposedAction()
-
-    def dropEvent(self, event):
-        if not event.mimeData().hasFormat(_SKILL_CARD_MIME):
-            return
-        source_key = bytes(event.mimeData().data(_SKILL_CARD_MIME)).decode("utf-8")
-        source = next((c for c in self._cards if c.swap() == source_key), None)
-        if source is None:
-            return
-
-        drop_y = event.position().toPoint().y()
-        # Insert before the first card whose midpoint is past drop_y.
-        target_index = len(self._cards) - 1
-        for card in self._cards:
-            if card is source:
-                continue
-            if drop_y < card.geometry().center().y():
-                target_index = self._cards.index(card)
-                break
-
-        self._cards.remove(source)
-        if target_index > len(self._cards):
-            target_index = len(self._cards)
-        self._cards.insert(target_index, source)
-
-        # Repopulate the layout; widgets stay alive (parented to self).
-        while self._layout.count() > 0:
-            self._layout.takeAt(0)
-        for card in self._cards:
-            self._layout.addWidget(card)
-        self._renumber()
-
-        event.acceptProposedAction()
+    def _reordered(self):
         self.order_changed.emit(self.order())
 
 
@@ -2157,6 +2217,191 @@ class _SinnerSkillChip(_AnimatedChip):
             self._go(*cols)
         else:
             self._set(*cols)
+
+
+# What a shop visit can do: the name, the mark (_draw_tag_glyph) and what it
+# comes to, in the order the MARKET ACTIONS card offers them.
+_ACTIONS = {
+    "buy": ("Buy", "buy", "Buys the gifts tagged Buy priority"),
+    "sell": ("Sell", "sell", "Sells the gifts tagged Sell"),
+    "fuse": ("Fuse", "fuse", "Fuses until the gifts tagged Fuse target are crafted"),
+    "enhance": ("Enhance", "enhance1",
+                "Enhances the gifts tagged Enhance once and Enhance twice"),
+    "swap": ("Swap", "swap", "Takes the skill swaps set in Skill Replacement"),
+}
+_ACTION_MIME = "application/x-workerbee-shop-action"
+
+
+class _ActionMark(QWidget):
+    """An action's mark at the head of its row."""
+
+    def __init__(self, mark: str, parent=None):
+        super().__init__(parent)
+        self._mark = mark
+        self.setFixedSize(_TAG_GLYPH, _TAG_GLYPH)
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        _draw_tag_glyph(p, 0, 0, _TAG_GLYPH, self._mark, Colors.TEXT_SECONDARY)
+        p.end()
+
+
+class _RowRemove(QAbstractButton):
+    """The x that takes a row out of its stack."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(24, 24)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Remove")
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(QPen(QColor(Colors.TEXT_PRIMARY if self.underMouse()
+                             else Colors.TEXT_TERTIARY), 1.6))
+        c = self.width() / 2
+        p.drawLine(QPointF(c - 4, c - 4), QPointF(c + 4, c + 4))
+        p.drawLine(QPointF(c - 4, c + 4), QPointF(c + 4, c - 4))
+        p.end()
+
+
+class _ActionRow(_StackRow):
+    """One thing the shop visit does: place | grip | mark | name | remove."""
+
+    mime = _ACTION_MIME
+
+    def __init__(self, action: str, stack: "_ActionStack"):
+        super().__init__(stack)
+        self.action = action
+        self._stack = stack
+        name, mark, tip = _ACTIONS[action]
+        self.setToolTip(tip)
+        plain = "background: transparent; border: none;"
+        self._rank.setStyleSheet(
+            f"color: {Colors.ACCENT}; font-weight: 700; {plain}")
+        text = QLabel(name, self, objectName="settingTitle")
+        text.setStyleSheet(plain)
+        self.remove = _RowRemove(self)
+        self.remove.clicked.connect(lambda: stack.take_out(self))
+        self.controls = (self.remove,)
+        self._row.addWidget(_ActionMark(mark, self))
+        self._row.addWidget(text)
+        self._row.addStretch(1)
+        self._row.addWidget(self.remove, 0, Qt.AlignmentFlag.AlignVCenter)
+
+    def carries(self) -> str:
+        return "row:%d" % self._stack._cards.index(self)
+
+
+class _NoActions(QWidget):
+    """What the stack shows with nothing in it."""
+
+    TEXT = "No actions: the macro leaves the shop"
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedHeight(_skill_row_h())
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.setPen(QPen(QColor(Colors.BORDER_STRONG), 1, Qt.PenStyle.DashLine))
+        p.drawRect(self.rect().adjusted(0, 0, -1, -1))
+        p.setFont(ui_font(Fonts.SIZE_SM))
+        p.setPen(QColor(Colors.TEXT_SECONDARY))
+        p.drawText(self.rect(), int(Qt.AlignmentFlag.AlignCenter), self.TEXT)
+        p.end()
+
+
+class _ActionStack(_DropStack):
+    """What a shop visit does, from the top down. An action can be there
+    more than once."""
+
+    mime = _ACTION_MIME
+    changed = Signal()
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._none = _NoActions(self)
+        self._relay()
+
+    def actions(self) -> list[str]:
+        return [c.action for c in self._cards]
+
+    def set_actions(self, actions):
+        if list(actions) == self.actions():
+            return
+        for card in self._cards:
+            card.hide()
+            card.deleteLater()
+        self._cards = [_ActionRow(a, self) for a in actions]
+        self._relay()
+
+    def add(self, action: str):
+        self._cards.append(_ActionRow(action, self))
+        self._relay()
+        self.changed.emit()
+
+    def take_out(self, card: _ActionRow):
+        self._cards.remove(card)
+        card.hide()
+        card.deleteLater()
+        self._relay()
+        self.changed.emit()
+
+    def _relay(self):
+        super()._relay()
+        self._none.setVisible(not self._cards)
+        if not self._cards:
+            self._layout.addWidget(self._none)
+
+    def _held(self, carried: str):
+        kind, _, at = carried.partition(":")
+        return self._cards[int(at)] if kind == "row" else None
+
+    def _made(self, carried: str):
+        kind, _, action = carried.partition(":")
+        return _ActionRow(action, self) if kind == "new" else None
+
+    def _reordered(self):
+        self.changed.emit()
+
+
+class _ActionChip(_DragSource, _AnimatedChip):
+    """An action to add: a click puts it last, a drag puts it in between."""
+
+    mime = _ACTION_MIME
+    rest_cursor = Qt.CursorShape.PointingHandCursor
+
+    def __init__(self, action: str, parent: QWidget | None = None):
+        name, mark, tip = _ACTIONS[action]
+        super().__init__(name, parent)
+        self.action = action
+        self._mark = mark
+        self.setToolTip("%s.\nClick to add it last, or drag it in between." % tip)
+        self._set(*self._current_colors())
+
+    def carries(self) -> str:
+        return "new:" + self.action
+
+    def _current_colors(self):
+        return Colors.BG_OVERLAY, Colors.BORDER_SUBTLE, Colors.TEXT_PRIMARY, False
+
+    def sizeHint(self) -> QSize:
+        hint = super().sizeHint()
+        return QSize(hint.width() + _TAG_GLYPH + Sizing.SPACE_SM, _skill_row_h())
+
+    def _paint_label(self, p, rect):
+        _draw_tag_glyph(p, rect.left() + self._HPAD,
+                        rect.top() + (rect.height() - _TAG_GLYPH) // 2,
+                        _TAG_GLYPH, self._mark, Colors.TEXT_SECONDARY)
+        p.setFont(self.font())
+        p.setPen(self._fg)
+        p.drawText(rect.adjusted(self._HPAD + _TAG_GLYPH + Sizing.SPACE_SM, 0,
+                                 -self._HPAD, 0),
+                   int(Qt.AlignmentFlag.AlignLeft
+                       | Qt.AlignmentFlag.AlignVCenter), self.text())
+
 
 # Starting-grace names (BUFF[0..9]). Each grace state maps to a BUFF
 # value: 0 skip, 1 select, 2 left (+), 3 right (++).
@@ -3025,7 +3270,7 @@ class MirrorDungeonPage(QWidget):
     start_requested = Signal()
     stop_requested = Signal()
     # Emitted by the "Go to custom run settings" link with the run whose
-    # Settings card to show (SAIKAI or Hollow); the shell navigates there.
+    # Settings card to show (its name there); the shell navigates to it.
     open_team_settings = Signal(str)
     # The Basic view loaded a config or a preset: the shell re-reads every
     # page. And its link to the configs under Settings.
@@ -3040,6 +3285,7 @@ class MirrorDungeonPage(QWidget):
         self.setObjectName("root")
         self._loading = False
         self._origin = {}            # the saved config the settings came from
+        self._origin_saved = {}      # the same as it is on disk
         self._details = None         # the open run sheet, if any
         self._build()
         # The settings as a fresh install has them: what Apply config puts
@@ -3299,6 +3545,7 @@ class MirrorDungeonPage(QWidget):
         self._ps_valid = {}
         self._ps_art = {}
         self._hard_rows = {}
+        self._forfeit_rows = {}
         self._floor_stack = QStackedWidget(content)
         self._floor_stack.controller = self._floor_bar   # for the search
         self._floor_stack.addWidget(self._build_all_floors_page())
@@ -3318,6 +3565,7 @@ class MirrorDungeonPage(QWidget):
         col = QVBoxLayout(page)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(Sizing.SPACE_LG)
+        col.addWidget(self._build_market_actions_section())
         col.addWidget(self._build_market_controls_section())
         col.addWidget(self._build_shop_steps_section())
         col.addWidget(self._build_swap_floors_section())
@@ -3333,7 +3581,11 @@ class MirrorDungeonPage(QWidget):
         col.setSpacing(Sizing.SPACE_LG)
         col.addWidget(self._build_pack_search_section(fl))
         col.addWidget(self._build_floor_steps_section(fl))
-        col.addWidget(self._build_floor_swap_section(fl))
+        pair = QHBoxLayout()
+        pair.setSpacing(Sizing.SPACE_LG)
+        pair.addWidget(self._build_floor_swap_section(fl), 1)
+        pair.addWidget(self._build_floor_forfeit_section(fl), 1)
+        col.addLayout(pair)
         col.addStretch(1)
         return page
 
@@ -3403,6 +3655,19 @@ class MirrorDungeonPage(QWidget):
             "Swap skills on this floor", tog, parent=section))
         return section
 
+    def _build_floor_forfeit_section(self, fl: int) -> QWidget:
+        section = Card("FORFEIT", self)
+        tog = Toggle(default=False, parent=section)
+        tog.toggled.connect(self._save_state)
+        self._forfeit_rows[fl] = tog
+        row = SettingRow("Forfeit run on this floor", tog, parent=section)
+        row.setToolTip(
+            "The run is given up when it reaches floor %d and the next one "
+            "starts.\nIts rewards are claimed only with Claim rewards on "
+            "defeat on (General tab)." % fl)
+        section.body.addWidget(row)
+        return section
+
     def _swap_floors_row(self, parent) -> QHBoxLayout:
         """The five floors as switches, lit where the shop's skill offers
         are taken, and a line saying so."""
@@ -3464,7 +3729,7 @@ class MirrorDungeonPage(QWidget):
         self._show_floor_page(floor)
         if hasattr(self, "_floor_packs"):
             self._floor_packs.show_floor(floor)
-        self._market_gallery.set_config(self._floor_tags(self._market_slot, floor))
+        self._show_tags()
         self._refresh_floor_captions()
 
     def _show_floor_page(self, floor):
@@ -3489,12 +3754,21 @@ class MirrorDungeonPage(QWidget):
         ent = (self._market_floors.get(slot) or {}).get(floor) or {}
         return dict(ent.get("tags") or {})
 
+    def _show_tags(self):
+        """The gallery on the slot and floor picked."""
+        slot, floor = self._market_slot, self._market_floor
+        self._market_gallery.load(
+            self._floor_tags(slot, floor),
+            slot_start_tags(slot, self._teams) if floor is None else None)
+
     def _stash_floor_views(self):
-        """Copy what the shared gallery and the floor pages show into the
-        active slot's store, so another floor or slot can take them over."""
+        """Copy what the actions, the shared gallery and the floor pages show
+        into the active slot's store, so another floor or slot can take them
+        over."""
         if not hasattr(self, "_market_gallery"):
             return
         slot, floor = self._market_slot, self._market_floor
+        self._actions[slot] = self._action_stack.actions()
         cfg = self._market_gallery.config()
         floors = self._market_floors.setdefault(slot, {})
         if floor is None:
@@ -3517,10 +3791,12 @@ class MirrorDungeonPage(QWidget):
             floors.pop(fl)
 
     def _load_floor_views(self):
-        """Show the active slot: the gallery for the current floor and every
-        floor page's shop steps."""
+        """Show the active slot: its actions, the gallery for the current
+        floor and every floor page's shop steps."""
         slot = self._market_slot
-        self._market_gallery.set_config(self._floor_tags(slot, self._market_floor))
+        self._action_stack.set_actions(self._actions[slot])
+        self._sync_actions_reset()
+        self._show_tags()
         floors = self._market_floors.get(slot) or {}
         for fl, segs in self._step_rows.items():
             steps = (floors.get(fl) or {}).get("steps") or {}
@@ -3608,17 +3884,19 @@ class MirrorDungeonPage(QWidget):
         return self._hard_from is not None and floor >= self._hard_from
 
     def _seed_flip(self, label=None):
-        """A custom run picked: its switches start from the run's own flip
-        (Hollow and SAIKAI by their sheets) and stay the user's to change."""
+        """A custom run picked: its switches start from the run's own flip,
+        by its sheet, and stay the user's to change. SAIKAI starts with shelf
+        refreshes for its Buy tags where none were set."""
         if getattr(self, "_loading", False) or not self._custom_run.isChecked():
             return
-        seeds = {HOLLOW_LABEL: 5, SAIKAI_LABEL: 4}
         label = label or self._custom_strategy.selected()
-        if label not in seeds:
+        if label not in RUN_FLIPS:
             return
-        self._hard_from = seeds[label]
+        self._hard_from = RUN_FLIPS[label]
         self._apply_hard_switches()
         self._refresh_pools()
+        if label == SAIKAI_LABEL and not self._market_refresh_count.value():
+            self._market_refresh_count.setValue(SAIKAI_REFRESHES)
         self._save_state()
 
     def _apply_hard_switches(self):
@@ -3683,14 +3961,13 @@ class MirrorDungeonPage(QWidget):
                        collapsible=True)
 
         self._custom_strategy = Segmented(
-            [SAIKAI_LABEL, HOLLOW_LABEL],
-            default=SAIKAI_LABEL, parent=section)
+            list(RUN_SLOTS), default=SAIKAI_LABEL, parent=section)
         # Each run wears the emblem of the sinner it is built around.
         from .giftart import sinner_icon
-        for label, icon in ((SAIKAI_LABEL, QIcon(sinner_icon("Ryōshū"))),
-                            (HOLLOW_LABEL, QIcon(sinner_icon("Faust")))):
+        for label, sinner in ((SAIKAI_LABEL, "Ryōshū"), (HOLLOW_LABEL, "Faust"),
+                              (MAO_LABEL, "Outis")):
             btn = self._custom_strategy._buttons[label]
-            btn.setIcon(icon)
+            btn.setIcon(QIcon(sinner_icon(sinner)))
             btn.setIconSize(QSize(18, 18))
         section.body.addWidget(self._custom_strategy)
 
@@ -3716,66 +3993,75 @@ class MirrorDungeonPage(QWidget):
         self._sync_run()
 
     def _open_team_settings(self, *_):
-        hollow = self._custom_strategy.selected() == HOLLOW_LABEL
-        self.open_team_settings.emit("Hollow" if hollow else "SAIKAI")
+        self.open_team_settings.emit(
+            RUN_TEAMS.get(self._custom_strategy.selected(), "SAIKAI"))
+
+    def _run_picked(self):
+        """The scripted run the custom run controls have on, or None."""
+        label = self._custom_strategy.selected()
+        return label if self._custom_run.isChecked() and label in RUN_SLOTS else None
 
     def _sync_run(self, *_):
         """The page follows the custom run picked: its team link, its own
-        market tag and grace slots and, on a pick made by hand, the gifts
-        its sheet searches for (SAIKAI's Spiderweb ahead of the picks,
-        Hollow's two in place of them, so no earlier config bleeds into its
-        run; Hollow's Torn Bandolier comes from the starter screen). They
-        are ordinary picks from there, and a run left takes its own off."""
+        market tag, grace and skill swap slots and, on a pick made by hand,
+        the gifts its sheet searches for (SAIKAI's Spiderweb ahead of the
+        picks; in place of them for a run that shops from its sheet, so no
+        earlier config bleeds into it). They are ordinary picks from there,
+        and a run left takes its own off."""
+        run = self._run_picked()
+        slot = RUN_SLOTS.get(run, "normal")
         if hasattr(self, "_team_link"):
-            self._team_link.setVisible(
-                self._custom_run.isChecked()
-                and self._custom_strategy.selected() in (
-                    SAIKAI_LABEL, HOLLOW_LABEL))
-        saikai = (self._custom_run.isChecked()
-                  and self._custom_strategy.selected() == SAIKAI_LABEL)
-        hollow = (self._custom_run.isChecked()
-                  and self._custom_strategy.selected() == HOLLOW_LABEL)
+            self._team_link.setVisible(run is not None)
         self._refresh_team_warning()
-        if hasattr(self, "_market_gallery"):
-            # Swap the gallery and the floor pages to the strategy's slot
-            # (state() serializes the inactive slots from the stores, so no
-            # save is needed here). Hollow's slot starts as the sheet's plan.
-            want = "saikai" if saikai else "hollow" if hollow else "normal"
-            if want != self._market_slot:
-                self._stash_floor_views()
-                self._market_slot = want
-                if want == "saikai" and self._market_slots.get("saikai") is None:
-                    self._market_slots["saikai"] = self._saikai_market_seed()
-                if want == "hollow":
-                    self._seed_hollow_slot()
-                self._load_floor_views()
-        if hasattr(self, "_grace_chips") and not self._loading:
-            # Hollow keeps its own graces, seeded with the sheet's pair, so
-            # the other runs' picks survive a switch either way.
-            slot = "hollow" if hollow else "normal"
-            if slot != self._grace_slot:
-                self._grace_slots[self._grace_slot] = {
-                    n: c.state() for n, c in self._grace_chips.items()}
-                self._grace_slot = slot
-                picks = self._grace_slots.get(slot)
-                if picks is None and slot == "hollow":
-                    picks = dict(HOLLOW_GRACE_SEED)
-                if picks is not None:
-                    for n, c in self._grace_chips.items():
-                        c.set_state(int(picks.get(n, 0) or 0))
-                self._refresh_grace_controls()
+        if hasattr(self, "_market_gallery") and slot != self._market_slot:
+            # Swap the gallery and the floor pages to the run's slot (state()
+            # serializes the inactive slots from the stores, so no save is
+            # needed here).
+            self._stash_floor_views()
+            self._market_slot = slot
+            self._seed_market_slot()
+            self._load_floor_views()
+        if hasattr(self, "_own_keywords_row"):
+            self._sync_market_controls()
+        if not self._loading:
+            # A run with graces or skill swaps of its own starts from its
+            # sheet's, and the other runs' picks survive a switch either way.
+            self._switch_graces(slot if slot in RUN_GRACE_SEEDS else "normal")
+            self._switch_swaps(slot if slot in RUN_SWAP_SEEDS else "normal")
         if not hasattr(self, "_gift_gallery"):
             return
-        strategy = (SAIKAI_LABEL if saikai else HOLLOW_LABEL if hollow
-                    else None)
         before = getattr(self, "_gift_run", None)
-        if strategy != before and not self._loading:
+        if run != before and not self._loading:
             left = RUN_SEARCH_GIFTS.get(before, ())
-            picks = [] if hollow else [n for n in self._gift_gallery.selected()
-                                       if n not in left]
+            picks = ([] if slot in PLANNED_SLOTS else
+                     [n for n in self._gift_gallery.selected() if n not in left])
             self._gift_gallery.set_selected(
-                list(RUN_SEARCH_GIFTS.get(strategy, ())) + picks)
-        self._gift_run = strategy
+                list(RUN_SEARCH_GIFTS.get(run, ())) + picks)
+        self._gift_run = run
+
+    def _switch_graces(self, slot: str):
+        if not hasattr(self, "_grace_chips") or slot == self._grace_slot:
+            return
+        self._grace_slots[self._grace_slot] = {
+            n: c.state() for n, c in self._grace_chips.items()}
+        self._grace_slot = slot
+        picks = self._grace_slots.get(slot)
+        if picks is None:
+            picks = RUN_GRACE_SEEDS.get(slot)
+        if picks is not None:
+            for n, c in self._grace_chips.items():
+                c.set_state(int(picks.get(n, 0) or 0))
+        self._refresh_grace_controls()
+
+    def _switch_swaps(self, slot: str):
+        if not hasattr(self, "_skill_chips") or slot == self._skill_slot:
+            return
+        own = self._swaps()
+        # Only what differs from the slot's own start is worth keeping.
+        self._skill_slots[self._skill_slot] = (
+            None if own == swap_seed(self._skill_slot) else own)
+        self._skill_slot = slot
+        self._load_swaps(self._skill_slots.get(slot) or swap_seed(slot))
 
     # --- Team rotation --------------------------------------------
     def _build_team_section(self) -> QWidget:
@@ -3785,11 +4071,7 @@ class MirrorDungeonPage(QWidget):
                        collapsible=True)
         self._team_section = section
 
-        self._teams = [
-            {"name": "Burn", "affinities": ["Burn", "Wrath"]},
-            {"name": "Rupture", "affinities": ["Rupture", "Envy"]},
-            {"name": "Slash", "affinities": ["Slash"]},
-        ]
+        self._teams = deepcopy(list(DEFAULT_TEAMS))
         self._team_rows_container = QVBoxLayout()
         self._team_rows_container.setContentsMargins(0, 0, 0, 0)
         self._team_rows_container.setSpacing(Sizing.SPACE_XXS)
@@ -3813,27 +4095,33 @@ class MirrorDungeonPage(QWidget):
                 lambda _n, idx=i: self._remove_team(idx))
             self._team_rows_container.addWidget(row)
 
+    def _set_teams(self, teams):
+        """Another rotation: the starter tags follow its keywords, and the
+        lists that were changed stay."""
+        own = self._market_slot_cfg("normal")
+        self._teams = teams
+        self._rebuild_team_rows()
+        self._market_slots["normal"] = normal_tags(own, teams)
+        if self._market_slot == "normal":
+            self._show_tags()
+        self._sync_market_controls()
+        self._save_state()
+
     def _add_team(self):
         dlg = TeamEditDialog(parent=self)
         if dlg.exec():
-            self._teams.append(dlg.team())
-            self._rebuild_team_rows()
-            self._save_state()
+            self._set_teams([*self._teams, dlg.team()])
 
     def _edit_team(self, idx: int):
         if not (0 <= idx < len(self._teams)):
             return
         dlg = TeamEditDialog(self._teams[idx], parent=self)
         if dlg.exec():
-            self._teams[idx] = dlg.team()
-            self._rebuild_team_rows()
-            self._save_state()
+            self._set_teams([*self._teams[:idx], dlg.team(), *self._teams[idx + 1:]])
 
     def _remove_team(self, idx: int):
         if 0 <= idx < len(self._teams):
-            self._teams.pop(idx)
-            self._rebuild_team_rows()
-            self._save_state()
+            self._set_teams([*self._teams[:idx], *self._teams[idx + 1:]])
 
     # --- Persistence ---------------------------------------------
     def _connect_persistence(self):
@@ -3868,16 +4156,14 @@ class MirrorDungeonPage(QWidget):
             "market_gifts": self._market_slot_cfg("normal"),
             "market_gifts_saikai": self._market_slot_cfg("saikai"),
             "market_gifts_hollow": self._market_slot_cfg("hollow"),
+            "market_gifts_mao": self._market_slot_cfg("mao"),
+            "market_actions": self._market_actions_state(),
             "market_controls": self._market_controls_config(),
             "market_floors": self._market_floors_state(),
-            "skill_replace": {
-                "active":  sorted(self._skill_active),
-                "order":   {n: list(order)
-                            for n, order in self._skill_order.items()},
-                "repeats": {n: dict(rep)
-                            for n, rep in self._skill_repeats.items()},
-                "skip_floors": sorted(set(self._PS_FLOORS) - self._swap_floors),
-            },
+            "skill_replace": self._swaps(),
+            # The swaps of the runs not picked, where they hold any.
+            "skill_slots": {k: v for k, v in self._skill_slots.items()
+                            if v is not None and k != self._skill_slot},
             "run_count": self._run_count.value(),
             "retry_count": self._retry_count.value(),
             "pack_refreshes": self._pack_refreshes.value(),
@@ -3903,6 +4189,8 @@ class MirrorDungeonPage(QWidget):
                     for fl, (tog, _e) in self._ps_rows.items()
                 },
             },
+            "forfeit_floors": sorted(fl for fl, tog in self._forfeit_rows.items()
+                                     if tog.isChecked()),
         }
 
     def _save_state(self, *_):
@@ -3910,11 +4198,15 @@ class MirrorDungeonPage(QWidget):
             return
         state = self.state()
         save_section(_SECTION, state)
+        if self._origin != self._origin_saved:
+            self._save_origin()
         self._refresh_identity(state)
 
     def _restore_state(self):
         self._origin = dict(load_section(_IDENTITY_SECTION) or {})
+        self._origin_saved = dict(self._origin)
         self._restore_md_state()
+        self._carry_origin()
         if hasattr(self, "_preset_marks"):
             self._refresh_basic()
 
@@ -3950,15 +4242,34 @@ class MirrorDungeonPage(QWidget):
                 return False
         return True
 
-    def _fingerprint(self, state=None) -> str:
+    def _fingerprint(self, state=None, ordered=_ORDERED_KEYS) -> str:
         """The settings as one string, the run count left out: how many
         runs to do is not part of what a config is."""
         import hashlib
         import json
         state = state if state is not None else self.state()
         trimmed = {k: v for k, v in state.items() if k != "run_count"}
-        return hashlib.sha1(json.dumps(_norm(trimmed), sort_keys=True,
+        return hashlib.sha1(json.dumps(_norm(trimmed, ordered=ordered),
+                                       sort_keys=True,
                                        default=str).encode()).hexdigest()
+
+    def _save_origin(self):
+        self._origin_saved = dict(self._origin)
+        save_section(_IDENTITY_SECTION, dict(self._origin))
+
+    def _carry_origin(self):
+        """A saved config that was untouched before the shop's actions had
+        an order is untouched still: its fingerprint is taken anew. Written
+        with the next change, since a page does not save while it loads."""
+        saved = load_section(_SECTION)
+        controls = saved.get("market_controls") or {}
+        if "default_market_workflow" not in controls or not self._origin.get("saved"):
+            return
+        state = self.state()
+        was = dict(state, market_controls=controls, market_gifts={
+            m: v for m, v in (saved.get("market_gifts") or {}).items() if v})
+        if self._origin.get("fingerprint") == self._fingerprint(was, ("buy", "card")):
+            self._origin["fingerprint"] = self._fingerprint(state)
 
     def _set_origin(self, name, fingerprint=None):
         """Remember the saved config the settings came from, or forget it
@@ -3966,7 +4277,7 @@ class MirrorDungeonPage(QWidget):
         given, once the loaded settings are on the page."""
         self._origin = ({"saved": str(name), "fingerprint": fingerprint}
                         if name else {})
-        save_section(_IDENTITY_SECTION, dict(self._origin))
+        self._save_origin()
 
     def _identity(self, state, matches) -> tuple:
         """(kind, name): the saved config loaded or saved and untouched
@@ -3986,7 +4297,7 @@ class MirrorDungeonPage(QWidget):
         state = state if state is not None else self.state()
         if self._origin.get("saved") and not self._origin.get("fingerprint"):
             self._origin["fingerprint"] = self._fingerprint(state)
-            save_section(_IDENTITY_SECTION, dict(self._origin))
+            self._save_origin()
         cards = getattr(self, "_preset_buttons", {})
         matches = {key: self._preset_matches(key, state) for key in cards}
         for key, card in cards.items():
@@ -3998,6 +4309,7 @@ class MirrorDungeonPage(QWidget):
         s = load_section(_SECTION)
         if not s:
             return
+        s = upgraded_market(s)
         self._loading = True
         try:
             diff = s.get("difficulty")
@@ -4027,34 +4339,33 @@ class MirrorDungeonPage(QWidget):
                     self._refresh_pools()
             if strat:
                 self._custom_strategy.set_selected(strat)
+            run = scripted_run(s)
+            run_slot = RUN_SLOTS.get(run, "normal")
             gs = s.get("gift_search")
             if isinstance(gs, list) and hasattr(self, "_gift_gallery"):
                 self._gift_gallery.set_selected(
                     [n for n in gs if isinstance(n, str)])
+            teams = s.get("teams")
+            if isinstance(teams, list) and teams:
+                self._teams = teams
+                self._rebuild_team_rows()
             if hasattr(self, "_market_gallery"):
-                mkt = s.get("market_gifts")
-                self._market_slots["normal"] = \
-                    mkt if isinstance(mkt, dict) else {}
-                sk = s.get("market_gifts_saikai")
-                self._market_slots["saikai"] = \
-                    sk if isinstance(sk, dict) else None
-                hk = s.get("market_gifts_hollow")
-                self._market_slots["hollow"] = \
-                    hk if isinstance(hk, dict) else None
-                saikai = (bool(s.get("custom_run"))
-                          and s.get("custom_strategy") == SAIKAI_LABEL)
-                hollow = (bool(s.get("custom_run"))
-                          and s.get("custom_strategy") == HOLLOW_LABEL)
-                self._market_slot = ("saikai" if saikai
-                                     else "hollow" if hollow else "normal")
-                self._gift_run = (
-                    SAIKAI_LABEL if saikai else HOLLOW_LABEL if hollow
-                    else None)
+                self._market_slots["normal"] = normal_tags(
+                    s.get("market_gifts"), self._teams)
+                for slot in RUN_SLOTS.values():
+                    tags = s.get("market_gifts_" + slot)
+                    self._market_slots[slot] = \
+                        tags if isinstance(tags, dict) else None
+                self._market_slot = run_slot
+                self._gift_run = run or None
                 self._market_floors = _clean_market_floors(s.get("market_floors"))
-                if self._market_slot == "saikai" and self._market_slots["saikai"] is None:
-                    self._market_slots["saikai"] = self._saikai_market_seed()
-                if self._market_slot == "hollow":
-                    self._seed_hollow_slot()
+                lists = s.get("market_actions")
+                lists = lists if isinstance(lists, dict) else {}
+                self._actions = {
+                    slot: clean_actions(lists[slot])
+                    if isinstance(lists.get(slot), list) else slot_start_actions(slot)
+                    for slot in _MARKET_SLOTS}
+                self._seed_market_slot()
                 self._load_floor_views()
             ps = s.get("pack_search_cfg")
             if hasattr(self, "_ps_rows"):
@@ -4069,58 +4380,28 @@ class MirrorDungeonPage(QWidget):
                     self._ps_valid[fl] = name
                     edit.setText(name)
                     tog.setChecked(bool(ent.get("enabled", False)))
+            forfeits = skip_floor_set(s.get("forfeit_floors"))
+            for fl, tog in self._forfeit_rows.items():
+                tog.setChecked(fl in forfeits)
             mc = s.get("market_controls")
-            if hasattr(self, "_default_market_workflow"):
+            if hasattr(self, "_market_refresh_count"):
                 mc = mc if isinstance(mc, dict) else {}
-                self._default_market_workflow.setChecked(
-                    bool(mc.get("default_market_workflow", True)))
                 self._market_refresh_count.setValue(
                     int(mc.get("refresh_count", 0) or 0))
                 self._market_refresh_until_cost.setChecked(
                     bool(mc.get("refresh_until_cost", False)))
                 self._buy_ego_fuel.setChecked(
                     bool(mc.get("buy_ego_fuel", False)))
+                self._own_keywords.setChecked(
+                    bool(mc.get("own_keywords", False)))
                 self._sync_market_controls()
-            skill = s.get("skill_replace")
-            if isinstance(skill, dict) and hasattr(self, "_skill_chips"):
-                active = skill.get("active") or []
-                if isinstance(active, list):
-                    self._skill_active = {
-                        n for n in active if n in self._skill_chips
-                    }
-                    for n, chip in self._skill_chips.items():
-                        chip.set_active(n in self._skill_active)
-                valid_keys = {k for k, _ in self._SKILL_REPLACE_SWAPS}
-                order = skill.get("order")
-                if isinstance(order, dict):
-                    for n, entries in order.items():
-                        if n not in self._skill_order:
-                            continue
-                        if not isinstance(entries, list):
-                            continue
-                        cleaned = [k for k in entries if k in valid_keys]
-                        # Append any missing keys so all 3 swaps stay present.
-                        for k in self._SKILL_REPLACE_DEFAULT_ORDER:
-                            if k not in cleaned:
-                                cleaned.append(k)
-                        self._skill_order[n] = cleaned
-                repeats = skill.get("repeats")
-                if isinstance(repeats, dict):
-                    for n, rep_map in repeats.items():
-                        if n not in self._skill_repeats:
-                            continue
-                        if not isinstance(rep_map, dict):
-                            continue
-                        for k, v in rep_map.items():
-                            if k in valid_keys:
-                                try:
-                                    self._skill_repeats[n][k] = int(v or 0)
-                                except (TypeError, ValueError):
-                                    pass
-                self._render_skill_details()
-            skipped = skill.get("skip_floors") if isinstance(skill, dict) else None
-            self._swap_floors = set(self._PS_FLOORS) - skip_floor_set(skipped)
-            self._sync_swap_floors()
+            slots = s.get("skill_slots")
+            slots = slots if isinstance(slots, dict) else {}
+            for k in self._skill_slots:
+                v = slots.get(k)
+                self._skill_slots[k] = v if isinstance(v, dict) else None
+            self._skill_slot = run_slot if run_slot in RUN_SWAP_SEEDS else "normal"
+            self._load_swaps(s.get("skill_replace"))
             cr = bool(s.get("custom_run", False))
             self._custom_run.setChecked(cr)
             self._apply_custom_run(cr)
@@ -4135,28 +4416,24 @@ class MirrorDungeonPage(QWidget):
                 elif k in self._shop_steps:
                     self._shop_steps[k].setChecked(not bool(v))
             self._behaviour["bonus_one"].setEnabled(self._behaviour["bonus"].isChecked())
-            teams = s.get("teams")
-            if isinstance(teams, list) and teams:
-                self._teams = teams
-                self._rebuild_team_rows()
             slots = s.get("grace_slots")
             if isinstance(slots, dict):
-                for k in ("normal", "hollow"):
+                for k in ("normal", *RUN_GRACE_SEEDS):
                     v = slots.get(k)
                     self._grace_slots[k] = v if isinstance(v, dict) else None
-            self._grace_slot = ("hollow" if (bool(s.get("custom_run"))
-                                             and s.get("custom_strategy") == HOLLOW_LABEL)
-                                else "normal")
+            self._grace_slot = run_slot if run_slot in RUN_GRACE_SEEDS else "normal"
             for n, st in (s.get("grace") or {}).items():
                 if n in self._grace_chips:
                     self._grace_chips[n].set_state(int(st))
-            if self._grace_slot == "hollow" and not isinstance(slots, dict):
-                # First start since Hollow got its own graces: the chips held
-                # the other runs' picks, and Hollow starts from the sheet's pair.
+            if self._grace_slot != "normal" and not isinstance(slots, dict):
+                # A save from before the runs had graces of their own: the
+                # chips held the other runs' picks, and this one starts from
+                # its sheet's.
                 self._grace_slots["normal"] = {
                     n: c.state() for n, c in self._grace_chips.items()}
+                seed = RUN_GRACE_SEEDS[self._grace_slot]
                 for n, c in self._grace_chips.items():
-                    c.set_state(int(HOLLOW_GRACE_SEED.get(n, 0)))
+                    c.set_state(int(seed.get(n, 0)))
             self._refresh_grace_controls()
             self._set_starter_pick(s.get("starter_gift"))
             card = s.get("card")
@@ -4244,10 +4521,7 @@ class MirrorDungeonPage(QWidget):
     def _selected_team(self):
         """The scripted run the custom run controls have picked, by its
         Settings name, or None."""
-        if not self._custom_run.isChecked():
-            return None
-        return {SAIKAI_LABEL: "SAIKAI", HOLLOW_LABEL: "Hollow"}.get(
-            self._custom_strategy.selected())
+        return RUN_TEAMS.get(self._run_picked())
 
     @staticmethod
     def _team_configured(run) -> bool:
@@ -4462,6 +4736,7 @@ class MirrorDungeonPage(QWidget):
             ("winrate", "Always pick winrate", True),
             ("wishmaking", "Wishmaking", False),
             ("claim_on_defeat", "Claim rewards on defeat", False),
+            ("bank_last", "Bank last run", False),
             # Reaches outside the macro into the OS - gets a Windows logo.
             ("logout_on_finish", "Log out of Windows when finished", False),
         ]
@@ -4491,14 +4766,14 @@ class MirrorDungeonPage(QWidget):
             "bonus": "gift", "bonus_one": "one", "enkephalin": "bolt",
             "skip": "skip", "winrate": "trophy", "swap_max_energy": "swap",
             "wishmaking": "sparkle", "restart": "loop",
-            "claim_on_defeat": "chest", "altf4": "close",
+            "claim_on_defeat": "chest", "bank_last": "bank", "altf4": "close",
         }
         by_key = {r[0]: r for r in rows}
         groups = (
             ("RUN", ("bonus", "bonus_one", "enkephalin", "skip", "winrate",
                      "swap_max_energy", "wishmaking", "pack_refreshes")),
             ("ON DEFEAT", ("restart", "retry_count", "claim_on_defeat")),
-            ("WHEN FINISHED", ("altf4", "logout_on_finish")),
+            ("WHEN FINISHED", ("bank_last", "altf4", "logout_on_finish")),
         )
         cols = QHBoxLayout()
         cols.setSpacing(Sizing.SPACE_XXL)
@@ -4548,42 +4823,112 @@ class MirrorDungeonPage(QWidget):
         col.addWidget(self._gift_gallery, 1)
         return page
 
-    def _build_market_controls_section(self) -> QWidget:
-        """Buying-workflow card: master toggle + reroll controls. The reroll
-        rows grey out when they don't apply (see _sync_market_controls)."""
-        card = Card("MARKET BUYING", self)
-        self._market_controls_card = card
+    def _build_market_actions_section(self) -> QWidget:
+        """What a shop visit does and in what order: the run's own list on
+        the left, dragged into place, and the actions to add to it."""
+        self._actions = {slot: slot_start_actions(slot) for slot in _MARKET_SLOTS}
+        self._actions_reset = LinkButton("Default order", self)
+        self._actions_reset.clicked.connect(self._reset_actions)
+        section = Card("MARKET ACTIONS", self, trailing=self._actions_reset)
 
-        self._default_market_workflow = Toggle(default=True, parent=card)
-        self._default_market_workflow.toggled.connect(self._save_state)
-        self._default_market_workflow.toggled.connect(self._sync_market_controls)
-        card.body.addWidget(SettingRow(
-            "Default market workflow", self._default_market_workflow,
-            parent=card))
+        left = QWidget(section)
+        left.setFixedWidth(_SKILL_BLOCK_W)
+        col = QVBoxLayout(left)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(Sizing.SPACE_XS)
+        col.addWidget(QLabel("ORDER", left, objectName="sectionLabel"),
+                      0, Qt.AlignmentFlag.AlignLeft)
+        self._action_stack = _ActionStack(left)
+        self._action_stack.set_actions(self._actions["normal"])
+        self._action_stack.changed.connect(self._on_actions_changed)
+        col.addWidget(self._action_stack)
+        col.addStretch(1)
+
+        right = QWidget(section)
+        col = QVBoxLayout(right)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(Sizing.SPACE_XS)
+        col.addWidget(QLabel("ADD AN ACTION", right, objectName="sectionLabel"),
+                      0, Qt.AlignmentFlag.AlignLeft)
+        chips = QWidget(right)
+        flow = FlowLayout(chips, spacing=Sizing.SPACE_XS)
+        self._action_chips = {}
+        for action in _ACTIONS:
+            chip = _ActionChip(action, chips)
+            chip.clicked.connect(
+                lambda _=False, a=action: self._action_stack.add(a))
+            self._action_chips[action] = chip
+            flow.addWidget(chip)
+        col.addWidget(chips)
+        col.addStretch(1)
+
+        body = QHBoxLayout()
+        body.setSpacing(Sizing.SPACE_XL)
+        body.addWidget(left)
+        body.addWidget(right, 1)
+        section.body.addLayout(body)
+        self._sync_actions_reset()
+        return section
+
+    def _on_actions_changed(self):
+        self._sync_actions_reset()
+        self._save_state()
+
+    def _reset_actions(self):
+        self._action_stack.set_actions(slot_start_actions(self._market_slot))
+        self._on_actions_changed()
+
+    def _sync_actions_reset(self):
+        slot = getattr(self, "_market_slot", "normal")
+        self._actions_reset.setVisible(
+            self._action_stack.actions() != slot_start_actions(slot))
+
+    def _market_actions_state(self) -> dict:
+        """The runs whose shop actions differ from what they start with."""
+        if not hasattr(self, "_market_gallery"):
+            return {}
+        self._stash_floor_views()
+        return {slot: list(own) for slot, own in self._actions.items()
+                if own != slot_start_actions(slot)}
+
+    def _build_market_controls_section(self) -> QWidget:
+        """How the shop buys: the refreshes its Buy tags get, the fuel of its
+        fusions and whose gifts a run of a rotation goes for."""
+        card = Card("MARKET BUYING", self)
 
         self._market_refresh_count = QSpinBox(card)
         self._market_refresh_count.setObjectName("runCount")
         self._market_refresh_count.setRange(0, 99)
-        self._market_refresh_count.setValue(0)
+        self._market_refresh_count.setValue(MARKET_CONTROLS["refresh_count"])
         self._market_refresh_count.setFixedWidth(72)
         self._market_refresh_count.valueChanged.connect(self._save_state)
         self._market_count_row = SettingRow(
             "Refresh count", self._market_refresh_count, parent=card)
         card.body.addWidget(self._market_count_row)
 
-        self._market_refresh_until_cost = Toggle(default=False, parent=card)
+        self._market_refresh_until_cost = Toggle(
+            default=MARKET_CONTROLS["refresh_until_cost"], parent=card)
         self._market_refresh_until_cost.toggled.connect(self._save_state)
         self._market_refresh_until_cost.toggled.connect(self._sync_market_controls)
-        self._market_until_row = SettingRow(
+        card.body.addWidget(SettingRow(
             "Refresh until cost available", self._market_refresh_until_cost,
-            parent=card)
-        card.body.addWidget(self._market_until_row)
+            parent=card))
 
-        self._buy_ego_fuel = Toggle(default=False, parent=card)
+        self._buy_ego_fuel = Toggle(
+            default=MARKET_CONTROLS["buy_ego_fuel"], parent=card)
         self._buy_ego_fuel.toggled.connect(self._save_state)
-        self._buy_fuel_row = SettingRow(
-            "Buy EGO fuel", self._buy_ego_fuel, parent=card)
-        card.body.addWidget(self._buy_fuel_row)
+        card.body.addWidget(SettingRow(
+            "Buy EGO fuel", self._buy_ego_fuel, parent=card))
+
+        self._own_keywords = Toggle(
+            default=MARKET_CONTROLS["own_keywords"], parent=card)
+        self._own_keywords.toggled.connect(self._save_state)
+        self._own_keywords_row = SettingRow(
+            "Skip other teams' gifts", self._own_keywords, parent=card)
+        self._own_keywords_row.setToolTip(
+            "With more than one team in the rotation, a run leaves the tagged "
+            "gifts\nof a keyword only another team has.")
+        card.body.addWidget(self._own_keywords_row)
         self._sync_market_controls()
         return card
 
@@ -4592,79 +4937,81 @@ class MirrorDungeonPage(QWidget):
         self._market_scope = QLabel("All floors", self, objectName="inlineMeta")
         section = Card("MARKET GIFTS", self, trailing=self._market_scope)
 
-        # Three independent tag configs: the normal one, a SAIKAI one seeded
-        # from the preset the first time SAIKAI is selected, and Hollow's.
-        # Each slot also holds its floors' own tags and shop steps. The
-        # gallery edits whichever slot and floor are active.
+        # Independent tag configs: the normal one, which starts with its
+        # teams' starter tags, and one for each scripted run, seeded the
+        # first time its run is selected. Each slot also holds its floors'
+        # own tags and shop steps. The gallery edits whichever slot and
+        # floor are active.
         self._market_slot = "normal"
-        self._market_slots = {"normal": {}, "saikai": None, "hollow": None}
+        self._market_slots = {"normal": slot_start_tags("normal", self._teams),
+                              **dict.fromkeys(RUN_SLOTS.values())}
         self._market_floors = {slot: {} for slot in _MARKET_SLOTS}
         self._grace_slot = "normal"
-        self._grace_slots = {"normal": None, "hollow": None}
+        self._grace_slots = {"normal": None, **dict.fromkeys(RUN_GRACE_SEEDS)}
 
         self._market_gallery = _MarketGiftGallery(parent=section, scrollable=False)
+        self._show_tags()
         self._market_gallery.changed.connect(self._on_market_changed)
         section.body.addWidget(self._market_gallery)
         self._refresh_floor_captions()
         return section
 
     def _on_market_changed(self):
-        """A tag change in the gallery. Hollow's run-wide slot cleared of
-        every fuse, keep and uptie tag shows the sheet's plan again, since
-        that is what the run then follows."""
-        if self._market_slot == "hollow" and self._market_floor is None:
-            from .run_config import hollow_seeded
-            if not hollow_seeded(self._market_gallery.config()):
-                self._stash_floor_views()
-                self._seed_hollow_slot()
-                self._load_floor_views()
+        """A tag change in the gallery. The run-wide slot of a run that
+        shops from its sheet, cleared of every fuse, keep and uptie tag,
+        shows the sheet's plan again, since that is what the run then
+        follows."""
+        if (self._market_slot in PLANNED_SLOTS and self._market_floor is None
+                and not plan_seeded(self._market_gallery.config())):
+            self._stash_floor_views()
+            self._seed_market_slot()
+            self._load_floor_views()
         self._save_state()
 
-    @staticmethod
-    def _saikai_market_seed() -> dict:
-        from wbcore.market_catalog import SAIKAI_MARKET_TAGS
-        return {k: list(v) for k, v in SAIKAI_MARKET_TAGS.items()}
-
-    def _seed_hollow_slot(self):
-        """Hollow's slot while it holds no fuse, keep or uptie tag (never
-        shown yet, or cleared): the sheet's plan as editable tags, run-wide
-        and per floor, so the rows show what the run will do."""
-        from .run_config import hollow_floor_tags, hollow_slot_tags
-        slot = self._market_slots.get("hollow")
-        floors = self._market_floors.get("hollow") or {}
-        self._market_floors["hollow"] = {
-            int(fl): ent for fl, ent in hollow_floor_tags(slot, floors).items()}
-        self._market_slots["hollow"] = hollow_slot_tags(slot)
+    def _seed_market_slot(self):
+        """The shown slot's own start: SAIKAI's tags before they were ever
+        saved and, for a run that shops from its sheet, while the slot holds
+        no fuse, keep or uptie tag (never shown yet, or cleared), the
+        sheet's plan as editable tags, run-wide and per floor, so the rows
+        show what the run will do."""
+        slot = self._market_slot
+        tags = self._market_slots.get(slot)
+        if slot == "saikai" and tags is None:
+            self._market_slots[slot] = slot_start_tags(slot)
+        elif slot in PLANNED_SLOTS:
+            floors = planned_floor_tags(slot, tags, self._market_floors.get(slot))
+            self._market_floors[slot] = {int(fl): ent for fl, ent in floors.items()}
+            self._market_slots[slot] = planned_tags(slot, tags)
 
     def _market_slot_cfg(self, slot):
-        """The run-wide tag dict for `slot`. None = a strategy slot never
-        saved (each preset seeds its slot on first use)."""
+        """The run-wide tag dict for `slot`, for the normal one only what is
+        not its teams' starter tags. None = a strategy slot never saved
+        (each preset seeds its slot on first use)."""
         if not hasattr(self, "_market_gallery"):
             return {} if slot == "normal" else None
         self._stash_floor_views()
-        return self._market_slots.get(slot)
+        tags = self._market_slots.get(slot)
+        return own_tags(tags, self._teams) if slot == "normal" else tags
 
     def _market_controls_config(self) -> dict:
-        """Market workflow toggles + refresh count (MARKET BUYING)."""
-        if not hasattr(self, "_default_market_workflow"):
+        """How the shop buys (MARKET BUYING)."""
+        if not hasattr(self, "_market_refresh_count"):
             return {}
         return {
-            "default_market_workflow": self._default_market_workflow.isChecked(),
             "refresh_count": self._market_refresh_count.value(),
             "refresh_until_cost": self._market_refresh_until_cost.isChecked(),
             "buy_ego_fuel": self._buy_ego_fuel.isChecked(),
+            "own_keywords": self._own_keywords.isChecked(),
         }
 
     def _sync_market_controls(self):
-        """Reroll controls only apply when the default workflow is off; the
-        count only applies when 'refresh until cost' is off. Grey out the rest."""
-        if not hasattr(self, "_market_until_row"):
-            return
-        configured_only = not self._default_market_workflow.isChecked()
-        self._market_until_row.setEnabled(configured_only)
+        """The count says nothing while the shelf is refreshed for as long
+        as there is cost, and other teams' gifts are a matter of ordinary
+        runs with more than one team."""
         self._market_count_row.setEnabled(
-            configured_only and not self._market_refresh_until_cost.isChecked())
-        self._buy_fuel_row.setEnabled(configured_only)
+            not self._market_refresh_until_cost.isChecked())
+        self._own_keywords_row.setEnabled(
+            len(self._teams) > 1 and self._run_picked() is None)
 
     def _gift_search_selection(self) -> list:
         """Up-to-3 selected gift names from the EGO Gift Search gallery."""
@@ -4686,14 +5033,18 @@ class MirrorDungeonPage(QWidget):
         ("1>3", "Skill 1 → Skill 3"),
         ("2>3", "Skill 2 → Skill 3"),
     )
-    _SKILL_REPLACE_DEFAULT_ORDER = ("1>3", "2>3", "1>2")
+    _SKILL_REPLACE_DEFAULT_ORDER = SWAP_ORDER
 
     def _build_skill_replace_section(self) -> QWidget:
         section = Card("SKILL REPLACEMENT", self, collapsible=True)
         section.body.addLayout(self._swap_floors_row(section))
         section.body.addSpacing(Sizing.SPACE_SM)
 
-        # In-memory store per sinner: active set, priority order, repeats.
+        # The slot shown, and what the others hold (None: what they start
+        # from), then the store per sinner: active set, priority order,
+        # repeats.
+        self._skill_slot = "normal"
+        self._skill_slots = {"normal": None, **dict.fromkeys(RUN_SWAP_SEEDS)}
         flat_names = [n for row in self._SKILL_REPLACE_SINNERS for n in row]
         self._skill_active: set[str] = set()
         self._skill_order: dict[str, list[str]] = {
@@ -4757,6 +5108,50 @@ class MirrorDungeonPage(QWidget):
         self._skill_chips[self._skill_selected_name].set_selected(True)
         self._render_skill_details()
         return section
+
+    def _swaps(self) -> dict:
+        """The card's settings, as they are saved."""
+        return {
+            "active": sorted(self._skill_active),
+            "order": {n: list(order) for n, order in self._skill_order.items()},
+            "repeats": {n: dict(rep) for n, rep in self._skill_repeats.items()},
+            "skip_floors": sorted(set(self._PS_FLOORS) - self._swap_floors),
+        }
+
+    def _load_swaps(self, skill):
+        """Put saved settings on the card; anything they leave out stays as
+        it is, but for the floors, which are all on then."""
+        if isinstance(skill, dict):
+            active = skill.get("active") or []
+            if isinstance(active, list):
+                self._skill_active = {n for n in active if n in self._skill_chips}
+                for n, chip in self._skill_chips.items():
+                    chip.set_active(n in self._skill_active)
+            valid_keys = {k for k, _ in self._SKILL_REPLACE_SWAPS}
+            order = skill.get("order")
+            for n, entries in (order.items() if isinstance(order, dict) else ()):
+                if n not in self._skill_order or not isinstance(entries, list):
+                    continue
+                cleaned = [k for k in entries if k in valid_keys]
+                # Append any missing keys so all 3 swaps stay present.
+                for k in self._SKILL_REPLACE_DEFAULT_ORDER:
+                    if k not in cleaned:
+                        cleaned.append(k)
+                self._skill_order[n] = cleaned
+            repeats = skill.get("repeats")
+            for n, rep_map in (repeats.items() if isinstance(repeats, dict) else ()):
+                if n not in self._skill_repeats or not isinstance(rep_map, dict):
+                    continue
+                for k, v in rep_map.items():
+                    if k in valid_keys:
+                        try:
+                            self._skill_repeats[n][k] = int(v or 0)
+                        except (TypeError, ValueError):
+                            pass
+            self._render_skill_details()
+        skipped = skill.get("skip_floors") if isinstance(skill, dict) else None
+        self._swap_floors = set(self._PS_FLOORS) - skip_floor_set(skipped)
+        self._sync_swap_floors()
 
     def _on_skill_sinner_selected(self, name: str):
         """Switch the details view to `name` (does not toggle active)."""
@@ -5066,6 +5461,11 @@ class MirrorDungeonPage(QWidget):
         return section
 
     # --- Public state hooks --------------------------------------
+    def rebuild_brand(self):
+        """The season was switched (skins._rebrand_running_app)."""
+        if not self._start_btn.text().startswith("Tab into"):
+            self._start_btn.setText(seasonal.title("Start Mirror Dungeon"))
+
     def set_running(self, running: bool):
         self._start_btn.setEnabled(not running)
         self._start_btn.setText(seasonal.title("Start Mirror Dungeon"))

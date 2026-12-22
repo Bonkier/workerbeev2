@@ -7,8 +7,9 @@ earlier setup carries over, and keeps only the run count."""
 from copy import deepcopy
 
 from .run_config import (
-    _GRACE_ORDER, HOLLOW_GRACE_SEED, HOLLOW_LABEL, SAIKAI_LABEL,
-    hollow_market_seed,
+    _GRACE_ORDER, _MAO_FLOOR_PACKS, HOLLOW_LABEL, MAO_LABEL, MAO_STARTER_GIFT,
+    RUN_GRACE_SEEDS, RUN_SEARCH_GIFTS, SAIKAI_LABEL, hollow_market_seed,
+    mao_market_seed, swap_seed,
 )
 from .settings import load_section, save_section
 
@@ -24,8 +25,7 @@ _PLAY = {
     "skip_sinner_healing": False,
 }
 _MARKET_CONTROLS = {
-    "default_market_workflow": False, "refresh_count": 1,
-    "refresh_until_cost": False, "buy_ego_fuel": True,
+    "refresh_count": 1, "refresh_until_cost": False, "buy_ego_fuel": True,
 }
 _CARD_ORDER = ["Starlight", "Cost", "Cost + Gift", "Gift", "Resource"]
 _NO_SEARCH = {"floors": {str(f): {"enabled": False, "pack": ""}
@@ -48,6 +48,15 @@ _PACKS_SAIKAI = {
     '3': {"CharmWanderDoubt": "avoid", "CrawlingAbyss": "avoid", "FullStoppedbyaBullet": "avoid", "TheNoonofViolet": "avoid", "TobeCrushed": "avoid", "TreadwheelSloth": "avoid", "VainPride": "avoid"},
     '4': {"CharmWanderDoubt": "avoid", "CrawlingAbyss": "avoid", "FullStoppedbyaBullet": "avoid", "MurderontheWARPExpress": "avoid", "PoisedBreathing": "avoid", "SinkingDeluge": "avoid", "TheDuskofAmber": "avoid", "TheEvilDefining": "avoid", "TheNoonofViolet": "avoid", "TheUnchanging": "avoid", "TimekillingTime": "avoid", "TreadwheelSloth": "avoid", "UnrelentingMight": "avoid", "VainPride": "avoid", "toClaimTheirBones": "avoid", "toClaimTheirBonesBokGak": "avoid"},
     '5': {"BladeandArtwork": "avoid", "ExcessiveGluttony": "avoid", "InertSloth": "avoid", "Line3": "avoid", "Line4": "avoid", "Line4Sec3": "avoid", "Line4Sec4": "avoid", "Line5": "avoid", "MurderontheWARPExpress": "avoid", "NocturnalSweeping": "avoid", "PitifulEnvy": "avoid", "PoisedBreathing": "avoid", "SinkingDeluge": "avoid", "Textbook": "avoid", "TheDuskofAmber": "avoid", "TheEvilDefining": "avoid", "TheSurrenderedWitnessing": "avoid", "TheUnchanging": "avoid", "TheUnsevering": "avoid", "TimekillingTime": "avoid", "TyrannicalPride": "avoid", "UnrelentingMight": "avoid", "toClaimTheirBonesBokGak": "avoid"},
+}
+
+# Hard Mao's packs, and the two lists' avoids on floors that are all Hard.
+_PACKS_MAO = {
+    '1': {"FlatbrokeGamblers": "priority", "AutomatedFactory": "avoid", "TheUnloving": "avoid", "FaithErosion": "avoid", "TobeCrushed": "avoid"},
+    '2': {"HellsChicken": "priority", "AutomatedFactory": "avoid", "TheUnloving": "avoid", "TobeCrushed": "avoid", "EmotionalFlood": "avoid"},
+    '3': {"SEA": "priority", "CrawlingAbyss": "avoid", "CharmWanderDoubt": "avoid", "toClaimTheirBones": "avoid", "TheNoonofViolet": "avoid", "FullStoppedbyaBullet": "avoid", "TreadwheelSloth": "avoid", "VainPride": "avoid"},
+    '4': {"HatredandDespair": "priority", "TheUnchanging": "avoid", "CrawlingAbyss": "avoid", "TheEvilDefining": "avoid", "CharmWanderDoubt": "avoid", "toClaimTheirBones": "avoid", "TimekillingTime": "avoid", "MurderontheWARPExpress": "avoid", "TheNoonofViolet": "avoid", "FullStoppedbyaBullet": "avoid", "toClaimTheirBonesBokGak": "avoid", "TheDuskofAmber": "avoid", "TreadwheelSloth": "avoid", "VainPride": "avoid", "UnrelentingMight": "avoid", "SinkingDeluge": "avoid", "PoisedBreathing": "avoid"},
+    '5': {"Line2": "priority", "TheUnchanging": "avoid", "TheEvilDefining": "avoid", "TheSurrenderedWitnessing": "avoid", "Textbook": "avoid", "BladeandArtwork": "avoid", "TheUnsevering": "avoid", "TimekillingTime": "avoid", "MurderontheWARPExpress": "avoid", "Line3": "avoid", "Line4Sec3": "avoid", "Line4Sec4": "avoid", "toClaimTheirBonesBokGak": "avoid", "NocturnalSweeping": "avoid", "Line5": "avoid", "TheDuskofAmber": "avoid", "InertSloth": "avoid", "ExcessiveGluttony": "avoid", "TyrannicalPride": "avoid", "PitifulEnvy": "avoid", "UnrelentingMight": "avoid", "SinkingDeluge": "avoid", "PoisedBreathing": "avoid"},
 }
 
 
@@ -85,6 +94,14 @@ def _hollow_floors() -> dict:
     return {"hollow": hollow_market_seed()[1]}
 
 
+def _mao_tags() -> dict:
+    return mao_market_seed()[0]
+
+
+def _mao_floors() -> dict:
+    return {"mao": mao_market_seed()[1]}
+
+
 def _saikai_tags() -> dict:
     from wbcore.market_catalog import SAIKAI_MARKET_TAGS
     return {mode: list(names) for mode, names in SAIKAI_MARKET_TAGS.items()}
@@ -92,7 +109,8 @@ def _saikai_tags() -> dict:
 
 _SAIKAI_TEAM = ["Ryōshū", "Sinclair", "Hong Lu", "Outis", "Yi Sang",
                 "Don Quixote", "Rodion"]
-
+_MAO_TEAM = ["Hong Lu", "Outis", "Meursault", "Ryōshū", "Faust", "Sinclair",
+             "Heathcliff"]
 
 
 def _pic(stem, name, req="", notes=""):
@@ -152,6 +170,67 @@ _HOS_SUBS = (
          "that particular gift (kinda bad)"),
 )
 
+_MAO_NOTES = (
+    "- Great 3/2/4 coinage on Turn 1, easily staggering/one-shotting enemies "
+    "on early floors\n"
+    "- Deathrite [Haste] stacks enough Rupture Count without Dry-to-the-Bone "
+    "Breast")
+_MAO_IDS = (
+    _pic("hongyuan_hong_lu", "The Lord of Hongyuan Hong Lu",
+         "Lv. 1+ \u00b7 UT 2+",
+         "- Recommended in MDH for his big S3 damage on bosses\n"
+         "- S3 cheats out an extra Mao S3; helps with consistency\n"
+         "- LONG ANIMATIONS that make fights take longer"),
+    _pic("mao_outis", "Heishou Pack - Mao Branch Outis",
+         "Lv. 1+ \u00b7 UT 3+", _MAO_NOTES + "\n"
+         "- Gloom S3, which applies the most Rupture with Thunderbranch\n"
+         "- The fastest animations out of the 3 Mao IDs"),
+    _pic("si_adept_meursault", "Heishou Pack - Si Branch Adept Meursault",
+         "Lv. 1+ \u00b7 UT 1+",
+         "- Great 2/3/4 coinage\n- Good Rupture infliction\n"
+         "- Great Slash generalist"),
+    _pic("mao_ryoshu", "Heishou Pack - Mao Branch Ryoshu",
+         "Lv. 1+ \u00b7 UT 3+", _MAO_NOTES),
+    _pic("mao_faust", "Heishou Pack - Mao Branch Adept Faust",
+         "Lv. 1+ \u00b7 UT 3+", _MAO_NOTES),
+    _pic("drunken_palm_sinclair", "Night Drifter of the Drunken Palm Sinclair",
+         "Lv. 1+ \u00b7 UT 2+",
+         "- Combat Passive provides REALLY strong buffs for the entire team\n"
+         "- Chance for 4-coin S2!\n- Amazing Slash generalist"),
+    _pic("you_adept_heathcliff", "Heishou Pack - You Branch Adept Heathcliff",
+         "Lv. 1+ \u00b7 UT 1+",
+         "- Amazing 3/3 coinage to proc Rupture a lot\n"
+         "- Great Slash generalist"),
+)
+_MAO_SUBS = (
+    _pic("you_branch_sinclair", "Heishou Pack - You Branch Sinclair",
+         "Lv. 1+ \u00b7 UT 1+",
+         "- Amazing 3/3 coinage to proc Rupture a lot\n"
+         "- Great Slash generalist"),
+    _pic("thumb_nursefather_rodion", "The Thumb Nursefather Rodion",
+         "Lv. 1+ \u00b7 UT 3+",
+         "- A perfect example of Rupture infliction being optional!\n"
+         "- Insane 4/5/6 coinage on RR2 versus Sign of Roses\n"
+         "- Great Slash generalist"),
+    _pic("thumb_apprentice_heathcliff", "The Thumb Apprentice Heathcliff",
+         "Lv. 1+ \u00b7 UT 3+",
+         "- Very high 4/5/5 coinage with Thumb Rodion\n"
+         "- Good Slash generalist"),
+    _pic("si_branch_gregor", "Heishou Pack - Si Branch Gregor",
+         "Lv. 1+ \u00b7 UT 1+",
+         "- Great Slash generalist\n- Good 2/3 coinage\n"
+         "- S3 is very convenient for Event Node Skill Checks"),
+    _pic("devyat_s3_rodion", "Devyat' Assoc. North Section 3 Rodion",
+         "Lv. 1+ \u00b7 UT 1+",
+         "- Great Slash generalist\n"
+         "- S3 will reuse on a 15/3 stack; very easy to setup!\n"
+         "- Great 2/3/4 coinage"),
+)
+_LASSO_EGO = _pic(
+    "lasso_faust_ego", "Lasso Faust", "(OPTIONAL) \u00b7 TS 1+",
+    "- 3 Atk Weight at TS4, which is a great Chicken Killer\n"
+    "- Great Rupture infliction!")
+
 PRESETS = (
     {
         "key": "hollow",
@@ -186,8 +265,8 @@ PRESETS = (
             "market_floors": _hollow_floors,
             "market_controls": _MARKET_CONTROLS,
             "behaviour": {**_PLAY, "swap_max_energy": True},
-            "grace_slots": {"hollow": _grace(HOLLOW_GRACE_SEED)},
-            "grace": _grace(HOLLOW_GRACE_SEED),
+            "grace_slots": {"hollow": _grace(RUN_GRACE_SEEDS["hollow"])},
+            "grace": _grace(RUN_GRACE_SEEDS["hollow"]),
             "card": _CARD_ORDER,
             "packs": _PACKS_HOLLOW,
             "global_packs": {},
@@ -253,6 +332,62 @@ PRESETS = (
                 "exclude": _SAIKAI_TEAM,
                 "keyword": "Poise",
                 "s3_only": True,
+            },
+        },
+    },
+    {
+        "key": "mao",
+        "title": "Hard Mao",
+        "tagline": (
+            "NO EGO. NO CHICKEN BREAST.\nIf you're sick of holding down your "
+            "mouse button playing Rabbit Hole, this team can offer similarly "
+            "competitive times while being noticeably more comfortable to "
+            "play~\n\nThe Mao Bolus EGO Gift allows us to use the Mao "
+            "Branch's powerful coin reuses on Turn 1.\n\nPLEASE ONLY DO THIS "
+            "FOR YOUR WEEKLY BONUS, NOT FARMING. Full MDH is possible with "
+            "this team, but the route is a lot slower!"),
+        "needs": (
+            ("Identities",
+             "Bring a 7th ID on MDH so that you're more likely to kill bosses "
+             "on Turn 1. It'll also help a bit with clearing early floors.",
+             _MAO_IDS),
+            ("Substitutes",
+             "NOT ORDERED. NOT EXHAUSTIVE. Pick ANY \"Viable Substitute\" "
+             "from your own IDs!\n- Slash for early floors and Talisman "
+             "Bundle\n- High coinage to proc Rupture many times\n- Rupture "
+             "is optional!", _MAO_SUBS),
+            ("E.G.O",
+             "Everything listed here is OPTIONAL! The strat STILL WORKS "
+             "without these egos!\n\nEquip 2+ TS4 Tears of the Tarnished "
+             "Blood EGOs (Hong Lu, Sinclair, Ishmael) for powerful Synergy "
+             "buffs for TWA/G IDs!", (_LASSO_EGO,)),
+        ),
+        "mirror": {
+            "difficulty": "Hard",
+            "hard_from_floor": 1,
+            "custom_run": True,
+            "custom_strategy": MAO_LABEL,
+            "starter_gift": MAO_STARTER_GIFT,
+            "gift_search": list(RUN_SEARCH_GIFTS[MAO_LABEL]),
+            "market_gifts_mao": _mao_tags,
+            "market_floors": _mao_floors,
+            "market_controls": _MARKET_CONTROLS,
+            "behaviour": {**_PLAY, "winrate": False, "swap_max_energy": True},
+            "skill_replace": swap_seed("mao"),
+            "grace_slots": {"mao": _grace(RUN_GRACE_SEEDS["mao"])},
+            "grace": _grace(RUN_GRACE_SEEDS["mao"]),
+            "card": _CARD_ORDER,
+            "packs": _PACKS_MAO,
+            "global_packs": {},
+            "pack_search_cfg": {"floors": {
+                str(floor): {"enabled": True, "pack": name}
+                for floor, (_key, name) in _MAO_FLOOR_PACKS.items()}},
+        },
+        "teams": {
+            "Hard Mao": {
+                "order": _MAO_TEAM,
+                "exclude": _MAO_TEAM,
+                "keyword": "Rupture",
             },
         },
     },

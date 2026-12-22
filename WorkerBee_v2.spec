@@ -54,8 +54,7 @@ datas = [
 binaries = []
 
 hiddenimports = [
-    # PySide6 sub-modules that pyinstaller's static scan misses on
-    # some platforms.
+    # PySide6 sub-modules that pyinstaller's static scan can miss.
     "PySide6.QtCore",
     "PySide6.QtGui",
     "PySide6.QtWidgets",
@@ -68,10 +67,8 @@ hiddenimports = [
     "discord.ext",
     "discord.ext.commands",
     "aiohttp",
-    # opencv + mss for the capture path.
+    # opencv for the capture path.
     "cv2",
-    "mss",
-    "mss.tools",
     # DXGI duplication capture (dxcam over comtypes).
     "dxcam",
     "comtypes",

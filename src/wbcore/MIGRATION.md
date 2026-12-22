@@ -263,9 +263,9 @@ new method by what behavior you actually want:
 - **Hardcoded slot positions** (chain bar geometry, the Hollow slot
   rows, etc). These are FHD constants and stay where
   they are. They become `mouse.click(slot)` calls at the migration site.
-- **`p.WINDOW` reads inside the legacy backend modules**
-  (`os_windows_backend`, `os_x11_backend`). Those are window
-  discovery internals; the new code never touches them.
+- **`p.WINDOW` reads inside the legacy backend module**
+  (`os_windows_backend`). Those are window discovery internals; the
+  new code never touches them.
 - **`PTH` dict construction**. The path map stays. It is passed to
   `live_pipeline(prefilled_templates=PTH)` to seed the cache.
 

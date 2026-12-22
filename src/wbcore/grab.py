@@ -86,9 +86,9 @@ def find_trial(trials_image):
     return []
 
 
-def trial_columns(trials_image):
-    """Every mounting trial label on the row, by template: {x: name}."""
-    found = {}
+def trial_boxes(trials_image):
+    """Every mounting trial label on the row, by template: [(x, name, box)]."""
+    found = []
     for name in mounting_trials:
         for c in (1, 1.05):
             res = LocateRGB.locate_all(PTH[f"trial_{name}"], trials_image,
@@ -97,10 +97,15 @@ def trial_columns(trials_image):
             if res:
                 for box in res:
                     x = int(gui.center(box)[0])
-                    if all(abs(x - fx) > 100 for fx in found):
-                        found[x] = name
+                    if all(abs(x - fx) > 100 for fx, _name, _box in found):
+                        found.append((x, name, box))
                 break
     return found
+
+
+def trial_columns(trials_image):
+    """The mounting trials on the row, {x: name}."""
+    return {x: name for x, name, _box in trial_boxes(trials_image)}
 
 
 # A gift card is about 400 px wide, so a pick and a trial label less than
@@ -203,8 +208,11 @@ def get_trial(image, trials_image):
         return image, None
 
 
-# Throttle the EGObin near-miss diagnostic to once per 20s.
+# Throttle the EGObin near-miss diagnostic to once per 20s, and start it only
+# for a miss that lasts: the screen fades in through the same range.
 _LAST_EGOBIN_DIAG = 0.0
+_EGOBIN_NEAR = [0.0, 0.0]       # the first and the last look of the miss
+_EGOBIN_NEAR_S = 1.5
 
 
 def _maybe_diag_egobin():
@@ -224,8 +232,15 @@ def _maybe_diag_egobin():
     # occluded icon sits just under the 0.90 floor. Gate the diagnostic at
     # 0.80 so it stops firing (and dumping) on every routine screen, and keep
     # it at warning - it is a diagnostic, not a failure.
-    if 0.80 <= conf < 0.90 and (_t.time() - _LAST_EGOBIN_DIAG) > 20.0:
-        _LAST_EGOBIN_DIAG = _t.time()
+    at = _t.time()
+    if not 0.80 <= conf < 0.90:
+        _EGOBIN_NEAR[1] = 0.0
+        return
+    if at - _EGOBIN_NEAR[1] >= _EGOBIN_NEAR_S:
+        _EGOBIN_NEAR[0] = at
+    _EGOBIN_NEAR[1] = at
+    if at - _EGOBIN_NEAR[0] >= _EGOBIN_NEAR_S and at - _LAST_EGOBIN_DIAG > 20.0:
+        _LAST_EGOBIN_DIAG = at
         logging.warning(
             "EGO gift: EGObin gate near miss (conf=%.4f at its region) - "
             "likely on the gift screen but the icon is occluded. "
@@ -244,17 +259,21 @@ def grab_EGO():
         _PICKS.update(at=0.0, taken=[])
         return True
     now_click.button("Cancel")
-    time.sleep(0.8)
+    wait_still(REG["EGO"], REG["trials"], REG["buffs"], timer=0.8)
     owned_x = [p[0] + p[2] for p in LocateRGB.locate_all(PTH["Owned"], region=REG["Owned"])]
     image = screenshot(region=REG["EGO"])
 
     cycle = 1
     trials = None
     rows = None
-    if p.RUN_SCRIPT == "hollow" and now.button("trials"):
-        # HOLLOW keeps the enemies' Max HP down: the trial row decides
+    by_trial = get_gift_hp_free
+    if p.RUN_SCRIPT in ("hollow", "mao") and now.button("trials"):
+        # These runs keep the enemies' Max HP down: the trial row decides
         # which gifts are even considered.
         rows = (screenshot(region=REG["buffs"]), screenshot(region=REG["trials"]))
+        if p.RUN_SCRIPT == "mao":
+            from .mao import get_gift_low_hp as by_trial
+            rows = rows[:1]
     if p.HARD and now.button("trials"):
         cycle = 2
         if p.EXTREME:
@@ -283,7 +302,7 @@ def grab_EGO():
             time.sleep(0.1)
         if trials is None:
             if rows is not None:
-                image = get_gift_hp_free(image, owned_x, *rows, taken=taken)
+                image = by_trial(image, owned_x, *rows, taken=taken)
             else:
                 image = _take(image, owned_x, taken)
             time.sleep(0.1)
@@ -319,7 +338,7 @@ def grab_card():
 
     win_moveTo(1000, 900)
     now_click.button("Cancel") # in case of misclick
-    time.sleep(1.4)
+    wait_still(REG["Card"], timer=1.4)      # the cards are dealt out
     for i in p.CARD:
         if now.button(f"card{i}", "Card"):
             get_card(f"card{i}")
@@ -337,8 +356,8 @@ def confirm():
     '''Confirm EGO gift pop-ups.'''
     if not now.button("Confirm"): return False
     gui.press("space")
-    time.sleep(0.3)
-    now_click.button("Confirm")
+    if not wait_while_condition(lambda: now.button("Confirm"), interval=0.1, timer=0.3):
+        now_click.button("Confirm")
     return True
 
 

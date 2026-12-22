@@ -2,8 +2,8 @@
 """Input-layer protocols.
 
 `InputBackend` is the contract for anything that can move a mouse,
-click, drag and report position. Both os_windows_backend and
-os_x11_backend fit with a thin adapter; tests use a recording fake.
+click, drag and report position. os_windows_backend fits with a thin
+adapter; tests use a recording fake.
 """
 from __future__ import annotations
 

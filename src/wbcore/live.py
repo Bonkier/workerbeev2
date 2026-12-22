@@ -2,7 +2,6 @@
 """Boundary layer: binds the pipeline to live app globals (params.WINDOW, OS gui module, telemetry)."""
 from __future__ import annotations
 
-import platform
 from typing import Any, Optional
 
 from .pipeline import build_pipeline
@@ -13,18 +12,9 @@ from .verifier import Verifier
 
 
 def _resolve_gui() -> Any:
-    """Pick the OS backend for this platform."""
-    system = platform.system()
-    if system == "Windows":
-        from .utils import os_windows_backend as gui
-        return gui
-    if system == "Linux":
-        import os
-        if os.environ.get("XDG_SESSION_TYPE") == "x11":
-            from .utils import os_x11_backend as gui
-            return gui
-        raise RuntimeError("Wayland is not supported. Use Plasma (X11).")
-    raise RuntimeError(f"Unsupported OS: {system}")
+    """The Windows input and capture backend."""
+    from .utils import os_windows_backend as gui
+    return gui
 
 
 def _resolve_window() -> WindowGeometry:

@@ -159,7 +159,7 @@ def test_the_floor_settings_come_back_after_a_restart(page, monkeypatch):
         assert again._market_floors["normal"][4]["steps"] == {"skip_sinner_healing": True}
         assert again._step_rows[4]["skip_sinner_healing"].selected() == "Off"
         assert again._step_rows[1]["skip_sinner_healing"].selected() == "Default"
-        assert again._market_floor is None and again._market_gallery.config() == saved["market_gifts"]
+        assert again._market_floor is None and again.state()["market_gifts"] == saved["market_gifts"]
         again._floor_bar._buttons["Floor 4"].click()
         assert again._market_gallery.config()["sell"] == [a]
         assert again.state()["market_floors"] == saved["market_floors"]
@@ -212,12 +212,13 @@ def test_a_saved_floor_entry_is_read_back_defensively():
                       "3": {"tags": {"buy": []}}},
            "other": {"1": {"steps": {"skip_ego_fusion": True}}}}
     clean = _clean_market_floors(raw)
-    assert set(clean) == {"normal", "saikai", "hollow"}
+    assert set(clean) == {"normal", "saikai", "hollow", "mao"}
     assert clean["normal"] == {2: {"tags": {"keep_fuse": [], "keep_sell": [], "sell": [],
                                             "buy": ["A"], "fuse": [], "enhance1": [],
                                             "enhance2": []},
                                    "steps": {"skip_ego_fusion": True}}}
-    assert _clean_market_floors(None) == {"normal": {}, "saikai": {}, "hollow": {}}
+    assert _clean_market_floors(None) == {"normal": {}, "saikai": {}, "hollow": {},
+                                          "mao": {}}
 
 
 def test_hollow_keeps_its_gift_check_whatever_a_floor_says():
@@ -253,17 +254,18 @@ def test_hollows_plan_lies_under_an_unseeded_slot_only():
     # Grand Welcome is kept on floors 1 and 2 and is fuel from floor 3.
     assert floors == {"1": {"tags": {"keep_fuse": [H._WELCOME]}},
                       "2": {"tags": {"keep_fuse": [H._WELCOME]}}}
-    assert RC.hollow_seeded(None) is False and RC.hollow_seeded({"buy": ["X"]}) is False
-    assert RC.hollow_seeded({"fuse": [H._MIRROR]}) is True
-    assert RC.hollow_slot_tags(None) == seed
-    laid = RC.hollow_slot_tags({"buy": ["X"], "keep_sell": ["Y"]})
+    assert RC.plan_seeded(None) is False and RC.plan_seeded({"buy": ["X"]}) is False
+    assert RC.plan_seeded({"fuse": [H._MIRROR]}) is True
+    assert RC.planned_tags("hollow", None) == seed
+    laid = RC.planned_tags("hollow", {"buy": ["X"], "keep_sell": ["Y"]})
     assert laid["buy"] == ["X"] and laid["keep_sell"] == seed["keep_sell"] + ["Y"]
     assert laid["fuse"] == seed["fuse"]
-    own = RC.hollow_slot_tags({"fuse": [H._MIRROR]})
+    own = RC.planned_tags("hollow", {"fuse": [H._MIRROR]})
     assert own["fuse"] == [H._MIRROR] and not own.get("keep_fuse")
-    assert RC.hollow_floor_tags(None, {}) == floors
-    assert RC.hollow_floor_tags({"fuse": [H._MIRROR]}, {}) == {}
-    kept = RC.hollow_floor_tags(None, {2: {"steps": {"skip_ego_check": True}}})
+    assert RC.planned_floor_tags("hollow", None, {}) == floors
+    assert RC.planned_floor_tags("hollow", {"fuse": [H._MIRROR]}, {}) == {}
+    kept = RC.planned_floor_tags("hollow", None,
+                                 {2: {"steps": {"skip_ego_check": True}}})
     assert kept["2"] == {"steps": {"skip_ego_check": True},
                          "tags": {"keep_fuse": [H._WELCOME]}}
     assert kept["1"] == floors["1"]
@@ -296,8 +298,7 @@ def test_the_shop_lays_a_floors_settings_over_the_run_wide_ones(monkeypatch):
 
 def test_the_start_summary_lists_the_floor_settings():
     from gui_v2 import run_summary as RS
-    md = {"market_controls": {"default_market_workflow": False},
-          "market_gifts": {"buy": ["W"]},
+    md = {"market_gifts": {"buy": ["W"]},
           "market_floors": {"normal": {
               "1": {"steps": {"skip_ego_fusion": True}},
               "3": {"tags": {"fuse": ["X"], "buy": ["Y", "Z"], "keep_sell": ["Y"]},

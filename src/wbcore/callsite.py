@@ -21,10 +21,9 @@ RegionResolver = Callable[[str], Optional[Region]]
 
 
 def _default_template_resolver(name: str):
-    """Resolve via PTH. Splits on '.' so disambiguated names like "Confirm.1" still hit."""
-    from .utils.paths import PTH
-    key = name.split('.')[0]
-    return PTH[key]
+    """Resolve via PTH; disambiguated names like "Confirm.1" still hit."""
+    from .utils.paths import PTH, template_key
+    return PTH[template_key(name)]
 
 
 def _default_region_resolver(name: str) -> Optional[Region]:
@@ -59,7 +58,7 @@ class CallSite:
     verifier: Optional[Verifier] = None
     action: str = _FIND
     timeout: float = 5.0
-    poll: float = 0.1
+    poll: float = 0.05
     conf: Optional[float] = None
     tsize: Optional[tuple[int, int]] = None
     error_on_miss: bool = False

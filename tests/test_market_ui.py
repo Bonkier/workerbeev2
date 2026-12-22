@@ -62,28 +62,43 @@ def test_a_gift_click_opens_its_tags_and_ticks_them(page):
     assert not any(r.is_on() for r in pop.rows.values())
 
     pop.rows["fuse"].click()
-    assert name in g._fuse and pop.rows["fuse"].is_on()
-    assert ("fuse", 0) in tile._badges()
+    assert g.has_tag("fuse", name) and pop.rows["fuse"].is_on()
+    assert ("fuse", 0) in tile._tags and pop.rows["fuse"]._note == "#1"
 
     pop.rows["enhance1"].click()
-    assert name in g._enh1
-    assert ("enhance1", 0) in tile._badges()
+    assert g.has_tag("enhance1", name)
+    assert ("enhance1", 0) in tile._tags
 
     pop.rows["enhance2"].click()
-    assert name in g._enh2 and name not in g._enh1
+    assert g.has_tag("enhance2", name) and not g.has_tag("enhance1", name)
     assert pop.rows["enhance2"].is_on() and not pop.rows["enhance1"].is_on()
-    assert ("enhance2", 0) in tile._badges()
+    assert ("enhance2", 0) in tile._tags
 
     pop.rows["enhance1"].click()
-    assert name in g._enh1 and name not in g._enh2
-    assert name in g._fuse
+    assert g.has_tag("enhance1", name) and not g.has_tag("enhance2", name)
+    assert g.has_tag("fuse", name)
     assert g._count.text() == "1 configured"
 
     pop.rows["buy"].click()
-    assert g._buy == [name] and pop.rows["buy"]._note == "#1"
-    assert tile._badges() == [("buy", 1), ("fuse", 0), ("enhance1", 0)]
+    assert g._tags["buy"] == [name] and pop.rows["buy"]._note == "#1"
+    assert tile._tags == [("buy", 1), ("fuse", 0), ("enhance1", 0)]
     pop.hide()                                   # a click elsewhere does this
     assert g._popup is None and not tile._active
+
+
+def test_resting_on_a_gift_tells_its_recipe(page):
+    from gui_v2.mirror_dungeon_page import _TagGiftChip
+    g = page._market_gallery
+    if "Ruin" not in g._tiles:
+        pytest.skip("market catalog unavailable")
+    fused = "Fused from Eerie Effigy + Thunderbranch + Broken Revolver"
+    assert g._tiles["Ruin"].toolTip().splitlines()[-1] == fused
+    assert g._tiles["Eerie Effigy"].toolTip().splitlines()[-2:] == [
+        "Fused from Shard of Apocalypse + Bone Stake", "Goes into Ruin"]
+    assert "Fused" not in g._tiles["Thrill"].toolTip()
+    chip = _TagGiftChip("Ruin", None)
+    assert chip.toolTip().splitlines() == ["Ruin", fused, "Click to remove"]
+    chip.deleteLater()
 
 
 def test_config_roundtrip(page):
@@ -118,12 +133,34 @@ def test_config_roundtrip(page):
     assert exclusive["enhance1"] == [a] and exclusive["enhance2"] == []
 
 
-def test_buy_ego_fuel_toggle(page):
-    page._default_market_workflow.setChecked(True)
-    assert not page._buy_fuel_row.isEnabled()
+def test_every_tag_keeps_the_order_its_gifts_were_put_in(page):
+    g = page._market_gallery
+    a, b, c = _tile_names(g, 3)
+    g.reset()
+    for key in g._tags:
+        if key == "keep_sell":
+            g.set_config({k: v for k, v in g.config().items() if k != "sell"})
+        for name in (c, a, b):
+            g.toggle_tag(key, name)
+        assert g.config()[key] == [c, a, b], key
+        chips = [g._tag_rows[key].itemAt(i).widget() for i in range(3)]
+        assert [w.name() for w in chips] == [c, a, b]
+        ordered = key in ("buy", "fuse", "enhance1", "enhance2")
+        assert [w._number for w in chips] == ([1, 2, 3] if ordered else [0, 0, 0])
+    g.toggle_tag("fuse", c)                       # taken off and put on again: last
+    g.toggle_tag("fuse", c)
+    assert g.config()["fuse"] == [a, b, c] and g.place("fuse", c) == 3
+    kept = g.config()
+    page._stash_floor_views()
+    page._load_floor_views()
+    assert g.config() == kept
 
-    page._default_market_workflow.setChecked(False)
-    assert page._buy_fuel_row.isEnabled()
+
+def test_buy_ego_fuel_toggle(page):
+    page._market_refresh_until_cost.setChecked(True)
+    assert not page._market_count_row.isEnabled()
+    page._market_refresh_until_cost.setChecked(False)
+    assert page._market_count_row.isEnabled()
 
     page._buy_ego_fuel.setChecked(False)
     assert page._market_controls_config()["buy_ego_fuel"] is False
@@ -190,15 +227,17 @@ def test_saikai_market_slot_swap(page):
     g.toggle_tag("sell", other)
     normal_cfg = g.config()
     assert other in normal_cfg["sell"]
+    normal_saved = page.state()["market_gifts"]
 
     # SAIKAI selected: gallery swaps to the preset-seeded, EDITABLE slot.
     page._custom_strategy.set_selected(SAIKAI_LABEL)
     page._custom_run.setChecked(True)
     page._sync_run()
     assert page._market_slot == "saikai"
+    from wbcore.market_catalog import SAIKAI_MARKET_TAGS
     cfg = g.config()
-    assert cfg["fuse"] == ["Clear Mirror, Calm Water", "Sundered Memory"]
-    assert len(cfg["keep_fuse"]) == 7
+    assert cfg["fuse"] == SAIKAI_MARKET_TAGS["fuse"]              # the sheet's order
+    assert cfg["keep_fuse"] == SAIKAI_MARKET_TAGS["keep_fuse"]
     assert other not in cfg["sell"]
 
     # Fully configurable: untag a preset gift, tag another one.
@@ -209,7 +248,7 @@ def test_saikai_market_slot_swap(page):
 
     # state() carries both slots independently.
     st = page.state()
-    assert st["market_gifts"] == normal_cfg
+    assert st["market_gifts"] == normal_saved
     assert other in st["market_gifts_saikai"]["fuse"]
     assert "Clear Mirror, Calm Water" not in st["market_gifts_saikai"]["fuse"]
 
@@ -283,7 +322,7 @@ def test_the_tag_rows_show_the_gifts_as_art_and_add_by_name(page):
     assert chips[0].toolTip().startswith(a) and not chips[0]._pix.isNull()
     chips[0].render(QPixmap(chips[0].size()))
     chips[0].click()                                  # the chip's x takes the tag off
-    assert g._buy == [b]
+    assert g._tags["buy"] == [b]
 
     g._add_btns["fuse"].click()
     pop = g._popup
@@ -293,19 +332,20 @@ def test_the_tag_rows_show_the_gifts_as_art_and_add_by_name(page):
     shown = [r for r in pop.rows.values() if not r.isHidden()]
     assert shown and all(a[:6].lower() in r.name.lower() for r in shown)
     pop.rows[a].click()
-    assert a in g._fuse and pop.rows[a].is_on()
+    assert g.has_tag("fuse", a) and pop.rows[a].is_on()
     pop.search.setText(b)
     first = next(r.name for r in pop.rows.values() if not r.isHidden())
     was = g.has_tag("fuse", first)
     pop._take_first()                                 # Enter takes the first match
     assert g.has_tag("fuse", first) != was
     pop.rows[a].click()                               # a second click takes it off
-    assert a not in g._fuse
+    assert not g.has_tag("fuse", a)
     pop.search.setText("no gift has this name")
     assert not pop._empty.isHidden()
     pop.hide()
     assert g._popup is None
-    assert g._count.text() == "%d configured" % len(set(g._buy) | g._fuse)
+    assert g._count.text() == "%d configured" % len(
+        {n for names in g._tags.values() for n in names})
 
 
 def test_the_picked_search_gifts_show_as_art_chips_with_their_names(page):
@@ -406,6 +446,7 @@ def test_hollow_seeds_its_slot_with_the_sheets_plan_and_clears_the_gift_search(p
     g.toggle_tag("buy", other)
     normal_cfg = g.config()
     assert other in normal_cfg["buy"]
+    normal_saved = page.state()["market_gifts"]
     gifts = page._gift_gallery
     pick = next(n for n in gifts._tiles if n not in HOLLOW_SEARCH_GIFTS)
     gifts.set_selected([pick])
@@ -429,44 +470,45 @@ def test_hollow_seeds_its_slot_with_the_sheets_plan_and_clears_the_gift_search(p
         H._CONCEIT, H._DECAY, H.STARTING_GIFT, H._THREAD, H._MIRROR, H._SENSE]
     assert seed["enhance2"] == [H.STARTING_GIFT, H._MIRROR, H._SENSE]
     cfg = g.config()
-    assert cfg["fuse"] == sorted(seed["fuse"]) and cfg["enhance2"] == sorted(seed["enhance2"])
-    assert cfg["keep_fuse"] == cfg["keep_sell"] == sorted(seed["keep_fuse"])
-    assert g._tiles[H._MIRROR]._badges() == [
+    assert cfg["fuse"] == seed["fuse"] and cfg["enhance2"] == seed["enhance2"]
+    assert cfg["keep_fuse"] == cfg["keep_sell"] == seed["keep_fuse"]
+    assert g._tiles[H._MIRROR]._tags == [
         ("keep_fuse", 0), ("keep_sell", 0), ("fuse", 0), ("enhance2", 0)]
     assert g._count.text() == "6 configured"
     assert all(btn.isEnabled() for btn in g._add_btns.values())
     fuse_row = g._tag_rows["fuse"]
     fuse_chips = [fuse_row.itemAt(i).widget() for i in range(fuse_row.count() - 1)]
-    assert {c.name() for c in fuse_chips} == set(seed["fuse"])
+    assert [c.name() for c in fuse_chips] == seed["fuse"]
     g._tiles[H._MIRROR].click()                     # its popover: nothing greyed
     pop = g._popup
     assert pop.rows["fuse"].is_on() and pop.rows["fuse"].isEnabled()
     pop.rows["fuse"].click()                        # a plan tag comes off like any other
-    assert H._MIRROR not in g._fuse and not pop.rows["fuse"].is_on()
+    assert not g.has_tag("fuse", H._MIRROR) and not pop.rows["fuse"].is_on()
     pop.rows["fuse"].click()
-    assert H._MIRROR in g._fuse
+    assert g.has_tag("fuse", H._MIRROR)
+    own = [n for n in seed["fuse"] if n != H._MIRROR] + [H._MIRROR]     # now the last
     pop.hide()
     g.toggle_tag("buy", other)
     st = page.state()
-    assert st["market_gifts"] == normal_cfg
+    assert st["market_gifts"] == normal_saved
     assert st["market_gifts_hollow"]["buy"] == [other]
-    assert st["market_gifts_hollow"]["fuse"] == sorted(seed["fuse"])
+    assert st["market_gifts_hollow"]["fuse"] == own
     built = build_settings(st)["market_gifts"]
-    assert built["buy"] == [other] and set(built["fuse"]) == set(seed["fuse"])
+    assert built["buy"] == [other] and built["fuse"] == own
     targets = next(grp["names"] for grp in RS.md_gifts(st)
                    if grp["caption"] == "MARKET TARGETS")
     assert set(seed["fuse"]) <= set(targets) and other in targets
     # Each floor page holds what that floor keeps on top, as its own tags.
     # (Grand Welcome on floors 1 and 2; it is fuel from floor 3.)
     page._on_floor("Floor 1")
-    assert g._keep_fuse == {H._WELCOME}
+    assert g._tags["keep_fuse"] == [H._WELCOME]
     assert g.config()["keep_fuse"] == seed_floors["1"]["tags"]["keep_fuse"]
     page._on_floor("Floor 4")
-    assert g._keep_sell == g._keep_fuse == set()
+    assert g._tags["keep_sell"] == g._tags["keep_fuse"] == []
     page._on_floor("Floor 2")
-    assert g._keep_fuse == {H._WELCOME}
+    assert g._tags["keep_fuse"] == [H._WELCOME]
     g.toggle_tag("keep_sell", H._WELCOME)           # a floor's plan tag is editable too
-    assert g._keep_sell == {H._WELCOME}
+    assert g._tags["keep_sell"] == [H._WELCOME]
     page._on_floor("All floors")
     floors = page.state()["market_floors"]["hollow"]
     assert floors["2"]["tags"]["keep_sell"] == [H._WELCOME]
@@ -476,7 +518,8 @@ def test_hollow_seeds_its_slot_with_the_sheets_plan_and_clears_the_gift_search(p
     page._sync_run()
     assert g.config() == normal_cfg
     assert page._market_slots["hollow"]["buy"] == [other]
-    assert build_settings(page.state())["market_gifts"] == normal_cfg
+    assert build_settings(page.state())["market_gifts"] == {
+        "buy": [other], "fuse": [], "enhance2": []}
     # Picking Hollow again keeps what is now its own config.
     page._loading = False
     try:
@@ -489,10 +532,10 @@ def test_hollow_seeds_its_slot_with_the_sheets_plan_and_clears_the_gift_search(p
     # Clearing every plan tag hands the shop the sheet's plan again, and the
     # rows show it again at once.
     g.reset()
-    assert g.config()["fuse"] == sorted(seed["fuse"]) and g.config()["buy"] == []
+    assert g.config()["fuse"] == seed["fuse"] and g.config()["buy"] == []
     assert g._count.text() == "6 configured"
     assert set(build_settings(page.state())["market_gifts"]["fuse"]) == set(seed["fuse"])
     g.toggle_tag("buy", other)                      # a buy alone is not the plan
-    g._remove_tag("fuse", H._MIRROR)
-    assert g.config()["fuse"] == sorted(n for n in seed["fuse"] if n != H._MIRROR)
+    g.toggle_tag("fuse", H._MIRROR)
+    assert g.config()["fuse"] == [n for n in seed["fuse"] if n != H._MIRROR]
     assert build_settings(page.state())["market_gifts"]["fuse"] == g.config()["fuse"]

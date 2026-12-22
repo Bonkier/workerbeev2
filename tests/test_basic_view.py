@@ -81,7 +81,7 @@ def test_the_basic_run_count_is_the_general_tabs(page):
 
 def test_the_hollow_preset_writes_the_run_and_the_team(page, store):
     from gui_v2 import presets as P
-    from gui_v2.run_config import HOLLOW_GRACE_SEED, HOLLOW_LABEL, hollow_market_seed
+    from gui_v2.run_config import HOLLOW_LABEL, RUN_GRACE_SEEDS, hollow_market_seed
     fresh = page._defaults
     store["mirror"] = {"run_count": 7, "retry_count": 9,
                        "behaviour": {"altf4": True, "winrate": False},
@@ -101,7 +101,7 @@ def test_the_hollow_preset_writes_the_run_and_the_team(page, store):
     assert m["skill_replace"] == fresh["skill_replace"] and not m["skill_replace"]["active"]
     assert m["retry_count"] == fresh["retry_count"]
     assert m["behaviour"]["winrate"] is True and m["behaviour"]["skip_ego_check"] is False
-    assert {n: v for n, v in m["grace_slots"]["hollow"].items() if v} == HOLLOW_GRACE_SEED
+    assert {n: v for n, v in m["grace_slots"]["hollow"].items() if v} == RUN_GRACE_SEEDS["hollow"]
     assert m["grace_slots"]["normal"] == fresh["grace_slots"]["normal"]
     assert m["grace"] == m["grace_slots"]["hollow"]
     assert m["gift_search"] == ["Sharp Needle & Thread", "Grand Welcome"]
@@ -109,7 +109,10 @@ def test_the_hollow_preset_writes_the_run_and_the_team(page, store):
     seed, seed_floors = hollow_market_seed()           # the sheet's plan, as editable tags
     assert m["market_gifts_hollow"] == seed and seed["fuse"]
     assert m["market_floors"] == {"hollow": seed_floors}
-    assert m["market_controls"]["default_market_workflow"] is False
+    assert m["market_controls"] == {"refresh_count": 1, "refresh_until_cost": False,
+                                    "buy_ego_fuel": True, "own_keywords": True}
+    assert m["market_gifts"] == {}                     # ordinary runs: the starter tags
+    assert m["market_actions"] == {}                   # the run's own order
     assert m["packs"]["1"]["FlatbrokeGamblers"] == "priority" and "TheOutcast" not in m["packs"]["1"]
     assert m["pack_search_cfg"]["floors"]["4"] == {"enabled": True, "pack": "Hatred and Despair"}
     app = store["app_settings"]
@@ -188,11 +191,11 @@ def _applied(page, store, key):
 def test_farmwatch_is_avoided_wherever_it_can_boss(page, store):
     """Farmwatch bosses The Unchanging, Excessive Gluttony and Unrelenting
     Might: a fresh Hard floor avoids each one its pool holds, and so do
-    both presets on their Hard floors."""
+    the presets on their Hard floors."""
     from gui_v2.mirror_dungeon_page import HARD_BANNED, HARD_FLOORS
     farmwatch = {"TheUnchanging", "ExcessiveGluttony", "UnrelentingMight"}
     assert farmwatch <= set(HARD_BANNED)
-    for key, hard in (("hollow", (5,)), ("saikai", (4, 5))):
+    for key, hard in (("hollow", (5,)), ("saikai", (4, 5)), ("mao", (4, 5))):
         packs = _applied(page, store, key)["packs"]
         for floor in hard:
             offered = farmwatch & set(HARD_FLOORS[floor])
@@ -221,14 +224,14 @@ def test_both_run_sheets_count_the_avoided_packs(page, store):
     from gui_v2 import presets as P
     from gui_v2 import run_summary as RS
     from gui_v2.preset_details import _facts
-    for key in ("hollow", "saikai"):
+    for key, count in (("hollow", 33), ("saikai", 33), ("mao", 34)):
         md = _applied(page, store, key)
         avoided = RS._count_states(md["packs"], md.get("global_packs"), "avoid")
-        assert avoided == 33 and dict(_facts(P.get(key)))["Avoided packs"] == "33", key
+        assert avoided == count and dict(_facts(P.get(key)))["Avoided packs"] == str(count), key
         rows = {label: value for _cap, section in RS.md_summary(md)
                 for label, value in section}
-        if key == "hollow":
-            assert rows["Avoided packs"] == "33"
+        if key != "saikai":
+            assert rows["Avoided packs"] == str(count)
         else:
             assert rows["Packs"].endswith(", 33 avoided") and "Avoided packs" not in rows
     assert dict(_facts({"mirror": {}, "teams": {}}))["Avoided packs"] == "None"
@@ -582,8 +585,15 @@ def test_the_identity_check_compares_what_a_preset_lays_down():
     assert M._norm([]) is None and M._norm(0) is None and M._norm(False) is None
     assert M._norm(True) is True and M._norm(1) == 1 and M._norm("0") == "0"
     assert M._norm(["b", "a"]) == ["a", "b"] and M._norm(["b", "a"], "buy") == ["b", "a"]
-    assert M._norm({"buy": ["b", "a"], "fuse": ["b", "a"], "card": ["z", "y"]}) == {
-        "buy": ["b", "a"], "fuse": ["a", "b"], "card": ["z", "y"]}
+    assert M._norm({"buy": ["b", "a"], "fuse": ["b", "a"], "card": ["z", "y"],
+                    "keep_fuse": ["b", "a"], "enhance2": []}) == {
+        "buy": ["b", "a"], "fuse": ["b", "a"], "card": ["z", "y"], "keep_fuse": ["a", "b"]}
+    # An emptied action list is a setting: the shop is left at once.
+    assert M._norm({"market_actions": {"normal": []}}) == {"market_actions": {"normal": []}}
+    assert M._norm({"market_actions": {}}) is None
+    assert M._norm({"market_actions": {"mao": ["fuse", "buy"]}}) != M._norm(
+        {"market_actions": {"mao": ["buy", "fuse"]}})
+
 
 def test_your_configs_load_and_save(page, monkeypatch):
     import gui_v2.settings as st

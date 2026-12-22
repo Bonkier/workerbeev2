@@ -1,4 +1,4 @@
-import numpy as np, cv2, random, time, os, platform, logging
+import numpy as np, cv2, random, time, os, logging
 from .paths import *
 from . import params as p
 from . import telemetry as tele
@@ -152,10 +152,9 @@ def _shim_get_conf(color_mode, template, image, region, method=None, **kwargs):
 
 
 def _shim_check(color_mode, template, image, region, conf, click, wait, error, **kwargs):
-    """Legacy LocateX.check(...) -> Verifier.click_when_found / wait_for."""
-    # Legacy semantics: wait==0 means "try once".
-    if not wait:
-        wait = 0.1
+    """Legacy LocateX.check(...) -> Verifier.click_when_found / wait_for.
+    Without a `wait` it is one look."""
+    wait = wait or 0
 
     verifier = _select_verifier(color_mode)
     method = kwargs.pop("method", None)
@@ -188,21 +187,7 @@ def _shim_check(color_mode, template, image, region, conf, click, wait, error, *
         )
     return result
 
-if platform.system() == "Windows":
-    from . import os_windows_backend as gui
-elif platform.system() == "Linux":
-    if os.environ.get("XDG_SESSION_TYPE") == "x11":
-        try:
-            from . import os_x11_backend as gui
-        except PermissionError as ex:
-            raise RuntimeError(
-                "Input device access denied on Linux. "
-                "Add your user to the 'input' group and re-login, or run with sufficient permissions."
-            ) from ex
-    else:
-        raise RuntimeError("Wayland is not supported. Use Plasma (X11).")
-else:
-    raise RuntimeError("Unsupported OS")
+from . import os_windows_backend as gui
 
 
 class StopExecution(Exception): pass
@@ -584,19 +569,17 @@ def pause(other_win=None):
     # Honor a pending stop up front, else clear()/wait() below would block
     # until the game window regains focus.
     if getattr(p, "stop_event", None) is not None and p.stop_event.is_set():
-        if hasattr(gui, "restore_mouse_settings"):
-            try:
-                gui.restore_mouse_settings()
-            except Exception:
-                pass
-        raise StopExecution
-
-    logging.info(f"Execution paused")
-    if hasattr(gui, "restore_mouse_settings"):
         try:
             gui.restore_mouse_settings()
         except Exception:
-            logging.exception("Failed to restore mouse settings during pause")
+            pass
+        raise StopExecution
+
+    logging.info(f"Execution paused")
+    try:
+        gui.restore_mouse_settings()
+    except Exception:
+        logging.exception("Failed to restore mouse settings during pause")
     if p.APP:
         QMetaObject.invokeMethod(p.APP, "to_pause", Qt.ConnectionType.QueuedConnection)
         p.pause_event.clear()
@@ -610,11 +593,10 @@ def pause(other_win=None):
 
 
 def close_limbus(error=None):
-    if hasattr(gui, "restore_mouse_settings"):
-        try:
-            gui.restore_mouse_settings()
-        except Exception:
-            logging.exception("Failed to restore mouse settings while closing")
+    try:
+        gui.restore_mouse_settings()
+    except Exception:
+        logging.exception("Failed to restore mouse settings while closing")
     if p.LIMBUS_NAME in gui.getActiveWindowTitle():
         gui.hotkey('alt', 'f4')
     if p.APP: QMetaObject.invokeMethod(p.APP, "stop_execution", Qt.ConnectionType.QueuedConnection)
@@ -623,19 +605,57 @@ def close_limbus(error=None):
     else: raise error
 
 
+_LOOK = 0.05        # between two looks at the screen while waiting
+
+
 def wait_while_condition(condition, action=None, interval=0.5, timer=20):
-    start_time = time.time()
+    """Wait while `condition` holds: False once it has for `timer` seconds.
+    The screen is looked at every _LOOK seconds, `action` is taken once per
+    `interval`."""
+    start_time = due = looked = time.time()
     while condition():
         # No input here, so the fail-safe never fires. Check stop_event
         # directly so Stop works during loading/connection idle loops.
         if getattr(p, "stop_event", None) is not None and p.stop_event.is_set():
             raise StopExecution
-        if time.time() - start_time > timer:
-            return False
-        if action:
-            action()
-        time.sleep(interval)
+        if looked >= due:
+            if time.time() - start_time > timer:
+                return False
+            if action:
+                action()
+            due = time.time() + interval
+        time.sleep(min(interval, _LOOK))
+        looked = time.time()
     return True
+
+
+def block_change(a, b) -> float:
+    """How much the 60 px block that changed the most changed between two
+    pictures of one place."""
+    if a.shape != b.shape:
+        return 255.0
+    h, w = a.shape[:2]
+    blocks = cv2.resize(cv2.absdiff(a, b), (max(1, w // 60), max(1, h // 60)),
+                        interpolation=cv2.INTER_AREA)
+    return float(blocks.max())
+
+
+def wait_still(*regions, timer, looks=3):
+    """Wait until `regions` have looked the same for `looks` looks in a row,
+    `timer` seconds at most. A small thing moving counts: it goes by the 60 px
+    block that changed the most. False when the time ran out."""
+    seen, same, start = None, 0, time.time()
+    while time.time() - start < timer:
+        shots = [screenshot(region=r) for r in regions]
+        if seen is not None and all(block_change(a, b) < 3 for a, b in zip(seen, shots)):
+            same += 1
+            if same >= looks:
+                return True
+        else:
+            same = 0
+        seen = shots
+        time.sleep(min(0.1, timer))
+    return False
 
 
 def _pinned(pins, pack, floor):
@@ -1026,20 +1046,48 @@ class LocateEdges(LocateGray):
         )
 
 
-def amplify(img, sigma_list=[15, 80, 250], alpha=0.1, beta=0.3, gamma=2.4):
+_BLUR_AXES = {}
+
+
+def _blur_axis(n, sigma):
+    """GaussianBlur's pass along an axis of `n` pixels as one matrix. With a
+    sigma this wide the kernel is several times the picture, and a product
+    does in a few ms what the kernel takes 100 for."""
+    key = (n, sigma)
+    if key not in _BLUR_AXES:
+        if len(_BLUR_AXES) > 60:
+            _BLUR_AXES.clear()
+        size = int(round(sigma * 8 + 1)) | 1             # cv2's own for floats
+        taps = cv2.getGaussianKernel(size, sigma, cv2.CV_64F).ravel()
+        at = np.abs(np.arange(n)[:, None] + np.arange(size) - size // 2)
+        at %= max(1, 2 * (n - 1))
+        at = np.where(at >= n, 2 * (n - 1) - at, at)     # mirrored at the edges
+        cells = (np.arange(n)[:, None] * n + at).ravel()
+        _BLUR_AXES[key] = np.bincount(
+            cells, weights=np.tile(taps, n), minlength=n * n
+        ).reshape(n, n).astype(np.float32)
+    return _BLUR_AXES[key]
+
+
+def amplify(img, sigma_list=(15, 80, 250), alpha=0.1, beta=0.3, gamma=2.4):
     """Multi-Scale Retinex. alpha blends original<->retinex, beta = brightness,
     gamma = final gamma correction."""
     lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
     l, a, b = cv2.split(lab)
     l_float = l.astype(np.float32) / 255.0
     msr = np.zeros_like(l_float)
-    
+    own = np.log(l_float + 1e-6)
+
     for sigma in sigma_list:
-        blurred = cv2.GaussianBlur(l_float, (0, 0), sigma)
-        msr += np.log(l_float + 1e-6) - np.log(blurred + 1e-6)
-    
+        if sigma < 40:
+            blurred = cv2.GaussianBlur(l_float, (0, 0), sigma)
+        else:
+            blurred = (_blur_axis(l_float.shape[0], sigma) @ l_float
+                       @ _blur_axis(l_float.shape[1], sigma).T)
+        msr += own - np.log(blurred + 1e-6)
+
     msr /= len(sigma_list)
-    
+
     l_msr = beta * msr
     l_result = alpha * l_msr + (1 - alpha) * l_float
     l_result = np.clip(l_result, 0, 1)
@@ -1066,6 +1114,7 @@ def is_grayscale(img, threshold=20):
 
 
 _COLOR_TPL_CACHE = {}
+_SIFT_TPL_CACHE = {}
 
 
 def _imread_color_cached(path):
@@ -1081,6 +1130,7 @@ class SIFTMatcher:  # only works at 1920x1080
     def __init__(self, image=None, region=(0, 0, 1920, 1080), **sift_params):
         self.region = region
         self.base_image = self._prepare_image(image, region)
+        self._params = tuple(sorted(sift_params.items()))
         self.sift = cv2.SIFT_create(**sift_params)
         self.kp_base, self.des_base = self.sift.detectAndCompute(self.base_image, None)
     
@@ -1119,15 +1169,26 @@ class SIFTMatcher:  # only works at 1920x1080
             return template
         else:
             raise TypeError(f"Unsupported template type: {type(template)}")
-    
+
+    def _template_features(self, template):
+        """(points, descriptors, shape) of `template`. A file's are kept: the
+        pack step looks for the same few dozen over and over."""
+        key = (template, self._params) if isinstance(template, str) else None
+        if key is not None and key in _SIFT_TPL_CACHE:
+            return _SIFT_TPL_CACHE[key]
+        image = SIFTMatcher._load_template(template)
+        kp, des = self.sift.detectAndCompute(image, None)
+        found = (np.float32([k.pt for k in kp]), des, image.shape)
+        if key is not None:
+            _SIFT_TPL_CACHE[key] = found
+        return found
+
     def _match_template(self, template, min_matches=40, inlier_ratio=0.25,
                         color_threshold=0.55):
         # Remember the path so the color gate below can load the BGR
         # template lazily (only candidates that pass the geometry gates).
         tpl_path = template if isinstance(template, str) else None
-        template = SIFTMatcher._load_template(template)
-
-        kp1, des1 = self.sift.detectAndCompute(template, None)
+        pts1, des1, shape = self._template_features(template)
 
         if des1 is None or self.des_base is None: return None
 
@@ -1136,7 +1197,7 @@ class SIFTMatcher:  # only works at 1920x1080
 
         if len(good) < min_matches: return None
 
-        src_pts = np.float32([kp1[m.queryIdx].pt for m in good]).reshape(-1, 1, 2)
+        src_pts = np.float32([pts1[m.queryIdx] for m in good]).reshape(-1, 1, 2)
         dst_pts = np.float32([self.kp_base[m.trainIdx].pt for m in good]).reshape(-1, 1, 2)
 
         try:
@@ -1150,7 +1211,7 @@ class SIFTMatcher:  # only works at 1920x1080
 
         if sum(matches_mask) < inlier_ratio * len(good): return None
 
-        h, w = template.shape
+        h, w = shape
         pts = np.float32([[0, 0], [0, h], [w, h], [w, 0]]).reshape(-1, 1, 2)
         dst = cv2.perspectiveTransform(pts, M)
 
@@ -1242,7 +1303,7 @@ class LocatePreset:
         elif len(args) != 0: raise ValueError("Invalid arguments")
         
         if len(args) != 0:
-            path = PTH[key.split('.')[0]]
+            path = PTH[template_key(key)]
             region = REG[region_key] if isinstance(region_key, str) else region_key
 
             params = self.params.copy()
@@ -1326,11 +1387,11 @@ def tap_center(name, region=(0, 0, 1920, 1080), tsize=(34, 16), wait=4.0,
         return False
     box = None
     _kw = {} if conf is None else {"conf": conf}
-    for _ in range(max(1, int(wait * 5))):
+    for _ in range(max(1, int(wait * 10))):
         box = cl.locate(PTH[name], region=region, **_kw)
         if box:
             break
-        time.sleep(0.2)
+        time.sleep(0.1)
     if not box:
         return False
     win_click(*gui.center(box), tsize=tsize)
@@ -1348,15 +1409,17 @@ def loading_halt():
     )
 
 def connection():
+    """Wait out the "connecting" mark: up to half a second for it, or for a
+    loading screen, to come up, then until it has gone."""
     wait_while_condition(
-        condition=lambda: not now.button("loading"),
+        condition=lambda: not (now.button("connecting") or now.button("loading")),
         timer=0.5,
         interval=0.1
     )
     wait_while_condition(
         condition=lambda: now.button("connecting"),
     )
-    
+
 
 class BaseAction:
     def execute(self, preset: LocatePreset, ver=None):

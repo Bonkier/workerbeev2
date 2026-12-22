@@ -114,6 +114,26 @@ def _avoided(m: dict) -> int:
     return len(seen)
 
 
+def _swaps(skill: dict) -> str:
+    """The skill swaps a preset sets: which sinners, which skills, how many
+    times and on which floors, or ""."""
+    from .run_config import floors_phrase, skip_floor_set
+    who = {}
+    for name in skill.get("active") or []:
+        caps = (skill.get("repeats") or {}).get(name) or {}
+        what = ", ".join("Skill %s to Skill %s x%d" % (k[0], k[-1], caps[k])
+                         for k in (skill.get("order") or {}).get(name) or []
+                         if caps.get(k))
+        if what:
+            who.setdefault(what, []).append(name)
+    if not who:
+        return ""
+    floors = set(range(1, 6)) - skip_floor_set(skill.get("skip_floors"))
+    text = "; ".join("%s: %s" % (", ".join(names), what)
+                     for what, names in who.items())
+    return text + ("" if len(floors) == 5 else ", on " + floors_phrase(floors))
+
+
 def _facts(preset: dict) -> list:
     """What the run does, as (label, value) pairs for the ledger: text, or
     a list of the art items a row shows instead (("grace", name),
@@ -151,14 +171,18 @@ def _facts(preset: dict) -> list:
     avoided = _avoided(m)
     facts.append(("Avoided packs", str(avoided) if avoided else "None"))
     tags = None
-    for key in ("market_gifts_hollow", "market_gifts_saikai", "market_gifts"):
+    for key in ("market_gifts_hollow", "market_gifts_saikai", "market_gifts_mao",
+                "market_gifts"):
         if key in m:
             tags = m[key]
             tags = tags() if callable(tags) else tags
             break
     tagged = _tagged(tags or {})
     facts.append(("Market", [("tagged", n, marks) for n, marks in tagged]
-                  if tagged else "Default behaviour"))
+                  if tagged else "Starter tags"))
+    swaps = _swaps(m.get("skill_replace") or {})
+    if swaps:
+        facts.append(("Skill swaps", swaps))
     return facts
 
 

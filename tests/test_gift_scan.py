@@ -56,7 +56,7 @@ def _naming(monkeypatch):
 def test_the_shelf_is_named_off_the_shop_and_handed_to_the_run_record(monkeypatch):
     frames = [np.zeros((482, 790, 3), np.uint8)]
     monkeypatch.setattr(S, "amplify", lambda img: img)
-    monkeypatch.setattr(S, "_market_scan", lambda image, reg, names: {"Blanket": (1000, 400)})
+    monkeypatch.setattr(S, "_market_scan", lambda image, reg, names, **k: {"Blanket": (1000, 400)})
     monkeypatch.setattr(S.LocateRGB, "try_locate",
                         lambda *a, **k: (_ for _ in ()).throw(S.gui.ImageNotFoundException()))
     monkeypatch.setattr(S, "_badge_level", lambda crop, comp=1.0: 2)     # the ++ badge

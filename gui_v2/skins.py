@@ -105,8 +105,8 @@ def set_skin(skin: str):
 
 
 def _rebrand_running_app():
-    """Swap the sidebar brand between the voxel mark and the v2 icon+labels
-    without a restart. MainUI owns the widgets; ask it to rebuild."""
+    """Bring the sidebar brand and every seasonal title up to date without a
+    restart: each widget that carries one has a rebuild_brand()."""
     try:
         from PySide6.QtWidgets import QApplication
     except Exception:

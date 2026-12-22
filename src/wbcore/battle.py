@@ -183,15 +183,16 @@ def find_skill3(background, known_rgb, threshold=40, min_pixels=10, max_pixels=1
     return filtered
 
 def select_team():
-    time.sleep(1)
-
     # Team-select status = the run's primary affinity. SAIKAI exposes this
     # as a user override (defaults stay Poise/Rupture via p.TEAM[0]).
     affinity = p.TEAM[0].lower()
     idx = p.NAME_ORDER
-    if not p.DUPLICATES and LocateGray.check(PTH[f"{affinity}_current"], region=REG["current_team"], conf=0.92, method=cv2.TM_SQDIFF_NORMED, wait=False):
+    current = lambda: not p.DUPLICATES and LocateGray.check(
+        PTH[f"{affinity}_current"], region=REG["current_team"], conf=0.92,
+        method=cv2.TM_SQDIFF_NORMED, wait=False)
+    if wait_while_condition(lambda: not current(), interval=0.1, timer=1):
         return
-    
+
     win_moveTo(196, 480)
     for _ in range(3):
         if now_rgb.button("arrow", conf=0.7):
@@ -266,6 +267,89 @@ def _gold_peaks(tpl_key, region, thr):
 _SWAP_CARD_DX = -80
 _SWAP_CARD_DY = 90
 
+# IDs the swap never picks, by the name on their card. Wedge Office Fixer is
+# a pair: picked for Don Quixote or Sinclair, it goes on both.
+_SWAP_NEVER = {"wedgeoffice": "Wedge Office Fixer"}
+
+
+def _slot_region(slot):
+    return (_SQUAD_X[slot % 6] - 12, _SQUAD_Y[slot // 6] - 12, 64, 84)
+
+
+def _slot_badge(slot, *kinds):
+    """The energy badge a team slot shows, (kind, x, y, conf) of the first of
+    `kinds` that reads; None while the ID list covers the team screen."""
+    for kind in kinds or ("maxenergy", "zeroenergy"):
+        peaks = _gold_peaks(kind, _slot_region(slot), 0.60)
+        if peaks:
+            return (kind,) + peaks[0]
+    return None
+
+
+def _never_picked(x, y):
+    """The name of _SWAP_NEVER on the card with its energy badge at (x, y)."""
+    for key, name in _SWAP_NEVER.items():
+        if _gold_peaks(key, (x - 150, y + 125, 170, 60), 0.70):
+            return name
+    return None
+
+
+def _listed_five(timer):
+    """The best +5 card of the open ID list, once two looks in a row have it
+    at the same place. The badges of the team screen behind the list, where a
+    swapped sinner wears +5 too, lie in its slots and are left out."""
+    slots = [_slot_region(i) for i in range(12)]
+    last, passed = [], set()
+    deadline = time.time() + timer
+    while True:
+        peaks = [pk for pk in _gold_peaks("maxenergy", (250, 150, 1450, 760), 0.65)
+                 if not any(x <= pk[0] < x + w and y <= pk[1] < y + h
+                            for x, y, w, h in slots)]
+        for pk in peaks:
+            if not any(abs(pk[0] - q[0]) <= 3 and abs(pk[1] - q[1]) <= 3 for q in last):
+                continue
+            name = _never_picked(pk[0], pk[1])
+            if not name:
+                return pk
+            if name not in passed:
+                passed.add(name)
+                logging.info("Squad swap: %s passed over, it would change a "
+                             "second sinner.", name)
+        if time.time() >= deadline:
+            return None
+        last = peaks
+        time.sleep(0.12)
+
+
+def _swap_slot(slot, zx, zy, zc) -> bool:
+    """One 0-energy ID swapped for a +5 one, tried once more when the team
+    screen still shows its +0 afterwards."""
+    for _ in range(2):
+        logging.info("Squad swap: slot %d shows +0 (%.2f) at (%d,%d) - opening ID list.",
+                     slot, zc, zx, zy)
+        win_click(zx, zy)
+        # The list is up once it covers the badge that was clicked.
+        wait_while_condition(lambda: _slot_badge(slot, "zeroenergy"),
+                             interval=0.1, timer=1.2)
+        five = _listed_five(1.8)
+        if five:
+            fx, fy, fc = five
+            cx, cy = fx + _SWAP_CARD_DX, fy + _SWAP_CARD_DY
+            logging.info("Squad swap: slot %d -> +5 (%.2f) badge(%d,%d) card(%d,%d) - equipping.",
+                         slot, fc, fx, fy, cx, cy)
+            win_click(cx, cy)
+            time.sleep(0.35)
+        else:
+            logging.info("Squad swap: slot %d - no +5 found in ID list, leaving it.", slot)
+        gui.press("esc")
+        # The list has gone once the slot shows a badge again.
+        wait_while_condition(lambda: not _slot_badge(slot), interval=0.1, timer=1.2)
+        shows = _slot_badge(slot)
+        if not five or not shows or shows[0] != "zeroenergy":
+            return bool(five)
+        logging.info("Squad swap: slot %d still shows +0; once more.", slot)
+    return False
+
 
 def squad_swap():
     """At the squad screen, swap every non-excluded 0-energy ID for a +5 one.
@@ -276,54 +360,21 @@ def squad_swap():
     if "zeroenergy" not in PTH or "maxenergy" not in PTH:
         logging.warning("Squad swap: energy templates missing from PTH - skipping.")
         return
-    time.sleep(0.4)
     excluded = set(getattr(p, "SWAP_EXCLUDE", []) or [])
+    slots = [i for i in range(12) if i not in excluded]
     logging.info("Squad swap start (excluding sinner slots %s)",
                  sorted(excluded))
-    swapped = 0
-    poll_interval = 0.12
-    open_timeout = 1.8
-    close_timeout = 1.2
-    for slot in range(12):
-        if slot in excluded:
-            continue
-        bx, by = _SQUAD_X[slot % 6], _SQUAD_Y[slot // 6]
-        zero = _gold_peaks("zeroenergy", (bx - 12, by - 12, 64, 84), 0.60)
-        if not zero:
-            continue   # this slot's equipped ID already has energy
-        zx, zy, zc = zero[0]
-        logging.info("Squad swap: slot %d shows +0 (%.2f) at (%d,%d) - opening ID list.",
-                     slot, zc, zx, zy)
-        win_click(zx, zy)
-        # Let the clicked sinner's ID list open before reading +5. Otherwise the
-        # poll instantly locks onto other sinners' +5 starlight badges still on
-        # the team screen (a SAIKAI team starts with +5 IDs; after the first swap
-        # the swapped sinner shows +5 too), and we'd click the wrong card.
-        time.sleep(0.8)
-        five = []
-        deadline = time.time() + open_timeout
-        while time.time() < deadline:
-            five = _gold_peaks("maxenergy", (250, 150, 1450, 760), 0.65)
-            if five:
-                break
-            time.sleep(poll_interval)
-        if five:
-            fx, fy, fc = five[0]
-            cx, cy = fx + _SWAP_CARD_DX, fy + _SWAP_CARD_DY
-            logging.info("Squad swap: slot %d -> +5 (%.2f) badge(%d,%d) card(%d,%d) - equipping.",
-                         slot, fc, fx, fy, cx, cy)
-            win_click(cx, cy)
-            time.sleep(0.35)
-            swapped += 1
-        else:
-            logging.info("Squad swap: slot %d - no +5 found in ID list, leaving it.", slot)
-        gui.press("esc")
-        deadline = time.time() + close_timeout
-        while time.time() < deadline:
-            if not _gold_peaks("maxenergy",
-                                      (250, 150, 1450, 760), 0.65):
-                break
-            time.sleep(poll_interval)
+    # The sinners to swap, off the whole team screen: two reads that agree.
+    zeros, seen = {}, None
+    deadline = time.time() + 1.5
+    while time.time() < deadline:
+        zeros = {i: _slot_badge(i, "zeroenergy") for i in slots}
+        shown = [i for i in slots if zeros[i]]
+        if shown == seen:
+            break
+        seen = shown
+        time.sleep(0.2)
+    swapped = sum(_swap_slot(i, *zeros[i][1:]) for i in slots if zeros[i])
     logging.info("Squad swap done - %d sinner(s) swapped.", swapped)
 
 
@@ -606,6 +657,9 @@ def fight(lux=False):
     elif p.RUN_SCRIPT == "hollow":
         from .hollow import begin_battle
         begin_battle()
+    elif p.RUN_SCRIPT == "mao":
+        from .mao import begin_battle, chains_by_hand, win_rate_turn
+        begin_battle()
     while True:
         ck = False
         if loc.button("winrate", wait=1):
@@ -618,6 +672,8 @@ def fight(lux=False):
                 is_focused = False
                 logging.info("Encounter type: NON-FOCUSED (skill chain)")
                 if lux or p.WINRATE: raise gui.ImageNotFoundException
+                if p.RUN_SCRIPT == "mao" and not chains_by_hand():
+                    raise gui.ImageNotFoundException
                 background = screenshot(region=(round(gear_start[0] + 100), 775, round(gear_end[0] - gear_start[0] - 200), 10))
 
                 if p.RUN_SCRIPT == "saikai_ryoshu":
@@ -721,6 +777,8 @@ def fight(lux=False):
                         chain_turn(None, None)
                     else:
                         focused_turn()
+                elif p.RUN_SCRIPT == "mao":
+                    win_rate_turn(is_focused)
                 else:
                     gui.press("p", 1, 0.1)
                     time.sleep(0.5)
@@ -784,6 +842,8 @@ def fight(lux=False):
                              "battles lost: %d)", attempts + 1, p.RUN_BATTLES_LOST)
                 if p.RUN_SCRIPT == "hollow":
                     p.HOLLOW_TURN = 0
+                elif p.RUN_SCRIPT == "mao":
+                    begin_battle()
 
         for i in exit_if:
             if now.button(i):
@@ -799,7 +859,7 @@ def fight(lux=False):
         
         if now.button("pause"):
             ck = True
-            time.sleep(1)
+            wait_while_condition(lambda: now.button("pause"), interval=0.1, timer=1)
         else:
             time.sleep(0.2)
         

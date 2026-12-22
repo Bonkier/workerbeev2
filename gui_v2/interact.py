@@ -18,6 +18,8 @@ mouse events, so hit-testing is unchanged.
 Everything is square and stepped rather than soft, to match the skin.
 """
 
+from contextlib import contextmanager
+
 from PySide6.QtCore import (
     Property, QEasingCurve, QEvent, QObject, QPropertyAnimation, Qt,
 )
@@ -200,3 +202,18 @@ def install(app):
         return
     _watcher = _Watcher(app)
     app.installEventFilter(_watcher)
+
+
+@contextmanager
+def paused():
+    """Lift the filter while a large tree of widgets is built: none of it
+    is on screen to hover yet, and each construction event would otherwise
+    cross into Python for nothing."""
+    app = _watcher.parent() if _watcher is not None else None
+    if app is not None:
+        app.removeEventFilter(_watcher)
+    try:
+        yield
+    finally:
+        if app is not None:
+            app.installEventFilter(_watcher)

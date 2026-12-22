@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Splash-screen init worker + update workers. Update workers run
-gui_v2.updater on a QThread and reshape progress callbacks into signals."""
+"""Update workers: gui_v2.updater run on a QThread, its progress callbacks
+reshaped into signals."""
 
 import time
 import traceback
@@ -8,34 +8,6 @@ import traceback
 from PySide6.QtCore import QObject, QThread, Signal
 
 from . import updater
-
-
-class InitWorker(QObject):
-    """Owned by an InitThread - don't construct directly."""
-
-    progress = Signal(str, int)       # status, percent 0-100
-    finished = Signal(bool, str)      # (ok, error_message_if_any)
-
-    # Placeholder pacing until real heavy steps are wired up.
-    _DEMO_STEP_DELAY = 0.6
-
-    def run(self):
-        try:
-            steps = [
-                ("Loading paths",          12),
-                ("Loading configuration",  30),
-                ("Preparing UI theme",     48),
-                ("Warming up image cache", 70),
-                ("Opening input bridge",   88),
-                ("Ready",                  100),
-            ]
-            for status, pct in steps:
-                self.progress.emit(status, pct)
-                time.sleep(self._DEMO_STEP_DELAY)
-            self.finished.emit(True, "")
-        except Exception as exc:
-            tb = traceback.format_exc()
-            self.finished.emit(False, f"{type(exc).__name__}: {exc}\n{tb}")
 
 
 class UpdateCheckWorker(QObject):
@@ -133,14 +105,14 @@ class UpdateApplyWorker(QObject):
 
 
 class InitThread(QThread):
-    """Runs whichever worker is passed (defaults to InitWorker)."""
+    """Runs the worker it is given on its own thread."""
 
     progress = Signal(str, int)
     finished_init = Signal(bool, str)
 
-    def __init__(self, parent=None, worker: QObject | None = None):
+    def __init__(self, parent, worker: QObject):
         super().__init__(parent)
-        self._worker = worker if worker is not None else InitWorker()
+        self._worker = worker
         self._worker.moveToThread(self)
         self.started.connect(self._worker.run)
         self._worker.progress.connect(self.progress.emit)

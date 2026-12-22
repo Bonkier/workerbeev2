@@ -1,4 +1,4 @@
-import os, sys, platform
+import os, sys
 
 
 def _patch_cv2_imread() -> None:
@@ -60,13 +60,18 @@ def collect_png_paths(base_dir):
     return path_dict
 
 PTH = collect_png_paths(ASSETS_DIR)
+
+
+def template_key(name):
+    """PTH's key for a template name: the name itself when a file carries it
+    (`ps_S.E.A.`), else the part before its first dot (`Confirm.1`)."""
+    return name if name in PTH else name.split(".")[0]
+
+
 import logging as _logging
 _logging.getLogger(__name__).info("PTH loaded: %d templates from %s", len(PTH), ASSETS_DIR)
 
-if platform.system() == "Windows":
-    ICON = os.path.join(BASE_PATH, "app_icon.ico")
-else:
-    ICON = os.path.join(BASE_PATH, "ImageAssets", "app.png")
+ICON = os.path.join(BASE_PATH, "app_icon.ico")
 
 # regions for some buttons
 REG = {
@@ -88,6 +93,7 @@ REG = {
     "victory"        : (1426,  116,  366,  184),
     "defeat"         : (1426,  116,  366,  184),
     "GiveUp"         : ( 420,  790,  330,   54),
+    "ToWindow"       : ( 790,  786,  342,   64),
     "Confirm.0"      : ( 816,  657,  471,  197),
     "ServerError"    : ( 651,  640,  309,  124),
     "EventEffect"    : ( 710,  215,  507,   81),
@@ -100,7 +106,6 @@ REG = {
     "out_of_fuel"    : ( 750,  150,  424,   66),
     # regions not binded to an image
     "money!"         : (1526,   52,   80,   30),
-    "gifts!"         : (1173,  324,  129,  125),
     "selected!"      : (1682,  855,   30,   42),
 
     # battle.py
@@ -154,6 +159,7 @@ REG = {
     "alldead"        : ( 261, 1019, 1391,   41),
     "suicide"        : ( 756,  233,  437,  121),
     "forfeit"        : ( 740,  547,  151,  208),
+    "MapMenu"        : (1795,   15,  110,  110),
     "directions"     : ( 508,  130,  200,  800),
     "directions_init": ( 813,  130,  200,  800),
     "secretEncounter": (1595,  767,  183,  100),
@@ -163,6 +169,7 @@ REG = {
     "lvl"            : ( 950,  151,   40,   52),
     "PackChoice"     : (1757,  126,  115,  116),
     "PackPull"       : (  40,  440,  440,  200),
+    "PackMenu"       : (1750,   10,  130,  120),
     "hardDifficulty" : ( 893,  207,  115,   44),
 
     # shop.py
@@ -170,8 +177,6 @@ REG = {
     "supershop"      : ( 275,  158,  220,   55),
     "sell"           : ( 776,  118,  127,   70),
     "notSelected"    : (1209,  435,  153,  140),
-    "fusion_available":( 928,  304,  300,   82),
-    "fuse_shelf_top" : ( 920,  364,  790,  150),
     "fuse_shelf_peak": ( 920,  304,  790,  150),
     "gifts_owned"    : ( 920,  304,  790,  210),
     "fuse_shelf"     : ( 920,  295,  790,  482),
@@ -230,35 +235,6 @@ SINNERS = {
     "OUTIS"     : (1144, 523, 188, 270),
     "GREGOR"    : (1343, 523, 188, 270)
 }
-
-WORDLESS = {
-    0:  {"name": "falsehalo",           "state": 3, "tier": 4},
-    1:  {"name": "pieceofrelationship", "state": 3, "tier": 4},
-    2:  {"name": "carmilla",            "state": 3, "tier": 2},
-    3:  {"name": "investigatorbadge",   "state": 3, "tier": 2},
-    4:  {"name": "ancienteffigy",       "state": 2, "tier": 4},
-    5:  {"name": "faith",               "state": 2, "tier": 4},
-    6:  {"name": "kimjihoon",           "state": 2, "tier": 4},
-    7:  {"name": "grandwelcome",        "state": 2, "tier": 3},
-    8:  {"name": "illusoryhunt",        "state": 2, "tier": 3},
-    9:  {"name": "prestigecard",        "state": 2, "tier": 3},
-    10: {"name": "rustycoin",           "state": 2, "tier": 3},
-    11: {"name": "specialcontract",     "state": 2, "tier": 3},
-    12: {"name": "blessing",            "state": 2, "tier": 3},
-    13: {"name": "tango",               "state": 2, "tier": 3},
-    14: {"name": "childwithinflask",    "state": 2, "tier": 2},
-    15: {"name": "coffeecranes",        "state": 2, "tier": 2},
-    16: {"name": "motheclipse",         "state": 2, "tier": 2},
-    17: {"name": "goldenurn",           "state": 2, "tier": 2},
-    18: {"name": "homeward",            "state": 2, "tier": 2},
-    19: {"name": "oracle",              "state": 2, "tier": 2},
-    20: {"name": "painkiller",          "state": 2, "tier": 2},
-    21: {"name": "hammer",              "state": 2, "tier": 2},
-    22: {"name": "lithograph",          "state": 2, "tier": 1},
-    23: {"name": "phlebotomypack",      "state": 2, "tier": 1},
-}
-
-WORDLESS_MAP = {v["name"]: v["tier"] for v in WORDLESS.values()}
 
 PACKS = {
     'TheForgotten'                : ((1,), (1,)),

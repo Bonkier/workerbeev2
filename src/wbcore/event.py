@@ -27,38 +27,35 @@ _CHECK_RING_HSV_HI = (30, 255, 255)
 _CHECK_RING_MIN = 120     # orange band pixels that count as "selected"
 
 
-# The sinner row slides up into place when the check screen opens. Scanned
-# mid-animation the labels sit BELOW the band (~y 980 vs the settled ~927),
-# so every template misses and the pick falls back to whatever the sweep can
-# see. Wait for the band to stop changing first.
+# The sinner row slides up into place a moment after the check screen has
+# opened. Until it comes the band is empty and just as still, and read while
+# it slides its labels sit below the band (y 980 against 927).
 _ROW_SETTLE_TIMEOUT = 3.0
-_ROW_SETTLE_INTERVAL = 0.15
+_ROW_SETTLE_INTERVAL = 0.1
 _ROW_SETTLE_THRESH = 3.0
 
 
-def _wait_for_check_row():
-    """Block until the odds band stops changing (row finished animating in),
-    capped at _ROW_SETTLE_TIMEOUT. Returns True if it settled."""
+def _read_check_row(scan):
+    """The odds labels `scan` finds once the row is there and stands still;
+    what it finds after _ROW_SETTLE_TIMEOUT otherwise."""
     start = time.time()
-    last = None
-    stable = 0
+    last, stable = None, 0
     while time.time() - start < _ROW_SETTLE_TIMEOUT:
-        try:
-            cur = np.asarray(screenshot(region=REG["probs"]), dtype=np.int16)
-        except Exception:
-            return False
-        if last is not None and cur.shape == last.shape:
-            if float(np.mean(np.abs(cur - last))) < _ROW_SETTLE_THRESH:
-                stable += 1
-                if stable >= 2:
-                    return True
-            else:
-                stable = 0
+        cur = screenshot(region=REG["probs"])
+        if (last is not None and cur.shape == last.shape
+                and float(cv2.absdiff(cur, last).mean()) < _ROW_SETTLE_THRESH):
+            stable += 1
+            if stable >= 2:
+                hits = scan()
+                if any(hits.values()):
+                    return hits
+        else:
+            stable = 0
         last = cur
         time.sleep(_ROW_SETTLE_INTERVAL)
-    logging.info("Event check: odds row still moving after %.1fs - scanning "
-                 "anyway.", _ROW_SETTLE_TIMEOUT)
-    return False
+    logging.info("Event check: no still row of labels within %.1fs - going by "
+                 "what is there.", _ROW_SETTLE_TIMEOUT)
+    return scan()
 
 
 def _label_scores(cx, cy, half_w=70):
@@ -291,18 +288,7 @@ def event():
                                            for v in suppress[very])]
                 return hits
 
-            # Let the row finish sliding in before reading any label.
-            _wait_for_check_row()
-            hits = _scan_labels()
-            if not any(hits.values()):
-                # A settled row always carries labels, so an empty read means
-                # the row was still moving (they render ~50px lower mid-slide).
-                # One more settle + rescan before falling back to the sweep.
-                logging.info("Event check: no labels on the first read - "
-                             "waiting for the row and rescanning.")
-                time.sleep(0.6)
-                _wait_for_check_row()
-                hits = _scan_labels()
+            hits = _read_check_row(_scan_labels)
             logging.info("Event check: label hits %s.",
                          {pr: len(hits[pr]) for pr in PROBS})
             # Best-tier-first candidates. Each click is VERIFIED against the

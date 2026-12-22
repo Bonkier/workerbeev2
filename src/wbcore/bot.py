@@ -8,9 +8,10 @@ from .pack import pack
 from .move import move
 from .grab import grab_card, grab_EGO, confirm, get_adversity
 from .shop import (shop, finish_gift_scan, late_gift_scan, snapshot_runwide,
-                   start_skill_swaps)
+                   start_skill_swaps, take_run_tags)
 from .lux import grind_lux, check_enkephalin
 from .teams import TEAMS, HARD
+from . import starter_gifts
 from .utils import params as p
 from .utils import envcheck
 from .utils import telemetry as tele
@@ -274,15 +275,49 @@ def _hit_is_gift(box, path) -> bool:
     return False
 
 
-def _find_and_click_gift(path, max_scrolls=6):
-    """Match the gift thumbnail in the grid, scrolling down until found."""
-    for attempt in range(max_scrolls + 1):
+def _gift_ringed(box) -> bool:
+    """Whether the cell of a gift wears the gold ring of a picked one."""
+    x, y, w, h = [int(round(v)) for v in box]
+    cell = screenshot(region=(x - 16, y - 16, w + 32, h + 32))
+    if cell.shape[:2] != (h + 32, w + 32):
+        cell = cv2.resize(cell, (w + 32, h + 32))
+    gold = cv2.inRange(cv2.cvtColor(cell, cv2.COLOR_BGR2HSV),
+                       (8, 150, 170), (30, 255, 255))
+    gold[12:-12, 12:-12] = 0
+    # 0.03 of the band is gold on a gift not picked, 0.16 on a picked one.
+    return np.count_nonzero(gold) >= 0.09 * (gold.size - (w + 8) * (h + 8))
+
+
+def _pick_gift(box) -> bool:
+    """Click a gift of the grid until it wears its ring. False when it will
+    not: the game takes no gift the Starlight does not cover."""
+    for _ in range(3):
+        if _gift_ringed(box):
+            return True
+        win_click(*gui.center(box), tsize=(34, 34))
+        if wait_while_condition(lambda: not _gift_ringed(box), interval=0.1,
+                                timer=1.2):
+            return True
+    logging.warning("gift search: the gift at (%d, %d) was not taken; too "
+                    "little Starlight for it?", *gui.center(box))
+    return False
+
+
+def _find_and_click_gift(path, max_scrolls=6, wait=0.0):
+    """Match the gift thumbnail in the grid, `wait` seconds long as it is,
+    then scrolling down until found. None when it is there but not taken."""
+    start = time.time()
+    attempt = 0
+    while attempt <= max_scrolls:
         box = LocateRGB.locate(path, region=_GIFT_GRID_REGION, conf=_GIFT_CONF)
         if box and _hit_is_gift(box, path):
-            win_click(*gui.center(box), tsize=(34, 34))
-            return True
+            return True if _pick_gift(box) else None
+        if time.time() - start < wait:
+            time.sleep(0.1)
+            continue
         if attempt < max_scrolls:
             _gift_scroll(-3)
+        attempt += 1
     return False
 
 
@@ -313,7 +348,7 @@ def gift_search(targets):
                        if n in PTH],
                    region=_FULL_SCREEN, note="EGO Gift Search menu not detected")
         return 0
-    time.sleep(0.5)
+    time.sleep(0.2)
     # Group by keyword so same-keyword picks share one tab click; order kept.
     picks.sort(key=lambda x: x[1]["keyword"])
     selected = 0
@@ -326,12 +361,13 @@ def gift_search(targets):
                 logging.warning("gift search: keyword tab '%s' not found; skipping '%s'.", kw, name)
                 continue
             current_kw = kw
-            time.sleep(0.7)
-        # Straight to the gift when it is already on screen; the scroll
-        # reset and the top-down scan only when it is not.
-        found = (_find_and_click_gift(info["path"], max_scrolls=0)
-                 or (_gift_scroll(12) or _find_and_click_gift(info["path"])))
-        if not found:
+        # Straight to the gift once its tab shows it; the scroll reset and
+        # the top-down scan only when it does not.
+        found = _find_and_click_gift(info["path"], max_scrolls=0, wait=1.0)
+        if found is False:
+            _gift_scroll(12)
+            found = _find_and_click_gift(info["path"])
+        if found is False:
             # Upstream never reads the tab: it clicks the spot once the
             # header shows. The same here when the template click gave a
             # grid without the gift.
@@ -343,7 +379,7 @@ def gift_search(targets):
             selected += 1
             taken.append(name)
             logging.info("gift search: selected '%s' (%s).", name, kw)
-        else:
+        elif found is False:
             logging.warning("gift search: '%s' not found in the '%s' grid.", name, kw)
             _diag_once("gift_" + "".join(c for c in name if c.isalnum())[:24],
                        advise="the gift '%s' was not found on the '%s' tab." % (name, kw),
@@ -352,18 +388,29 @@ def gift_search(targets):
                        note="gift '%s' not found on the '%s' tab" % (name, kw))
     if selected:
         tap_center("searchselect", tsize=(46, 18), wait=3)
-        _leave_gift_menu()
-        p.RUN_HELD = set(getattr(p, "RUN_HELD", None) or ()) | set(taken)
-    else:
-        # Nothing selected: back out of the overlay so the run isn't stuck on it.
-        logging.warning("gift search: nothing selected; backing out of the overlay.")
-        win_click(145, 68, tsize=(20, 20))   # top-left back arrow
-        time.sleep(0.6)
+        if _leave_gift_menu() or not _gift_menu_up():
+            p.RUN_HELD = set(getattr(p, "RUN_HELD", None) or ()) | set(taken)
+        else:
+            logging.warning("gift search: Select did not take the picks.")
+            selected = 0
     logging.info("gift search: %d/%d gift(s) selected.", selected, len(picks))
+    if not selected:
+        _skip_gift_search()
     return selected
 
 
-_ARCHETYPE_ROWS_Y = (395, 549, 703)
+def _skip_gift_search():
+    """Leave the EGO Gift Search with nothing taken. Its arrow leads back to
+    the starter screen, where the gift chosen there still stands; the start
+    goes on from it with the search switched off. Refuse Gift is for a menu
+    the arrow does not close."""
+    p.GIFT_SEARCH_OVER = True
+    logging.warning("gift search: nothing taken; the run starts without it.")
+    win_click(145, 68, tsize=(20, 20))
+    if wait_while_condition(_gift_menu_up, interval=0.1, timer=2):
+        return
+    if now_click.button("refuse"):
+        _leave_gift_menu()
 
 
 def _starter_pick():
@@ -376,7 +423,6 @@ def _starter_pick():
         from .hollow import STARTING_GIFT
         if name == STARTING_GIFT:
             return None, None           # the run's own gift, found its own way
-    from . import starter_gifts
     team = TEAMS.get(starter_gifts.keyword_of(name).upper())
     if team is None:
         logging.warning("Starter gift: %s is not on the archetype screen; "
@@ -385,11 +431,62 @@ def _starter_pick():
     return team, name
 
 
+def _list_keyword(team):
+    """The team keyword's gifts listed on the archetype screen. A start begun
+    over finds them there, and a click on the chosen keyword changes nothing
+    then, so what the screen lists decides and not a change of it."""
+    keyword, spot = team["checks"][0], team["checks"][2]
+    for _ in range(3):
+        if starter_gifts.keyword_listed() == keyword:
+            return
+        ClickAction(spot).execute(try_click)
+        if wait_while_condition(lambda: starter_gifts.keyword_listed() != keyword,
+                                interval=0.1, timer=3):
+            return
+    shown = starter_gifts.keyword_listed()
+    if shown:
+        raise RuntimeError("the archetype screen lists the %s gifts, not the "
+                           "%s ones" % (shown, keyword))
+    logging.warning("Starter gift: the %s gifts do not read; going by their "
+                    "usual rows.", keyword)
+
+
+def _take_row(row):
+    """One of the listed gifts chosen, unless it already is."""
+    for _ in range(3):
+        if starter_gifts.row_taken(row):
+            return
+        before = screenshot(region=REG["selected!"])
+        ClickAction((1239, starter_gifts.ROWS_Y[row])).execute(try_click)
+        if wait_while_condition(
+                lambda: not (starter_gifts.row_taken(row)
+                             or _region_changed(before, REG["selected!"])),
+                interval=0.1, timer=2):
+            return
+    logging.warning("Starter gift: row %d did not take; going on with what is "
+                    "chosen.", row + 1)
+
+
+def _confirm_starter():
+    """Select, until the game has it: it connects, shows the gift over the
+    screen or is on the gift search. The next steps cannot tell a Select the
+    game dropped from one still on its way."""
+    for n in range(4):
+        ClickAction((1624, 882)).execute(try_click)
+        if wait_while_condition(
+                lambda: (now.button("refuse") and not now.button("connecting")
+                         and not _gift_menu_up()),
+                interval=0.1, timer=3):
+            return
+        logging.info("Starter gift: Select did not take (click %d/4).", n + 1)
+    raise RuntimeError("the archetype screen stayed up after Select")
+
+
 def _select_archetype_gifts(team=None, row=None):
     """Starter-gift selection on the archetype screen. A pick made under
-    BUILD > Starting gifts has its own keyword clicked, whatever the team,
+    BUILD > Starting gifts has its own keyword listed, whatever the team,
     and is taken from the row its art is on. Without one, `team` (the run's
-    own by default) has its keyword clicked and `row`, an index or a
+    own by default) has its keyword listed and `row`, an index or a
     callable run once that keyword's gifts show, or else the team's usual
     row, is taken. Star Shower adds a second gift, Perfected Possibility a
     third."""
@@ -397,9 +494,8 @@ def _select_archetype_gifts(team=None, row=None):
     if picked is not None:
         team, row = picked, None
     team = team or p.GIFTS[0]
-    ClickAction(team["checks"][2], ver="gifts!").execute(try_click)
+    _list_keyword(team)
     if pick:
-        from . import starter_gifts
         row = starter_gifts.find_row(pick)
         if row is None:
             logging.warning("Starter gift: %s not seen among the %s gifts; "
@@ -409,11 +505,9 @@ def _select_archetype_gifts(team=None, row=None):
         row = row()
     if row is None:
         row = team["checks"][5]
-    from .starter_gifts import rows_taken
-    rows = rows_taken(row, p.BUFF[3], p.BUFF[9])
-    for i in sorted(set(rows)):
-        ClickAction((1239, _ARCHETYPE_ROWS_Y[i]), ver="selected!").execute(try_click)
-    ClickAction((1624, 882)).execute(try_click)
+    for i in sorted(set(starter_gifts.rows_taken(row, p.BUFF[3], p.BUFF[9]))):
+        _take_row(i)
+    _confirm_starter()
 
 
 _FULL_SCREEN = (0, 0, 1920, 1080)
@@ -429,6 +523,8 @@ def _leave_gift_menu(timer=8.0) -> bool:
     while time.time() - start < timer:
         if now.button("loading") or now.button("PackChoice"):
             return True
+        if now.button("connecting"):
+            start = time.time()
         if time.time() - pressed >= 0.3:
             if now_click.button("starlightConfirm"):
                 pressed = time.time()
@@ -457,7 +553,10 @@ def _starter_get_dialog(timer=3.0) -> bool:
 def _starting_gift_targets():
     """The gifts the EGO Gift Search looks for on this run, up to three:
     the picks as the picker holds them, whatever the run. A scripted run's
-    own gifts are put there when the run is picked, and are the user's."""
+    own gifts are put there when the run is picked, and are the user's.
+    None once a search of this attempt took nothing."""
+    if p.GIFT_SEARCH_OVER:
+        return []
     targets = [str(n) for n in (getattr(p, "GIFT_SEARCH", None) or [])]
     if p.RUN_SCRIPT == "hollow":
         from .hollow import STARTING_GIFT
@@ -504,7 +603,7 @@ def dungeon_start() -> bool:
     ACTIONS = [
         Action("Drive"),
         Action("MD", ver="Start"),
-        lambda: time.sleep(1.4),
+        lambda: wait_still(REG["Start"], REG["infinite_off"], timer=1.4),
         lambda: win_click(1588, 567) if p.EXTREME and now_rgb.button("infinite_off") else None,
         Action("Start", retries=0),
         Action("enterInvert", ver="connecting"),
@@ -514,7 +613,9 @@ def dungeon_start() -> bool:
         select_team,
         squad_swap,   # swap 0-energy IDs for +5 before confirming (opt-in)
         lambda: try_click.button("ConfirmTeam"),
-        lambda: time.sleep(0.5),
+        lambda: wait_while_condition(
+            lambda: not (now.button("ConfirmInvert") or now.button("enterBonus")),
+            interval=0.1, timer=1),
         # ConfirmInvert in a retry loop; a one-shot click missed if the dialog
         # was mid-render (especially after squad_swap's animation lag).
         lambda: wait_while_condition(
@@ -549,6 +650,8 @@ def dungeon_start() -> bool:
         try:
             if now_click.button("resume"):
                 wait_while_condition(lambda: now.button("Start"), timer=5)
+            if _claim_earlier_reward():
+                continue
             matched_key = None
             if _gift_menu_up():
                 # The menu is up without the chain having come through its
@@ -560,8 +663,7 @@ def dungeon_start() -> bool:
                 logging.info("dungeon_start: the EGO Gift Search menu is open; "
                              "searching from it (%d/5).", failed)
                 if not gift_search(_starting_gift_targets()) and _gift_menu_up():
-                    win_click(145, 68, tsize=(20, 20))   # top-left back arrow
-                    time.sleep(0.6)
+                    _skip_gift_search()
             else:
                 for key in start_locations.keys():
                     if now.button(key):
@@ -569,6 +671,8 @@ def dungeon_start() -> bool:
                         i = start_locations[key]
                         break
                 else: break
+                if key in ("Drive", "MD"):
+                    p.FROM_LOBBY = True
             try:
                 chain_actions(try_click, ACTIONS[i:])
             except RuntimeError as exc:
@@ -580,8 +684,8 @@ def dungeon_start() -> bool:
                     "starting at action index %d: %s",
                     failed, matched_key, i, last_failed_exc)
                 _diag_once("start_" + str(matched_key).replace(".", "_"),
-                           extra=[(k, PTH[k.split(".")[0]], REG.get(k))
-                                  for k in start_locations if k.split(".")[0] in PTH],
+                           extra=[(k, PTH[template_key(k)], REG.get(k))
+                                  for k in start_locations if template_key(k) in PTH],
                            region=_FULL_SCREEN,
                            note="start chain failed at %r (action %d): %s" % (
                                matched_key, i, last_failed_exc))
@@ -608,16 +712,27 @@ def collect_rewards():
     )
 
 # The reward screen's three weekly bonus toggles. Switching one off takes
-# the ones after it along; three OFF means the week's charges are used up.
+# the ones after it along; one the week has no charge left for is greyed out.
 _BONUS_TOGGLES = ("bonus", "bonus2", "bonus3")
+_BONUS_ROW = (680, 330, 560, 100)
+_BONUS_TOTAL = (704, 352, 34, 56)       # the "/3" of the count beside them
+
+
+def _bonus_spent(key) -> bool:
+    """Whether a toggle that reads OFF is greyed out: its word is a quarter
+    as bright as the count's "/3", one only switched off is as bright as it."""
+    x, y, w, h = REG[key]
+    word, total = (float(np.percentile(screenshot(region=box)[:, :, 2], 95))
+                   for box in ((x + 45, y + 14, w - 90, h - 28), _BONUS_TOTAL))
+    return word < total / 2
 
 
 def _bonus_state(key):
-    """'on', 'off', or None when the toggle cannot be read."""
+    """'on', 'off', 'none left', or None when the toggle cannot be read."""
     if now_rgb.button("bonus", key):
         return "on"
     if now_rgb.button("bonus_off", key, conf=0.7):
-        return "off"
+        return "none left" if _bonus_spent(key) else "off"
     return None
 
 
@@ -625,7 +740,10 @@ def _set_bonus(key, want) -> bool:
     """Click the toggle until it reads `want`; False when it will not take
     (no charge left to switch on)."""
     for _ in range(2):
-        if _bonus_state(key) == want:
+        state = _bonus_state(key)
+        if state == "none left":
+            return want == "off"
+        if state == want:
             return True
         now_rgb.button("bonus_off" if want == "on" else "bonus", key,
                        click=True, conf=0.7 if want == "on" else 0.9)
@@ -636,21 +754,27 @@ def _set_bonus(key, want) -> bool:
     return False
 
 
-def handle_bonus():
+def handle_bonus(use=None):
+    """The toggles as the Behaviour settings want them, or all off with
+    `use` False."""
+    use = p.BONUS if use is None else use
     time.sleep(0.5)
     wait_while_condition(lambda: _bonus_state("bonus") is None, interval=0.2,
                          timer=2)
+    wait_still(_BONUS_ROW, timer=1)
     states = [_bonus_state(key) for key in _BONUS_TOGGLES]
     if states[0] is None:
         logging.warning("Weekly bonus toggles not readable; claiming as is.")
         return
-    if not p.BONUS:
+    if not use:
         if states[0] == "on":
             _set_bonus("bonus", "off")
     else:
-        # Three OFF is the week used up, or last run's choice kept by the
-        # game: one try at the first toggle tells them apart.
-        if all(s == "off" for s in states) and not _set_bonus("bonus", "on"):
+        if states[0] == "none left":
+            logging.info("Weekly bonuses: none left this week.")
+            return
+        # Three OFF with charges left is last run's choice, kept by the game.
+        if all(s != "on" for s in states) and not _set_bonus("bonus", "on"):
             logging.info("Weekly bonuses: used up for the week.")
             return
         if p.BONUS_ONE:
@@ -683,17 +807,84 @@ end_locations = {
     "Confirm.0": 6,
 }
 
+
+def _to_window():
+    """The reward window left through To Window, its reward unclaimed, up to
+    the lobby. What the game asks on the way is confirmed."""
+    clicked = [0.0]
+
+    def press():
+        if time.time() - clicked[0] < 3:
+            return
+        if (tap_center("ToWindow", REG["ToWindow"], tsize=(60, 16), wait=0)
+                or (clicked[0] and now_click.button("ConfirmInvert"))):
+            clicked[0] = time.time()
+
+    if wait_while_condition(lambda: not now.button("Drive"), action=press,
+                            interval=0.2, timer=40):
+        logging.info("Bank last run: left through To Window, the reward is "
+                     "still there to claim.")
+        return
+    dump_template_diag("bank", "ToWindow", "ConfirmInvert", "Drive",
+                       note="bank last run: the lobby did not show after To Window")
+    if now.button("ToWindow"):
+        raise RuntimeError("To Window did not take")
+    logging.warning("Bank last run: To Window was clicked, but the lobby was "
+                    "not recognised after it.")
+
+
+BANK = [
+    Action("victory", click=(1693, 841)),
+    lambda: win_moveTo(1710, 982),
+    Action("Claim", ver="ToWindow"),
+    _to_window,
+]
+
+# The window's own button first: Claim Rewards still reads behind it.
+bank_locations = {
+    "ToWindow": 3,
+    "victory": 0,
+    "Claim": 2,
+}
+
+
+def _claim_earlier_reward() -> bool:
+    """A reward window met before anything of this run was played is an
+    earlier run's, banked or left behind: it is claimed and this run goes
+    on. With Bank last run off, one already on screen at Start still counts
+    as the run itself."""
+    played = (p.RUN_FLOORS_ENTERED or p.RUN_BATTLES_WON or p.RUN_SHOP_VISITS
+              or p.RUN_EVENTS_HANDLED)
+    if (played or p.EARLIER_CLAIMS >= 2 or not (p.FROM_LOBBY or p.BANK_RUN)
+            or not (now.button("ClaimInvert") or now.button("Claim"))):
+        return False
+    p.EARLIER_CLAIMS += 1
+    logging.info("An earlier run's reward is waiting; claiming it before this "
+                 "run starts.")
+    _walk_end(TERMIN, end_locations)
+    return True
+
+
 def dungeon_end():
+    if p.BANK_RUN:
+        _walk_end(BANK, bank_locations)
+    else:
+        _walk_end(TERMIN, end_locations)
+    _log_run_summary()
+
+
+def _walk_end(chain, locations):
+    """`chain` from whichever of its screens is up, until none is."""
     failed = 0
     while True:
         try:
-            for key in end_locations.keys():
+            for key in locations.keys():
                 if now.button(key):
-                    i = end_locations[key]
+                    i = locations[key]
                     break
             else: break
             try:
-                chain_actions(try_click, TERMIN[i:])
+                chain_actions(try_click, chain[i:])
             except RuntimeError:
                 failed += 1
                 win_moveTo(1710, 982)
@@ -707,7 +898,6 @@ def dungeon_end():
         if failed > 5:
             logging.error("Termination error")
             break
-    _log_run_summary()
 
 
 def _log_run_summary():
@@ -749,6 +939,29 @@ fail_locations = {
     "loading": 5,
 }
 
+# A lost run claimed: the same window as a finished run's, and its own Claim.
+# The game pays a lost run by the floors it cleared, so the weekly bonuses are
+# kept for a finished one.
+LOST = [
+    Action("defeat", click=(1693, 841)),
+    lambda: win_moveTo(1710, 982),
+    Action("Claim", ver="ClaimInvert"),
+    lambda: handle_bonus(False),
+    Action("ClaimInvert"),
+    Action("ConfirmInvert", ver="Confirm.0"),
+    collect_rewards,
+    loading_halt,
+    lambda: try_loc.button("Drive")
+]
+
+lost_locations = {
+    "defeat": 0,
+    "Claim": 2,
+    "ClaimInvert": 3,
+    "ConfirmInvert": 5,
+    "Confirm.0": 6,
+}
+
 def _forfeit_stuck_run():
     """Give up a run whose battle cannot be won. fight() backs out after three
     lost attempts, but that only returns to the map, where the same node is
@@ -781,37 +994,21 @@ def _forfeit_stuck_run():
 
 
 def dungeon_fail():
-    failed = 0
-    # The "Claim rewards on defeat" Behaviour toggle keeps the partial rewards.
+    """A lost run's reward: claimed with Claim rewards on defeat on, given up
+    otherwise, or when it cannot be claimed (the next run could not start
+    over its window)."""
     if getattr(p, "CLAIM_ON_DEFEAT", False):
-        # Drop Action("GiveUp") so partial Claim rewards are kept.
-        fail_seq = [step for step in FAIL
-                    if not (isinstance(step, Action) and step.key == "GiveUp")]
-        # Recompute locations against the shifted indices.
-        gu_idx = fail_locations.get("GiveUp", -1)
-        locations = {k: (v if v < gu_idx else v - 1)
-                     for k, v in fail_locations.items() if k != "GiveUp"}
-        logging.info("Behaviour: Claim rewards on defeat - dropping GiveUp from FAIL.")
-    else:
-        fail_seq = FAIL
-        locations = fail_locations
-    while True:
-        try:
-            for key in locations.keys():
-                if now.button(key):
-                    i = locations[key]
-                    break
-            else: break
-            try:
-                chain_actions(try_click, fail_seq[i:])
-            except RuntimeError:
-                failed += 1
-                win_moveTo(1710, 982)
-        except gui.PauseException as e:
-            pause(e.window)
-        if failed > 5:
-            logging.error("Termination error")
-            break
+        logging.info("Claim rewards on defeat: claiming what the lost run "
+                     "earned; the weekly bonuses are kept.")
+        _walk_end(LOST, lost_locations)
+        if not (now.button("GiveUp") or now.button("Claim")):
+            return
+        dump_template_diag("defeat_claim", "ClaimInvert", "Claim", "GiveUp",
+                           "ConfirmInvert", note="the lost run's reward could "
+                           "not be claimed")
+        logging.warning("Claim rewards on defeat: the reward could not be "
+                        "claimed and is given up.")
+    _walk_end(FAIL, fail_locations)
 
 
 def main_loop():
@@ -863,6 +1060,11 @@ def main_loop():
             return True
 
         if now.button("defeat"):
+            if p.FORFEITED:
+                logging.info("Run forfeited on floor %d, as set.", p.FORFEITED)
+                dungeon_fail()
+                _log_run_summary()
+                return True
             if not forfeited:       # fight() counted the defeats behind it
                 p.RUN_BATTLES_LOST = int(
                     getattr(p, "RUN_BATTLES_LOST", 0) or 0) + 1
@@ -915,6 +1117,8 @@ def main_loop():
                     break
             else: 
                 # check if end
+                if _claim_earlier_reward():
+                    continue
                 for key in end_locations.keys():
                     if now.button(key):
                         logging.info('Run Completed')
@@ -961,14 +1165,19 @@ def main_loop():
 
         if error > 20:
             logging.error('We are stuck')
-            dump_template_diag(
+            path = dump_template_diag(
                 "stuck_final", "PackChoice", "packconfirm", "forfeit",
                 extra=recent_misses(), note="stuck, giving up on floor %d" % p.LVL)
+            if callable(p.WARNING):
+                p.WARNING("WorkerBee stopped: it could not get past the screen "
+                          "the game is on (floor %d)." % p.LVL
+                          + ("\nA picture of it: %s" % path if path else ""))
             if p.ALTF4: close_limbus()
             if p.APP: QMetaObject.invokeMethod(p.APP, "stop_execution", Qt.ConnectionType.QueuedConnection)
             raise StopExecution
 
-        time.sleep(0.2)
+        if not ck:
+            time.sleep(0.2)
 
 
 def set_team(team, teams, keywordless):
@@ -980,8 +1189,6 @@ def set_team(team, teams, keywordless):
     p.DUPLICATES = teams[team]["duplicates"]
     p.GIFTS = [team_list[keyword] for keyword in p.TEAM]
 
-    if not p.BUFF[3]: p.GIFTS[0]['uptie1'] = {k: p.GIFTS[0]['uptie1'][k] for k in list(p.GIFTS[0]['uptie1'])[:1]}
-
     p.SELECTED = [list(SINNERS.keys())[i] for i in list(teams[team]["sinners"])]
     p.SWAP_EXCLUDE = list(teams[team].get("swap_exclude", []) or [])
     # Keep raw inputs so pack() can rebuild tables on a mid-run difficulty switch.
@@ -992,6 +1199,12 @@ def set_team(team, teams, keywordless):
     p.PICK_ALL = generate_packs_all(p.PRIORITY_INPUT)
 
     logging.info(f'Team: {p.TEAM[0]}')
+    if "market_gifts" in teams[team]:
+        # Skip other teams' gifts: the rotation's tags without theirs.
+        take_run_tags(teams[team]["market_gifts"], teams[team]["market_floors"])
+        logging.info("Market: %d gift(s) tagged to buy, fuse or uptie for this team.",
+                     len({n for tag in ("buy", "fuse", "enhance1", "enhance2")
+                          for n in p.MARKET_GIFTS.get(tag) or []}))
     
     difficulty = "HARD" if p.HARD else "NORMAL"
     if p.EXTREME: 
@@ -1039,9 +1252,12 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
     p.STARTER_GIFT = str(settings.get('starter_gift') or '')
     p.SWAP_MAX_ENERGY = bool(settings.get('swap_max_energy', False))
     p.STUCK_FORFEIT = False
+    p.FORFEIT_FLOORS = {int(f) for f in (settings.get('forfeit_floors') or ())}
 
     p.BONUS = settings['bonus']
     p.BONUS_ONE = bool(settings.get('bonus_one', False))
+    p.BANK_LAST = bool(settings.get('bank_last', False))
+    p.BANK_RUN = False
     p.RESTART = settings['restart']
     p.ALTF4, p.ALTF4_lux = settings['altf4']
     p.NETZACH = settings['enkephalin']
@@ -1071,8 +1287,11 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
                      "confidence vs threshold (misses included).")
     p.SKIP_SINNER_HEALING = bool(settings.get('skip_sinner_healing', False))
     p.CLAIM_ON_DEFEAT     = bool(settings.get('claim_on_defeat', False))
-    # Market workflow: OFF buys only tagged gifts and uses the custom reroll.
-    p.DEFAULT_MARKET_WORKFLOW   = bool(settings.get('default_market_workflow', True))
+    # Market: the visit's actions in order (None: the usual ones) and the
+    # shelf refreshes of its Buy.
+    acts = settings.get('market_actions')
+    p.MARKET_ACTIONS = ([str(a) for a in acts]
+                        if isinstance(acts, (list, tuple)) else None)
     p.MARKET_REFRESH_COUNT      = int(settings.get('market_refresh_count', 0) or 0)
     p.MARKET_REFRESH_UNTIL_COST = bool(settings.get('market_refresh_until_cost', False))
     p.BUY_EGO_FUEL              = bool(settings.get('buy_ego_fuel', False))
@@ -1127,28 +1346,10 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
     p.MARKET_GIFTS = dict(settings.get('market_gifts') or {})
     p.MARKET_FLOORS = {int(k): dict(v) for k, v in
                        (settings.get('market_floors') or {}).items()}
-    # SAIKAI: the market is no longer forced. run_config supplies the user's
-    # editable SAIKAI tag slot (preset-seeded) as market_gifts; here we only
-    # route it through the custom market flow with fuel buying on so the T4
-    # crafts can complete.
     if p.RUN_SCRIPT == "saikai_ryoshu":
-        if p.DEFAULT_MARKET_WORKFLOW:
-            # User never ran the custom market: their reroll knobs are 0/off
-            # (or stale from a greyed-out row). Give the buy step the old
-            # SAIKAI shelf-hunting (2 rerolls/floor) instead of inheriting.
-            p.MARKET_REFRESH_UNTIL_COST = False
-            p.MARKET_REFRESH_COUNT = max(int(p.MARKET_REFRESH_COUNT or 0), 2)
-        p.DEFAULT_MARKET_WORKFLOW = False
-        p.BUY_EGO_FUEL = True
-        logging.info("SAIKAI: market auto-configured via tags "
-                     "(custom market flow, EGO fuel buying on, %s rerolls).",
-                     "until-cost" if p.MARKET_REFRESH_UNTIL_COST
-                     else p.MARKET_REFRESH_COUNT)
-    if p.RUN_SCRIPT == "hollow":
-        # The floor plan runs the shop; the default flow would feed the
-        # plan's gifts to its own fuse loop, and without the owned-shelf
-        # scan nothing could be crafted.
-        p.DEFAULT_MARKET_WORKFLOW = False
+        p.BUY_EGO_FUEL = True           # its tier 4 crafts need it
+    if p.RUN_SCRIPT in ("hollow", "mao"):
+        # Without the owned shelf scan nothing could be crafted.
         p.SKIP_EGO_CHECK = False
     snapshot_runwide()
     p.APP = app
@@ -1194,6 +1395,7 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
                 p.RUN_BATTLES_WON = 0
                 p.RUN_BATTLES_LOST = 0
                 p.RUN_EVENTS_HANDLED = 0
+                p.BANK_RUN = p.BANK_LAST and i == count - 1
                 completed = False
                 defeats = 0
                 while not completed:
@@ -1206,15 +1408,25 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
                     # reads it before the first move screen refreshes it.
                     p.DEAD = 0
                     p.RUN_GIFTS_SCANNED = False
+                    p.FROM_LOBBY = False
+                    p.EARLIER_CLAIMS = 0
                     p.CUSTOM_ENHANCE_DONE = {}
                     p.CUSTOM_FUSE_DONE = set()
+                    p.RUN_BOUGHT = set()
+                    p.RUN_SPENT = set()
+                    p.GIFT_SEARCH_OVER = False
+                    p.FORFEITED = p.FORFEIT_MAP_TRIES = 0
                     start_skill_swaps()
                     p.RUN_HELD = set()
+                    p.NODE_KIND = p.FLOOR_PACK = ""
                     p.PACK_STUCK = {"level": None, "fails": 0}
                     try:
                         set_team(team, teams, keywordless)
                         if p.RUN_SCRIPT == "hollow":
                             from .hollow import begin_run
+                            begin_run()
+                        elif p.RUN_SCRIPT == "mao":
+                            from .mao import begin_run
                             begin_run()
                         # Convert/bank enkephalin at the lobby BEFORE the run starts.
                         if p.NETZACH: check_enkephalin()
@@ -1229,7 +1441,7 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
                     finish_gift_scan()      # the last shop's shelf, named off the shop
                     tele.run_result(completed, duration=time.time() - run_t0,
                                     team=(p.TEAM[0] if p.TEAM else ""),
-                                    mode="mirror")
+                                    mode="mirror", forfeited=p.FORFEITED)
                     late_gift_scan()        # still being named: they follow the record
                     if not completed:
                         # "Retry count on defeat" (General tab): 0 keeps the

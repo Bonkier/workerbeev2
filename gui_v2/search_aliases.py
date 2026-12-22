@@ -35,7 +35,7 @@ ALIASES = {
     ),
     "mirror_dungeon:presets": (
         "preset", "ready made setup", "premade config",
-        "hollow preset", "saikai preset", "recommended setup",
+        "hollow preset", "saikai preset", "mao preset", "recommended setup",
         "quick setup", "owner configs",
     ),
     "mirror_dungeon:your configs": (
@@ -80,11 +80,11 @@ ALIASES = {
         "what to buy", "purchase gifts", "buy gifts", "gift purchase",
         "buys wrong gifts",
     ),
-    "mirror_dungeon:default market workflow": (
-        "shop logic", "buy priority", "auto buy", "buy tagged only",
-        "standard shopping", "auto shop", "buy by tier", "affinity buying",
-        "tagged gifts only", "buy by affinity", "buys wrong gifts",
-        "only tagged gifts",
+    "mirror_dungeon:market actions": (
+        "action order", "action priority", "shop order", "shop logic",
+        "shop sequence", "buy first", "sell first", "fuse first",
+        "enhance first", "swap first", "shop priority", "what the shop does",
+        "leave the shop", "auto shop", "default market workflow",
     ),
     "mirror_dungeon:refresh count": (
         "reroll limit", "reroll shop", "reroll times", "shop rerolls",
@@ -101,6 +101,14 @@ ALIASES = {
         "crafting materials", "purchase materials", "fodder gifts",
         "fusion fodder", "recipe materials", "recipe gifts", "fuse materials",
         "fuse not working", "fusion ingredients",
+    ),
+    "mirror_dungeon:skip other teams gifts": (
+        "gifts per team", "tags per team", "team rotation gifts",
+        "buys gifts of another team", "own keywords", "wrong keyword gifts",
+    ),
+    "mirror_dungeon:starter tags": (
+        "default tags", "recommended gifts", "default gifts",
+        "restore tags", "bring tags back",
     ),
     "mirror_dungeon:clear all": (
         "wipe selection", "reset tags", "untag gifts", "remove all tags",
@@ -179,6 +187,11 @@ ALIASES = {
         "hos", "house of spiders", "solo run", "spiderweb", "spider team",
         "ryo", "red eyes", "solo carry", "spider house", "solo strategy",
     ),
+    "mirror_dungeon:hard mao": (
+        "mao", "mao run", "mao branch", "mao rupture", "rupture run",
+        "heishou", "heishou pack", "bunny team", "full mdh run",
+        "hells chicken lasso", "lasso faust",
+    ),
     "mirror_dungeon:go to custom run settings": (
         "scripted squad setup", "custom run teams", "scripted run setup",
         "hos setup", "configure scripted squad",
@@ -228,6 +241,12 @@ ALIASES = {
         "collect after loss", "loss rewards", "wipe rewards",
         "give up rewards", "partial loot", "lost run loot", "give up payout",
         "wasting modules", "failed run payout",
+    ),
+    "mirror_dungeon:bank last run": (
+        "save last reward", "keep last reward", "hold last reward",
+        "leave reward unclaimed", "unclaimed reward", "to window",
+        "bank run", "bank md", "bank reward", "claim later",
+        "claim next week",
     ),
     "mirror_dungeon:shop steps": (
         "rest stop", "gift handling", "store options", "rest stop options",
@@ -289,6 +308,11 @@ ALIASES = {
         "upgrade skills", "s3 swap", "replace s1", "skill slots",
         "skill exchange", "s1 s2 s3", "skill upgrade shop",
         "wrong skill replaced",
+    ),
+    "mirror_dungeon:forfeit run on this floor": (
+        "stop at floor", "stop on floor", "how many floors", "number of floors",
+        "floor limit", "only some floors", "end run early", "quit run early",
+        "give up run", "surrender", "short run", "leave run", "three floor run",
     ),
     "mirror_dungeon:skill swap floors": (
         "swap floors", "skill swap floors", "floors to swap", "swap on floor",
@@ -524,6 +548,7 @@ ALIASES = {
         "faust solo", "hollow settings", "le trou", "hollow squad",
         "fallback squad", "hollow run setup", "miniboss squad",
         "hollow lineup", "saikai settings", "evade squad", "scripted squads",
+        "mao settings", "mao squad", "mao lineup", "heishou squad",
     ),
     "settings:team keyword": (
         "poise", "rupture", "squad tag", "bind squad", "squad name",
@@ -744,7 +769,7 @@ ALIASES = {
         "dashboard guide", "home screen help", "what the record line means",
     ),
     "help:custom runs": (
-        "saikai guide", "hollow guide", "custom run help",
+        "saikai guide", "hollow guide", "mao guide", "custom run help",
         "ryoshu run", "faust solo", "scripted run", "has not been configured",
     ),
     "help:statistics": (

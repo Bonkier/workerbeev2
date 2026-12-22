@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QFrame, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget,
 )
 
+from . import seasonal
 from .theme import Colors, Sizing
 from .widgets import GhostButton, PrimaryButton
 
@@ -231,7 +232,7 @@ class StartOverlay(QWidget):
             from .voxel import PixelLabel
             return PixelLabel(pixel_safe(title), pixel=6,
                               color=Colors.TEXT_PRIMARY, parent=self._panel)
-        lbl = QLabel(title, self._panel)
+        lbl = QLabel(seasonal.markup(title) or title, self._panel)
         lbl.setStyleSheet(
             f"color: {Colors.TEXT_PRIMARY}; font-size: 30pt; font-weight: 700;")
         return lbl

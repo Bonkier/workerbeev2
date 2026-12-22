@@ -26,16 +26,10 @@ _NIGHT_LIGHT_KEY = (r"Software\Microsoft\Windows\CurrentVersion\CloudStore\Store
                     r"\windows.data.bluelightreduction.bluelightreductionstate")
 
 
-def _win() -> bool:
-    return sys.platform.startswith("win")
-
-
 # --- displays ------------------------------------------------------------
 
 def _monitors() -> list:
     """[{left, top, width, height, primary, scale}] in physical pixels."""
-    if not _win():
-        return []
     out = []
     try:
         user32 = ctypes.windll.user32
@@ -79,8 +73,6 @@ def _monitors() -> list:
 def _hdr_enabled():
     """True when any active display has advanced colour (HDR) on, False when
     none has, None when Windows would not say."""
-    if not _win():
-        return None
     try:
         user32 = ctypes.windll.user32
 
@@ -162,8 +154,6 @@ def night_light_from_blob(data):
 
 
 def _night_light():
-    if not _win():
-        return None
     try:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _NIGHT_LIGHT_KEY) as key:
@@ -175,8 +165,6 @@ def _night_light():
 
 def _color_filter():
     """(active, filter type) from Settings > Accessibility > Colour filters."""
-    if not _win():
-        return None, None
     try:
         import winreg
         try:
@@ -201,31 +189,30 @@ def _specs_now() -> dict:
     out = {"os": platform.platform(), "python": platform.python_version(),
            "cpu": platform.processor() or os.environ.get("PROCESSOR_IDENTIFIER", ""),
            "cores": os.cpu_count()}
-    if _win():
-        try:
-            class MEMORYSTATUSEX(ctypes.Structure):
-                _fields_ = [("dwLength", ctypes.c_uint32), ("dwMemoryLoad", ctypes.c_uint32),
-                            ("ullTotalPhys", ctypes.c_uint64), ("ullAvailPhys", ctypes.c_uint64),
-                            ("ullTotalPageFile", ctypes.c_uint64), ("ullAvailPageFile", ctypes.c_uint64),
-                            ("ullTotalVirtual", ctypes.c_uint64), ("ullAvailVirtual", ctypes.c_uint64),
-                            ("ullAvailExtendedVirtual", ctypes.c_uint64)]
-            mem = MEMORYSTATUSEX()
-            mem.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
-            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(mem)):
-                out["ram_gb"] = round(mem.ullTotalPhys / 2 ** 30, 1)
-        except Exception:
-            pass
-        try:
-            done = subprocess.run(
-                ["powershell", "-NoProfile", "-Command",
-                 "(Get-CimInstance Win32_VideoController | "
-                 "Select-Object -ExpandProperty Name) -join '; '"],
-                capture_output=True, text=True, timeout=10,
-                creationflags=0x08000000)
-            if done.returncode == 0 and done.stdout.strip():
-                out["gpu"] = done.stdout.strip()
-        except Exception:
-            pass
+    try:
+        class MEMORYSTATUSEX(ctypes.Structure):
+            _fields_ = [("dwLength", ctypes.c_uint32), ("dwMemoryLoad", ctypes.c_uint32),
+                        ("ullTotalPhys", ctypes.c_uint64), ("ullAvailPhys", ctypes.c_uint64),
+                        ("ullTotalPageFile", ctypes.c_uint64), ("ullAvailPageFile", ctypes.c_uint64),
+                        ("ullTotalVirtual", ctypes.c_uint64), ("ullAvailVirtual", ctypes.c_uint64),
+                        ("ullAvailExtendedVirtual", ctypes.c_uint64)]
+        mem = MEMORYSTATUSEX()
+        mem.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(mem)):
+            out["ram_gb"] = round(mem.ullTotalPhys / 2 ** 30, 1)
+    except Exception:
+        pass
+    try:
+        done = subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             "(Get-CimInstance Win32_VideoController | "
+             "Select-Object -ExpandProperty Name) -join '; '"],
+            capture_output=True, text=True, timeout=10,
+            creationflags=0x08000000)
+        if done.returncode == 0 and done.stdout.strip():
+            out["gpu"] = done.stdout.strip()
+    except Exception:
+        pass
     return out
 
 
@@ -266,8 +253,6 @@ def capture_paths(rect):
     which path captures answer through, and whether the compositor's copy
     (GDI) differs from what the display shows (DXGI); stale is None when
     only one path answers."""
-    if not _win():
-        return "gdi", None
     try:
         from . import dxgi_capture
         from . import os_windows_backend as backend
@@ -322,7 +307,7 @@ def collect(probe: bool = True) -> dict:
               "windows_build": _win_build(), "specs": specs()}
     if probe:
         report["capture_backend"], report["gdi_stale"] = capture_paths((x, y, w, h))
-        if report["capture_backend"] == "gdi" and _win():
+        if report["capture_backend"] == "gdi":
             from . import dxgi_capture
             report["dxgi_error"] = (dxgi_capture.why_not() if getattr(p, "CAPTURE_DXGI", True)
                                     else "switched off in Settings")
@@ -501,5 +486,4 @@ def run_start_check():
     return report
 
 
-if _win():
-    specs()                     # start the slow lookup now, so the first run has it
+specs()                         # start the slow lookup now, so the first run has it

@@ -19,10 +19,15 @@ from __future__ import annotations
 import logging
 import random
 import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from functools import lru_cache
 from typing import Iterable, Optional
 
 import cv2
+import numpy as np
 
+from .forfeit import forfeit_due, forfeit_on_pack_screen
 from .pack_search_catalog import PACK_SEARCH_KEYS
 from .runtime import ops, state
 from .teams import HARD as HARD_TEAMS, TEAMS
@@ -44,7 +49,7 @@ from .utils.utils import (
 
 
 # Pack Search fallback geometry (FHD), tunable from screenshots.
-_SAIKAI_PACK_GRID = (835, 300, 960, 565)     # search-window's pack grid
+_SAIKAI_PACK_GRID = (835, 240, 960, 552)     # the cards the search window shows
 _SAIKAI_PACK_CONFIRM = (1182, 871)            # black "Confirm" fallback coords
 _SAIKAI_PACK_CANCEL = (765, 871)              # cancel coords
 
@@ -52,10 +57,21 @@ _SAIKAI_PACK_CANCEL = (765, 871)              # cancel coords
 # longer than the usual frame, so let it settle before we read.
 _LONG_TRANSITION_LEVELS = {6, 11}
 _LONG_TRANSITION_DELAY = 2.0
-# Pack cards slide into place when a floor opens; PackPull can register
-# mid-slide, and SIFT scoring a still-moving card maps it to a neighbour's
-# slot (wrong pack). Wait this long after detection before scoring x-positions.
+# The "Select a Pack and Pull" arrows show once the cards hang in their slots;
+# the cards then swing for another two seconds. Reads made a moment after the
+# arrows name the right slot, and what one misses the next one sees.
+_ARROWS_WAIT = 4.0
+_ARROWS_SETTLE = 0.3
+_READ_LIMIT = 1.2
+# When the arrows cannot be used: this long, then until the cards are still.
 _PACK_SETTLE_DELAY = 1.0
+# After a refresh click the old cards leave within half a second.
+_LEAVE_WAITS = (2.5, 1.5)
+# How well a cut of an old card still fits near its place: 0.53 or more while
+# the old cards hang there, 0.31 or less right after they left.
+_LEFT_BELOW = 0.45
+# The floor screen goes within 0.6 s of a pull that took.
+_PULL_WAITS = (1.5, 2.5, 20)
 
 # Floor-bar geometry used by both the floor-number OCR and the move
 # step that follows the pack pick.
@@ -77,6 +93,12 @@ def _region_index_for_x(x: int,
         if x1 < x < x1 + w:
             return i
     return None
+
+
+def _report_floor(level: int, name: str) -> None:
+    """The floor's pack is chosen: for the run scripts and the Stats page."""
+    state.FLOOR_PACK = str(name or "")
+    tele.floor(level, name)
 
 
 def _drop_pack_from_future_floors(level: int, name: str) -> None:
@@ -181,7 +203,7 @@ def _find_section_card(stem: str, wanted: str):
     card is the remaining one. Returns a Match, or None."""
     base = _SECTION_BASE.get(wanted)
     digit = _PS_SECTION_DIGIT.get(base)
-    hits = ops.find_all(stem, region=_SAIKAI_PACK_GRID, mode="gray")
+    hits = _search_cards(stem)
     if not hits:
         return None
     if not digit or digit not in PTH:
@@ -215,13 +237,40 @@ _POST_SEARCH_TRIES = 4
 _POST_SEARCH_WAIT = 1.0
 
 
+def _nameless_slot(level, regions, want) -> Optional[int]:
+    """The slot of `want`, which is on the floor bar but was not read there:
+    the one card without a name, or of several the one its art fits best."""
+    pool = HARD_FLOORS[format_lvl(level)] if state.HARD else FLOORS[format_lvl(level)]
+    packs = _read_cards(pool, regions, want, only=True)
+    hit = _pack_hit(want, packs)
+    left = [i for i in range(len(regions)) if i not in packs.values()]
+    if hit is not None:
+        left = [packs[hit]]
+    elif len(left) > 1:
+        fits = {i: fit for i in left for _key, fit in _art_fits([want], regions[i])}
+        left = [i for i in left if fits.get(i, 0.0) == max(fits.values(), default=1.0)
+                and fits[i] >= 0.80]
+    if len(left) != 1:
+        return None
+    logging.info("Pack: %s is the card in slot %d%s.", want, left[0],
+                 "" if hit else ", the one no look could name")
+    _report_floor(level, want)
+    _drop_pack_from_future_floors(level, want)
+    return left[0]
+
+
 def _pick_after_search(level, regions, want, searched_ok):
     """Slot for the pack secured by Pack Search, retried while the floor bar
     settles. Falls back to a normal (non-strict) pick only when the secured
-    pack really never shows up, or when the search itself failed."""
+    pack really never shows up, or when the search itself failed.
+
+    The search was right about the pack being there, so when the looks for it
+    fail it is the card without a name."""
     if searched_ok and want:
         for attempt in range(_POST_SEARCH_TRIES):
             slot = _evaluate_packs(level, regions, 0, 0, strict=True, only=want)
+            if slot is None and attempt and _floor_screen_back(0.0):
+                slot = _nameless_slot(level, regions, want)
             if slot is not None:
                 return slot
             if attempt < _POST_SEARCH_TRIES - 1:
@@ -244,7 +293,256 @@ def _in_pool(key: str, pool) -> bool:
     return key in pool or any(v in pool for v in _PACK_SECTIONS.get(key, ()))
 
 
+# ------------------------------------------------------- the cards
+
+def _card_band():
+    return cv2.cvtColor(screenshot(region=_CARD_BAND), cv2.COLOR_BGR2GRAY)
+
+
+def _cards_in(timeout: float = _ARROWS_WAIT):
+    """Wait for the arrows beside the cards, which show once the cards hang
+    in their slots. Returns their match, or None when they never showed."""
+    deadline = time.time() + timeout
+    while True:
+        box = ops.find("PackPull", region=REG["PackPull"], mode="gray")
+        if box is not None:
+            time.sleep(_ARROWS_SETTLE)
+            return box
+        if time.time() >= deadline:
+            return None
+        time.sleep(0.05)
+
+
+def _cards_in_or_still() -> None:
+    if _cards_in() is None:
+        _wait_cards_still()
+
+
+def _find_on(sift, keys) -> dict:
+    """{key: box or None} of `keys` on the look `sift` holds, a few at a
+    time side by side."""
+    with ThreadPoolExecutor(4) as looks:
+        return dict(zip(keys, looks.map(lambda k: sift.locate(PTH[k]), keys)))
+
+
+def _scan_cards(pool, regions, packs: dict[str, int], first=None,
+                at_rest: bool = True) -> set[int]:
+    """One look at the cards. Every pack of `pool` read on one goes into
+    `packs` as {key: slot}; what is known already is not looked for again,
+    and nothing else is once `first` is found.
+
+    The section of a two-part pack is a digit that only reads on a card at
+    rest. Without `at_rest` such a card stays out of `packs` and its slot is
+    returned instead."""
+    def place(key, box) -> None:
+        slot = (None if box is None
+                else _region_index_for_x(box[0] + box[2] // 2, regions))
+        if slot is not None and slot not in packs.values():
+            packs[key] = slot
+
+    sift = SIFTMatcher(region=_CARD_BAND, nfeatures=3000,
+                       contrastThreshold=0.00)
+    if first in PTH and first not in _PACK_SECTIONS and first not in _SECTION_BASE:
+        place(first, sift.locate(PTH[first]))
+        if first in packs:
+            return set()
+    plain = [k for k in pool if k not in _SECTION_BASE and k not in packs]
+    for key, box in _find_on(sift, plain).items():
+        if len(packs) >= len(regions):
+            return set()
+        place(key, box)
+
+    # Section packs are found through their SHARED banner, once per base:
+    # both sections can hang there at the same time, so keep locating and
+    # masking until every such card is seen.
+    unnamed: set[int] = set()
+    for base in dict.fromkeys(_SECTION_BASE[k] for k in pool if k in _SECTION_BASE):
+        if base not in PTH:
+            continue
+        for _dup in range(len(regions)):
+            if len(packs) + len(unnamed) >= len(regions):
+                break
+            box = sift.locate(PTH[base])
+            if box is None:
+                break
+            slot = _region_index_for_x(box[0] + box[2] // 2, regions)
+            # Classify BEFORE masking: the digit sits just outside the
+            # matched box, but only just.
+            name = (_classify_section(base, box) or base) if at_rest else None
+            sift.mask(box)
+            if slot is None or slot in packs.values():
+                continue
+            if name is None:
+                unnamed.add(slot)
+            else:
+                packs[name] = slot
+    return unnamed
+
+
+# A card on the bar shows the art it has in the search window, at one of two
+# sizes. The part between the sign and the name tells the packs apart: the
+# right one fits at 0.90 and up, another at 0.88 at most.
+_ART_BOX = (14, 60, 128, 144)            # x, y, w, h in the search window's card
+_ART_ZOOMS = (1.54, 1.58, 1.85)
+_ART_GATE = 0.90
+_ART_LEAD = 0.03
+_ART_STEMS = {key: "ps_" + name for name, key in PACK_SEARCH_KEYS.items()
+              if "ps_" + name in PTH and key not in _SECTION_BASE
+              and key not in _PACK_SECTIONS}
+
+
+@lru_cache(maxsize=None)
+def _bar_art(key):
+    """`key`'s art at half the search window's size, or None without one."""
+    if key not in _ART_STEMS:
+        return None
+    x, y, w, h = [v // 2 for v in _ART_BOX]
+    card = cv2.imread(PTH[_ART_STEMS[key]], cv2.IMREAD_GRAYSCALE)
+    half = cv2.resize(cv2.GaussianBlur(card, (0, 0), 1.0), None, fx=0.5, fy=0.5,
+                      interpolation=cv2.INTER_AREA)
+    return half[y:y + h, x:x + w]
+
+
+def _art_fits(keys, region) -> list:
+    """[(key, how well its art fits the bar card in `region`)], best first."""
+    x, y, w, _h = region
+    card = cv2.cvtColor(_at_1080p((x - 15, y - 20, w + 30, 620)),
+                        cv2.COLOR_BGR2GRAY)
+    card = cv2.GaussianBlur(card, (0, 0), 1.6)
+    fits: dict[str, float] = {}
+    for zoom in _ART_ZOOMS:
+        small = cv2.resize(card, None, fx=0.5 / zoom, fy=0.5 / zoom,
+                           interpolation=cv2.INTER_AREA)
+        for key in keys:
+            art = _bar_art(key)
+            if art is not None:
+                fits[key] = max(fits.get(key, 0.0), _fit(small, art))
+    return sorted(fits.items(), key=lambda fit: -fit[1])
+
+
+def _name_by_art(pool, regions, packs: dict[str, int], skip=()) -> None:
+    """Put the cards without a name into `packs`, told by their art."""
+    for slot, region in enumerate(regions):
+        if slot in skip or slot in packs.values():
+            continue
+        try:
+            fits = _art_fits([k for k in pool if k not in packs], region)
+        except (cv2.error, ValueError) as exc:
+            logging.debug("Pack: reading a card's art failed: %s", exc)
+            return
+        rival = fits[1][1] if len(fits) > 1 else 0.0
+        if fits and fits[0][1] >= max(_ART_GATE, rival + _ART_LEAD):
+            packs[fits[0][0]] = slot
+
+
+def _read_cards(pool, regions, first=None, only: bool = False) -> dict[str, int]:
+    """The packs on offer as {key: slot}. The looks are added up while the
+    cards still swing, until every card is known or `first`, the pack wanted
+    most, is among them; a card the keypoints do not name is told by its art.
+    One that stays unknown gets one more look with the cards at rest. With
+    `only`, nothing but `first` matters."""
+    packs: dict[str, int] = {}
+    unnamed: set[int] = set()
+    wants_section = first in _SECTION_BASE or first in _PACK_SECTIONS
+    deadline = time.time() + _READ_LIMIT
+    while True:
+        unnamed |= _scan_cards(pool, regions, packs, first, at_rest=False)
+        unnamed -= set(packs.values())
+        if not (first and _pack_hit(first, packs)):
+            _name_by_art(pool, regions, packs, unnamed)
+        if first and _pack_hit(first, packs):
+            return packs
+        if len(packs) + len(unnamed) >= len(regions):
+            if not unnamed or (only and not wants_section):
+                return packs
+            break
+        if time.time() >= deadline:
+            break
+        time.sleep(0.05)
+    _wait_cards_still()
+    _scan_cards(pool, regions, packs, first)
+    if not (first and _pack_hit(first, packs)):
+        _name_by_art(pool, regions, packs)
+    return packs
+
+
+def _slot_again(pack: str, slot: int, regions) -> int:
+    """One more look at the chosen pack alone right before it is pulled: a
+    read made while the cards still moved could name the slot beside it."""
+    if pack in _SECTION_BASE or pack not in PTH:
+        return slot
+    box = SIFTMatcher(region=_CARD_BAND, nfeatures=3000,
+                      contrastThreshold=0.00).locate(PTH[pack])
+    seen = (None if box is None
+            else _region_index_for_x(box[0] + box[2] // 2, regions))
+    if seen is None or seen == slot:
+        return slot
+    logging.info("Pack: %s hangs in slot %d, not %d.", pack, seen, slot)
+    return seen
+
+
+def _card_cuts(regions) -> list:
+    """[(x in the band, cut)] of every card on the floor screen."""
+    band = _card_band()
+    scale = band.shape[1] / _CARD_BAND[2]
+    cuts = []
+    for x, _y, w, _h in regions:
+        cx = x + w // 2 - _CARD_BAND[0]
+        left, right = int((cx - 70) * scale), int((cx + 70) * scale)
+        cuts.append((cx, band[int(20 * scale):int(120 * scale),
+                              max(0, left):right]))
+    return cuts
+
+
+def _cards_left(cuts, timeout: float) -> bool:
+    """Wait until the cards of `cuts` are gone from their places. The second
+    best fit decides, so one pack dealt again into its old slot does not
+    pass for the whole old hand."""
+    deadline = time.time() + timeout
+    while True:
+        band = _card_band()
+        scale = band.shape[1] / _CARD_BAND[2]
+        fits = []
+        for cx, cut in cuts:
+            near = band[:, max(0, int((cx - 160) * scale)):int((cx + 160) * scale)]
+            fits.append(float(cv2.minMaxLoc(cv2.matchTemplate(
+                near, cut, cv2.TM_CCOEFF_NORMED))[1]))
+        fits.sort(reverse=True)
+        if fits[min(1, len(fits) - 1)] < _LEFT_BELOW:
+            return True
+        if time.time() >= deadline:
+            return False
+        time.sleep(0.05)
+
+
+def _refresh_cards(regions) -> bool:
+    """Click the floor bar's refresh and wait until the new cards hang in
+    their slots. False when the old ones stayed: no refresh was left.
+
+    The arrows alone cannot tell the two hands apart: on a Hard floor they
+    blink off and on again while the old cards still hang there."""
+    try:
+        cuts = _card_cuts(regions)
+    except Exception as exc:
+        logging.debug("Pack: card cuts failed: %s", exc)
+        cuts = []
+    if not cuts:
+        ops.click_at(_FLOOR_BAR_POINT, tsize=_FLOOR_BAR_SIZE)
+        time.sleep(_PACK_SETTLE_DELAY)
+        _wait_cards_still()
+        return True
+    for wait in _LEAVE_WAITS:
+        ops.click_at(_FLOOR_BAR_POINT, tsize=_FLOOR_BAR_SIZE)
+        if _cards_left(cuts, wait):
+            _cards_in_or_still()
+            return True
+    return False
+
+
 # ---------------------------------------------------------- pack eval
+
+_NAMELESS_SHOWN: set = set()             # floors a picture was kept of
+
 
 def _evaluate_packs(level: int,
                    regions: list[tuple[int, int, int, int]],
@@ -265,55 +563,18 @@ def _evaluate_packs(level: int,
     logging.debug("Pick: %s | Ignore: %s", priority, banned)
 
     pool = HARD_FLOORS[format_lvl(level)] if state.HARD else FLOORS[format_lvl(level)]
-    packs: dict[str, int] = {}
-
-    # Two passes through SIFT so a pack the first pass missed (low key
-    # count under noise) still has a chance to be picked up.
-    for _ in range(2):
-        if len(packs) >= len(regions):
-            break
-        sift = SIFTMatcher(
-            region=(161, 630, 1632, 140),
-            nfeatures=3000, contrastThreshold=0.00,
-        )
-        # Section bases are scanned once per pass, not once per section.
-        seen_bases: set[str] = set()
-        for pack in pool:
-            if len(packs) >= len(regions):
-                break
-            base = _SECTION_BASE.get(pack)
-            if base is not None:
-                # Section packs are found through their SHARED banner, once
-                # per base: both sections can sit on the floor bar at the same
-                # time, so keep locating + masking until every card is seen
-                # and classify each by its section digit.
-                if base in seen_bases or base not in PTH:
-                    continue
-                seen_bases.add(base)
-                for _dup in range(len(regions)):
-                    box = sift.locate(PTH[base])
-                    if box is None:
-                        break
-                    # Classify BEFORE masking: the digit sits just outside the
-                    # matched box, but only just.
-                    name = _classify_section(base, box) or base
-                    sift.mask(box)
-                    slot = _region_index_for_x(box[0] + box[2] // 2, regions)
-                    if slot is None or slot in packs.values():
-                        continue
-                    packs[name] = slot
-                    if len(packs) >= len(regions):
-                        break
-                continue
-            box = sift.locate(PTH[pack])
-            if box is None:
-                continue
-            x_centre = box[0] + box[2] // 2
-            slot = _region_index_for_x(x_centre, regions)
-            if slot is not None and slot not in packs.values():
-                packs[pack] = slot
-
-    logging.debug("seen packs: %s", packs)
+    packs = _read_cards(pool, regions,
+                        only or (priority[0] if priority else None),
+                        only=bool(only))
+    logging.info("Packs on offer: %s%s",
+                 ", ".join(sorted(packs, key=packs.get)) or "none read",
+                 "" if len(packs) >= len(regions)
+                 else " (%d of %d read)" % (len(packs), len(regions)))
+    if (only and len(packs) < len(regions) and _pack_hit(only, packs) is None
+            and level not in _NAMELESS_SHOWN):
+        # The wanted pack could be the card without a name: keep a picture.
+        _NAMELESS_SHOWN.add(level)
+        dump_template_diag("pack_unread", "PackChoice")
 
     # Two-pass priority match: first pass = floor-specific pinned
     # picks; on miss in pass 1 (and we still have refreshes left),
@@ -331,9 +592,9 @@ def _evaluate_packs(level: int,
             hit = _pack_hit(pref, packs)
             if hit is not None:
                 logging.info("Pack: %s", hit)
-                tele.floor(level, hit)
+                _report_floor(level, hit)
                 _drop_pack_from_future_floors(level, hit)
-                return packs[hit]
+                return _slot_again(hit, packs[hit], regions)
         if only:
             break
         if pass_idx == 0 and skip == skips:
@@ -365,7 +626,7 @@ def _evaluate_packs(level: int,
         choice = ordered[default_idx]
         _drop_pack_from_future_floors(level, choice)
         logging.info("Pack: %s", choice)
-        tele.floor(level, choice)
+        _report_floor(level, choice)
         return packs[choice]
 
     # Best case: score the surviving packs by how many on-screen EGO
@@ -373,6 +634,7 @@ def _evaluate_packs(level: int,
     # gifts, since each pack-pick floor rewards more, and we'd rather
     # take rewards from a column we haven't drained).
     # ops.find_all takes a STEM and resolves it via PTH internally.
+    _wait_cards_still()
     gift_hits = ops.find_all(state.GIFTS[0]["checks"][1])
     owned_xs  = [m.x + m.w for m in ops.find_all("OwnedSmall")]
     fresh_gift_centres = [
@@ -415,8 +677,8 @@ def _evaluate_packs(level: int,
     state.RUN_PACKS_PICKED = int(getattr(state, "RUN_PACKS_PICKED", 0) or 0) + 1
     logging.info("Pack: %s (slot %d, run pack-count now %d)",
                  winning_pack, winning_slot, state.RUN_PACKS_PICKED)
-    tele.floor(level, winning_pack)
-    return winning_slot
+    _report_floor(level, winning_pack)
+    return _slot_again(winning_pack, winning_slot, regions)
 
 
 # ---------------------------------------------------- floor-number OCR
@@ -466,6 +728,17 @@ def _read_floor_number(prev_level: int) -> int:
     return prev_level
 
 
+def _floor_certain(level: int) -> bool:
+    """The floor bar itself reads `level`, with no help from the count."""
+    for _ in range(4):
+        if _read_floor_number(-1) == level:
+            return True
+        time.sleep(0.2)
+    logging.warning("Pack: the floor number does not read as %d for certain; "
+                    "the run is not forfeited on it.", level)
+    return False
+
+
 # ----------------------------------------------- difficulty cut-over
 
 def _maybe_switch_difficulty(level: int) -> None:
@@ -483,13 +756,6 @@ def _maybe_switch_difficulty(level: int) -> None:
     state.HARD = want_hard
     table = HARD_TEAMS if want_hard else TEAMS
     state.GIFTS = [table[k] for k in state.TEAM]
-    if not state.BUFF[3]:
-        # No Star Shower this run: trim each team's uptie1 list to a
-        # single goal, matching the historical "shorter goal" path.
-        state.GIFTS[0]["uptie1"] = {
-            k: state.GIFTS[0]["uptie1"][k]
-            for k in list(state.GIFTS[0]["uptie1"])[:1]
-        }
     logging.info(
         "Difficulty switched to %s on floor %d",
         "HARD" if want_hard else "NORMAL", level,
@@ -518,8 +784,30 @@ _SEARCH_OPEN_WAIT = 3.0
 _SEARCH_TAB_WAIT = 1.5
 # Pack Search only arms the search: the red refresh logo it puts above the
 # packs is what opens the window.
-_SEARCH_ARM_SETTLE = 0.8
+_SEARCH_ARM_SETTLE = 0.3
 _SEARCH_LOGO_WAIT = 3.0
+_SEARCH_DIALOG = (960, 440, 360, 400)    # its starlight prompt drops in here
+_SEARCH_DIALOG_WAIT = 1.5
+# A card in the window is told by its lower part, art and name. What is above
+# can be covered: by the red label of a pack that is on offer already, or by
+# the window's edge. That part shows for 368 px of the list's way.
+_CARD_SIZE = (157, 296)
+_CARD_PART = (8, 104, 141, 184)          # x, y, w, h in the card
+_CARD_GATE = 0.87                        # a wrong place gets 0.85, a card 0.98
+_CARD_LEAD = 0.03                        # over every other pack's art
+# The window lists its cards in rows of five, 320 px apart, and one wheel
+# notch moves the list 32 px. Half a row at a time, a turn the game makes
+# twice still leaves no card out.
+_LIST_SHOT = (860, 300, 910, 490)
+_LIST_STEP = 5                           # notches
+_LIST_LOOKS = 60                         # at most, each way
+_LIST_REACH = 360
+_LIST_PATIENCE = 0.5
+# The card under the pointer turns orange, and half of the arts are past
+# telling then. So it rests between two columns, on the way back between two
+# others, and goes on a card only when the wheel does nothing there.
+_LIST_SPOTS = {-1: ((1230, 582), (1318, 582), (1318, 642)),
+               1: ((1582, 582), (1670, 582), (1670, 642))}
 _DIFF = {True: "HARD", False: "NORMAL"}
 # The floor screen's Normal/Hard switch, top right: its label reads on the
 # left for NORMAL and on the right for HARD.
@@ -652,14 +940,22 @@ def _open_search_window(tag) -> bool:
     return False
 
 
+def _red_letters(shot):
+    """The dark red of the Unselectable label, as a mask."""
+    blue, green, red = cv2.split(shot)
+    mask = ((red > 70) & (green < 45) & (blue < 45)).astype(np.uint8) * 255
+    return cv2.GaussianBlur(mask, (3, 3), 0)
+
+
 def _marked_unselectable(hit) -> bool:
     """The grid card at `hit` wears the red Unselectable label: the floor
-    bar already offers that pack."""
+    bar already offers that pack. The label is told by the shape of its
+    letters; what shows around them is another card's art every time."""
     if "unselectable" not in PTH:
         return False
     cx, cy = hit.center
-    return ops.find("unselectable", region=(cx - 110, cy - 125, 220, 70),
-                    mode="gray") is not None
+    label = _red_letters(cv2.imread(PTH["unselectable"]))
+    return _fit(_red_letters(_at_1080p((cx - 110, cy - 125, 220, 70))), label) >= 0.90
 
 
 def _already_available() -> bool:
@@ -679,20 +975,202 @@ def _floor_screen_back(timeout: float = _SEARCH_CLOSE_WAIT) -> bool:
         time.sleep(0.2)
 
 
+def _at_1080p(region):
+    """A picture of `region` at its 1080p size, whatever the window's is."""
+    shot, size = screenshot(region=region), (int(region[2]), int(region[3]))
+    if shot.shape[1::-1] != size:
+        shot = cv2.resize(shot, size, interpolation=cv2.INTER_CUBIC)
+    return shot
+
+
+def _fit(picture, part) -> float:
+    """The best match of `part` in `picture`, on the finder's 0 to 1 scale."""
+    fits = cv2.matchTemplate(picture, part, cv2.TM_CCOEFF_NORMED)
+    return (float(cv2.minMaxLoc(fits)[1]) + 1) / 2
+
+
+@lru_cache(maxsize=None)
+def _card_part(stem):
+    x, y, w, h = _CARD_PART
+    return cv2.imread(PTH[stem], cv2.IMREAD_GRAYSCALE)[y:y + h, x:x + w]
+
+
+def _search_cards(stem) -> list:
+    """The cards in the search window that show `stem`'s art, as matches of
+    the whole card, the best one first."""
+    dx, dy, w, h = _CARD_PART
+    seen, cards = [], []
+    for part in ops.find_all(_card_part(stem), region=_SAIKAI_PACK_GRID,
+                             conf=_CARD_GATE, mode="gray"):
+        if any(abs(part.x - s.x) < w and abs(part.y - s.y) < h for s in seen):
+            continue
+        seen.append(part)
+        card = replace(part, x=part.x - dx, y=part.y - dy,
+                       w=_CARD_SIZE[0], h=_CARD_SIZE[1])
+        other = _closer_card(card, stem)
+        if other is None:
+            cards.append(card)
+        else:
+            logging.debug("PackSearch: a card like %s is %s.",
+                          stem[3:], other[3:])
+    return cards
+
+
 def _find_search_card(stem, key):
     if key in _SECTION_BASE:
         return _find_section_card(stem, key)
-    return ops.find(stem, region=_SAIKAI_PACK_GRID, mode="gray")
+    return next(iter(_search_cards(stem)), None)
+
+
+def _closer_card(hit, stem) -> Optional[str]:
+    """The pack whose art fits the card at `hit` better than `stem`'s does,
+    or nearly as well, else None. A dozen arts are alike enough to pass for
+    each other, so a match alone does not make it the wanted card."""
+    dx, dy, w, h = _CARD_PART
+    try:
+        crop = cv2.cvtColor(_at_1080p((hit.x + dx - 6, hit.y + dy - 6,
+                                       w + 12, h + 12)), cv2.COLOR_BGR2GRAY)
+        fits = {name: _fit(crop, _card_part(name)) for name in PTH
+                if name.startswith("ps_")
+                and name not in _PS_SECTION_DIGIT.values()}
+    except (cv2.error, ValueError) as exc:
+        logging.debug("PackSearch: comparing the card failed: %s", exc)
+        return None
+    own = fits.pop(stem, None)
+    if own is None or not fits:
+        return None
+    best = max(fits, key=fits.get)
+    return best if fits[best] > own - _CARD_LEAD else None
+
+
+def _list_shot():
+    return cv2.cvtColor(screenshot(region=_LIST_SHOT), cv2.COLOR_BGR2GRAY)
+
+
+def _list_still(timeout: float = 1.5):
+    """The search list's picture once it has stopped moving."""
+    deadline = time.time() + timeout
+    last = _list_shot()
+    while True:
+        time.sleep(0.06)
+        shot = _list_shot()
+        if (float(cv2.absdiff(last, shot).mean()) < 1.0
+                or time.time() >= deadline):
+            return shot
+        last = shot
+
+
+def _list_way(before, after) -> Optional[int]:
+    """How far the search list went between two pictures of it, in pixels:
+    0 when it stayed, None when the two have nothing in common."""
+    if float(cv2.absdiff(before, after).mean()) < 1.0:
+        return 0
+    tall, wide = before.shape
+    cut = tall // 4
+    fit, way = 0.80, None
+    for top in (tall - cut, 0):
+        _, score, _, (_x, y) = cv2.minMaxLoc(cv2.matchTemplate(
+            after, before[top:top + cut], cv2.TM_CCOEFF_NORMED))
+        if score > fit:
+            fit, way = score, abs(y - top)
+    return None if way is None else round(way * _LIST_SHOT[2] / wide)
+
+
+def _scroll_list(notches: int, spots: list, before):
+    """Turn the wheel over the search list: (its picture, how far it went).
+    A list that stays is given a moment and then a turn at the next of
+    `spots`, so a slow frame or a missed turn does not pass for the end of
+    the list. The spot that worked is the first one next time."""
+    after = before
+    for spot in tuple(spots):
+        ops.scroll(notches, *spot)
+        deadline = time.time() + _LIST_PATIENCE
+        while True:
+            after = _list_still()
+            way = _list_way(before, after)
+            if way != 0:
+                spots.remove(spot)
+                spots.insert(0, spot)
+                return after, way
+            if time.time() >= deadline:
+                break
+    return after, 0
+
+
+def _settled_card(stem, key, hit, spot):
+    """The card found at `hit` once it was seen twice in one place with its
+    top in view, or None: a click must not land beside it, and the red label
+    is on its top."""
+    for _ in range(4):
+        cut_off = hit.y < _SAIKAI_PACK_GRID[1]
+        if cut_off:
+            ops.scroll(4, *spot)
+            _list_still()
+        else:
+            time.sleep(0.05)
+        again = _find_search_card(stem, key)
+        if again is None:
+            return None
+        if (not cut_off and abs(again.x - hit.x) <= 2
+                and abs(again.y - hit.y) <= 2):
+            return again
+        hit = again
+    return None
+
+
+def _hunt_search_list(candidates, tag):
+    """Look through the whole search list for one of `candidates`: down to
+    its end, then back up. Returns (stem, key, hit) or None."""
+    shot = _list_still()
+    looks, step, fit, ways = 0, _LIST_STEP, 0.0, []
+    for direction, spots in _LIST_SPOTS.items():
+        spots = list(spots)
+        ways.append(0)
+        for _ in range(_LIST_LOOKS):
+            looks += 1
+            for stem, key in candidates:
+                near = ops.find(_card_part(stem), region=_SAIKAI_PACK_GRID,
+                                conf=0.0, mode="gray")
+                fit = max(fit, near.confidence if near else 0.0)
+                hit = (_find_search_card(stem, key)
+                       if near and near.confidence >= _CARD_GATE else None)
+                hit = hit and _settled_card(stem, key, hit, spots[0])
+                if hit is not None:
+                    logging.info("%s: %s found on look %d of the list, %d px "
+                                 "on its way (fit %.2f).", tag, key, looks,
+                                 ways[-1], hit.confidence)
+                    return stem, key, hit
+            shot, way = _scroll_list(direction * step, spots, shot)
+            if way == 0:
+                break
+            ways[-1] += way or 0
+            if way is None or way > _LIST_REACH:
+                step = max(1, step // 2)
+                logging.info("%s: the list went %s on one turn of the wheel; "
+                             "taking %d notch(es) a turn.", tag,
+                             "too far to tell" if way is None
+                             else "%d px" % way, step)
+    logging.warning("%s: %d looks at the list, %s px; the best fit was %.2f.",
+                    tag, looks, " and back ".join(map(str, ways)), fit)
+    return None
 
 
 def _confirm_search_card(hit):
     ops.click_at(hit.center, tsize=(48, 70))
-    time.sleep(0.5)
+    time.sleep(0.4)
     if not tap_center("packconfirm", tsize=(60, 22), wait=2):
         ops.click_at(_SAIKAI_PACK_CONFIRM)
-    time.sleep(0.5)
+    # The starlight prompt drops in and takes Enter.
+    deadline = time.time() + _SEARCH_DIALOG_WAIT
+    while time.time() < deadline:
+        if _already_available():
+            return
+        if ops.find("ConfirmInvert", region=_SEARCH_DIALOG) is not None:
+            time.sleep(0.25)
+            break
+        time.sleep(0.05)
     ops.press("enter")
-    time.sleep(1.0)
+    time.sleep(0.2)
 
 
 def _secure_search_pick(stem, key, hit, tag):
@@ -717,6 +1195,8 @@ def _secure_search_pick(stem, key, hit, tag):
 
     window_open = False
     for attempt in range(2, _SEARCH_CONFIRM_TRIES + 1):
+        ops.move_to(_LIST_SPOTS[-1][0])
+        time.sleep(0.25)
         hit = _find_search_card(stem, key)
         if hit is None:
             break
@@ -788,43 +1268,31 @@ def _pack_search_window(level, candidates, tag):
     if tab is None:
         logging.warning("%s: the search window's difficulty tab was not "
                         "read (%s); searching it as it is.", tag, _tab_scores())
-    # Let the grid finish drawing before the first look at it.
-    time.sleep(1.0)
 
-    # 3. Hunt for a wanted pack in the visible grid; scroll down by one
-    #    tick and retry up to ten times before giving up.
-    grid_x = _SAIKAI_PACK_GRID[0] + _SAIKAI_PACK_GRID[2] // 2
-    grid_y = _SAIKAI_PACK_GRID[1] + _SAIKAI_PACK_GRID[3] // 2
-
-    for attempt in range(11):
-        for stem, key in candidates:
-            hit = _find_search_card(stem, key)
-            if hit is None:
-                continue
-            if _marked_unselectable(hit):
-                logging.info("%s: %s is marked Unselectable in Pack Search: the "
-                             "floor bar already offers it. Cancelling the "
-                             "window to take it there.", tag, key)
-                _cancel_search()
-                return key
-            closed = _secure_search_pick(stem, key, hit, tag)
-            if closed == _ON_FLOOR:
-                return key
-            if closed is False:
-                return None
-            if closed:
-                logging.info("%s: secured %s via Pack Search.", tag, key)
-            return key
-        if attempt < 10:
-            ops.scroll(-3, grid_x, grid_y)
-            time.sleep(0.6)
-
-    logging.error(
-        "%s: no wanted pack for floor %d found in Pack Search. "
-        "Cancelling out.", tag, level,
-    )
-    _cancel_search()
-    return None
+    # 3. Hunt for a wanted pack through the whole list.
+    found = _hunt_search_list(candidates, tag)
+    if found is None:
+        logging.error(
+            "%s: no wanted pack for floor %d in the whole Pack Search list. "
+            "Cancelling out.", tag, level,
+        )
+        dump_template_diag("packsearch_missing",
+                           *[stem for stem, _key in candidates])
+        _cancel_search()
+        return None
+    stem, key, hit = found
+    if _marked_unselectable(hit):
+        logging.info("%s: %s is marked Unselectable in Pack Search: the "
+                     "floor bar already offers it. Cancelling the "
+                     "window to take it there.", tag, key)
+        _cancel_search()
+        return key
+    closed = _secure_search_pick(stem, key, hit, tag)
+    if closed is False:
+        return None
+    if closed is True:
+        logging.info("%s: secured %s via Pack Search.", tag, key)
+    return key
 
 
 def _configured_search_candidates(level):
@@ -883,28 +1351,49 @@ def _difficulty_shown() -> Optional[bool]:
     return None if hard == normal else hard
 
 
-def _set_difficulty(want_hard: bool) -> None:
+def _set_difficulty(want_hard: bool) -> bool:
     """Put the floor screen's Normal/Hard switch where the run wants it.
-    The switch is read before and after each click, so a click the game
-    took twice, or not at all, is made again. When the switch cannot be
-    read the HARD banner under the title decides, with one click."""
-    for _ in range(_PILL_TRIES):
+    True when it was clicked, which deals new cards. The switch is read
+    before and after each click, so a click the game took twice, or not at
+    all, is made again. When the switch cannot be read the HARD banner under
+    the title decides, with one click."""
+    for attempt in range(_PILL_TRIES):
         shown = _difficulty_shown()
         if shown is None:
             if bool(ops.find("hardDifficulty")) != want_hard:
                 ops.click_at(_PILL_POINT)
-            return
+                return True
+            return attempt > 0
         if shown == want_hard:
-            return
+            return attempt > 0
         logging.info("Pack: the floor is set to %s; switching it to %s.",
                      _DIFF[shown], _DIFF[want_hard])
         ops.click_at(_PILL_POINT)
         time.sleep(_PILL_SETTLE)
     logging.warning("Pack: the difficulty switch still does not read %s.",
                     _DIFF[want_hard])
+    return True
 
 
 # ---------------------------------------------------- main entry point
+
+def _pull_card(region) -> bool:
+    """Drag the card in `region` down into the centre lane. A pull the game
+    missed is made again. True when the floor screen went."""
+    x_min, y_min, w, h = region
+    for i, timer in enumerate(_PULL_WAITS):
+        if i:
+            logging.info("Pack: the pull did not take; pulling again.")
+        x = x_min + w // 2 + random.randint(-40, 40)
+        y = y_min + h // 2 + random.randint(-175, 175)
+        ops.move_to((x, y))
+        ops.drag_to((x, y + 300), duration=0.31)
+        if wait_while_condition(
+                lambda: ops.find("PackChoice") or ops.find("connecting"),
+                interval=0.1, timer=timer):
+            return True
+    return False
+
 
 def pack() -> bool:
     """Pick a pack on the current floor. Returns True if a pack was
@@ -915,6 +1404,11 @@ def pack() -> bool:
         return False
 
     state.LVL = _read_floor_number(state.LVL)
+    state.FORFEIT_MAP_TRIES = 0
+    if forfeit_due(state.LVL):
+        _cards_in_or_still()
+        if _floor_certain(state.LVL) and forfeit_on_pack_screen():
+            return True
     _maybe_switch_difficulty(state.LVL)
     stuck = state.PACK_STUCK
     if stuck["level"] != state.LVL:
@@ -928,8 +1422,7 @@ def pack() -> bool:
 
     # Up to F5 the pack screen has a Normal/Hard switch: it is put where
     # the run's difficulty for this floor wants it.
-    if state.LVL <= 5:
-        _set_difficulty(bool(state.HARD))
+    dealt_again = state.LVL <= 5 and _set_difficulty(bool(state.HARD))
 
     # Per-run tally for the dungeon_end recap. Bumped once per
     # pack-choice screen, not per detection, so a re-probe on the same
@@ -940,28 +1433,23 @@ def pack() -> bool:
                  state.LVL, state.RUN_FLOORS_ENTERED,
                  "HARD" if state.HARD else "NORMAL")
 
-    # Park the cursor over the floor bar; the bar template detection
-    # below assumes the cursor isn't covering the read area.
+    # Park the cursor over the floor bar: a card under it turns orange.
     ops.move_to(_FLOOR_BAR_POINT, tsize=_FLOOR_BAR_SIZE)
-    time.sleep(0.2)
+    if dealt_again:
+        # The switch dealt new cards and the arrows cannot tell the hands
+        # apart.
+        time.sleep(_PACK_SETTLE_DELAY)
+        _wait_cards_still()
 
-    # Read how many pack columns are on screen. Up to five; the
-    # leftmost can be narrower so the cap derives from the column's
-    # x-extent.
+    # The arrows beside the cards show how many there are: up to five, and
+    # fewer start further right.
     card_count = 5
-    deadline = time.time() + 4.0
-    box = None
-    while box is None and time.time() < deadline:
-        time.sleep(0.2)
-        box = ops.find("PackPull", region=REG["PackPull"], mode="gray")
+    box = _cards_in()
     if box is not None:
         center_x, _ = box.center
         card_count = 5 - min(max(center_x - 21, 1) // 157, 2)
-
-    # Let the cards finish sliding in before SIFT scores their x-positions,
-    # otherwise a still-moving card gets mapped to its neighbour's slot.
-    time.sleep(_PACK_SETTLE_DELAY)
-    _wait_cards_still()
+    else:
+        _wait_cards_still()
 
     offset = (5 - card_count) * 161
     regions = [
@@ -990,6 +1478,9 @@ def pack() -> bool:
                         stuck["fails"])
         _cands = []
         refresh_budget = 0
+    if state.FORFEIT_MAP_TRIES:
+        _cands = []             # the floor is only entered to be given up
+        refresh_budget = 0
     custom_search = bool(_cands)
     strict = custom_search
     # The configured pack itself: while hunting it (refreshes + the search
@@ -1007,47 +1498,35 @@ def pack() -> bool:
         # priority pack if it is on offer, else a ban-filtered fallback;
         # never refreshes. The configured Pack Search fallback still
         # applies: a strict pass first, then the search window on a miss.
-        time.sleep(0.2)
         slot = _evaluate_packs(state.LVL, regions, 0, 0, strict=custom_search,
                                only=want)
-        if custom_search and slot is None:
-            searched = _configured_pack_search(state.LVL)
-            if searched:
-                time.sleep(1.0)
-            slot = _pick_after_search(state.LVL, regions, want, searched)
     else:
-        for skip in range(refresh_budget + 1):
-            time.sleep(0.2)
+        skip = 0
+        while True:
             slot = _evaluate_packs(state.LVL, regions, skip, refresh_budget,
                                   strict=strict, only=want)
-            if slot is not None:
+            if slot is not None or skip >= refresh_budget:
                 break
-            if skip != refresh_budget:
-                # Click the floor bar's refresh button and let the new
-                # pack offering animate in, however long that takes: a
-                # read taken mid-slide misses the very pack it hunts.
-                ops.click_at(_FLOOR_BAR_POINT, tsize=_FLOOR_BAR_SIZE)
-                time.sleep(1.0)
-                _wait_cards_still()
+            if _refresh_cards(regions):
+                skip += 1
+                continue
+            logging.info("Pack: the cards stayed after the refresh click; no "
+                         "refresh is left on this floor.")
+            if strict:
+                break
+            skip = refresh_budget
 
-        # The configured pack still didn't appear: open Pack Search, then
-        # re-evaluate non-strictly (so the pick lands on the now-secured
-        # pack); a failed search degrades to a normal pick.
-        if slot is None and custom_search:
-            searched = _configured_pack_search(state.LVL)
-            if searched:
-                time.sleep(1.0)
-            slot = _pick_after_search(state.LVL, regions, want, searched)
+    # The configured pack didn't appear: open Pack Search, then evaluate
+    # again so the pick lands on the now-secured pack; a failed search
+    # degrades to a normal pick.
+    if slot is None and custom_search:
+        searched = _configured_pack_search(state.LVL)
+        ops.move_to(_FLOOR_BAR_POINT, tsize=_FLOOR_BAR_SIZE)
+        _cards_in_or_still()
+        slot = _pick_after_search(state.LVL, regions, want, searched)
 
-    if slot is not None:
-        x_min, y_min, w, h = regions[slot]
-        x = x_min + w // 2 + random.randint(-40, 40)
-        y = y_min + h // 2 + random.randint(-175, 175)
-        # Drag-pull the pack into the centre lane.
-        ops.move_to((x, y))
-        ops.drag_to((x, y + 300), duration=0.31)
-
-    if wait_while_condition(lambda: ops.find("PackChoice"), interval=0.1):
+    if (_pull_card(regions[slot]) if slot is not None else
+            wait_while_condition(lambda: ops.find("PackChoice"), interval=0.1)):
         stuck.update(level=None, fails=0)
     else:
         stuck["fails"] += 1

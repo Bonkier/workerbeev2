@@ -42,17 +42,16 @@ def shelf(monkeypatch):
 
 def test_the_plans_session_marks_the_gifts_it_keeps(shelf, monkeypatch):
     monkeypatch.setattr(p, "CUSTOM_FUSE_ACTIVE", True)
-    _coords, _agg, have, _uptie = S.inventory_check(REG, 0, market_mode="fuse")
+    _coords, _agg, have = S.inventory_check(REG, 0, market_mode="fuse")
     assert "kept:" + KEPT in have
     assert S._unseen_kept(have) == []            # so the session goes on to fuse
 
 
 def test_without_the_session_nothing_is_marked(shelf, monkeypatch):
-    # The default market flow reads the same shelf and marks nothing; the
-    # guard then has to call the gift unseen. That is what v2.6.0 did in
-    # the session itself.
+    # Without its switch on, the scan marks nothing and the guard has to
+    # call the gift unseen. That is what v2.6.0 did in the session itself.
     monkeypatch.setattr(p, "CUSTOM_FUSE_ACTIVE", False)
-    _coords, _agg, have, _uptie = S.inventory_check(REG, 0, market_mode="fuse")
+    _coords, _agg, have = S.inventory_check(REG, 0, market_mode="fuse")
     assert not any(key.startswith("kept:") for key in have)
     assert S._unseen_kept(have) == [KEPT]
 
@@ -81,7 +80,7 @@ def _lookups():
     for base, dirs, files in os.walk(SRC):
         dirs[:] = [d for d in dirs if d != "__pycache__"]
         for name in files:
-            if not name.endswith(".py") or name == "os_x11_backend.py":
+            if not name.endswith(".py"):
                 continue
             tree = ast.parse(open(os.path.join(base, name), encoding="utf-8").read())
             owner = {}

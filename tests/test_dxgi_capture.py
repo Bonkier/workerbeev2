@@ -6,7 +6,6 @@ import sys
 import types
 
 import numpy as np
-import pytest
 
 from wbcore.utils import dxgi_capture as D
 from wbcore.utils import params as p
@@ -131,7 +130,6 @@ def test_a_failure_hands_over_to_gdi_until_a_retry_or_a_run_start(monkeypatch):
     assert cams[0].released
 
 
-@pytest.mark.skipif(not sys.platform.startswith("win"), reason="the Windows backend")
 def test_the_backend_prefers_dxgi_and_falls_back_to_gdi(monkeypatch):
     from wbcore.utils import os_windows_backend as be
     shown = np.full((10, 20, 3), 7, np.uint8)

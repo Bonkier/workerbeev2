@@ -66,16 +66,14 @@ def _load(catalogue, key, shape, slack):
 
 
 def _banded(image, template):
-    mask = np.full(template.shape[:2], 255, np.uint8)
-    mask[: int(template.shape[0] * shop._BADGE_BAND), :] = 0
-    return shop._ccoeff_best(image, template, mask)[0]
+    cut = int(template.shape[0] * shop._BADGE_BAND)
+    return shop._ccoeff_best(image[cut:], template[cut:])[0]
 
 
 def _nearest(name, images):
     """(score, gift) of the catalogue entry `name` comes closest to, either
     way round, under the shelf scan's two readings: the whole template,
-    and its badge band masked out (taken for the twenty closest, the
-    masked reading being the slow one)."""
+    and without its badge band (taken for the twenty closest)."""
     image, template = images[name]
     whole = sorted(((max(shop._ccoeff_best(other_image, template)[0],
                          shop._ccoeff_best(image, other_template)[0]), other)

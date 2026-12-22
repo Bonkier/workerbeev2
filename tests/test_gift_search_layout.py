@@ -3,6 +3,7 @@
 Keywordless tab, the grid reaches the panel border, and a cell that only
 looks like the wanted gift is passed over."""
 import cv2
+import numpy as np
 
 from wbcore import bot as B
 
@@ -38,9 +39,59 @@ def test_the_search_scrolls_past_a_look_alike(monkeypatch):
     monkeypatch.setattr(B, "_hit_is_gift", lambda box, path: next(verdicts))
     clicks, scrolls = [], []
     monkeypatch.setattr(B, "win_click", lambda *a, **k: clicks.append(a))
+    monkeypatch.setattr(B, "_gift_ringed", lambda box: bool(clicks))
     monkeypatch.setattr(B, "_gift_scroll", lambda n: scrolls.append(n))
     assert B._find_and_click_gift("x", max_scrolls=2) is True
     assert scrolls == [-3] and len(clicks) == 1
+
+
+def test_a_picked_gift_is_told_by_its_gold_ring(monkeypatch):
+    frame = np.full((1080, 1920, 3), 25, np.uint8)
+    monkeypatch.setattr(B, "screenshot", lambda region=None: frame[
+        region[1]:region[1] + region[3], region[0]:region[0] + region[2]].copy())
+    box = (400, 400, 81, 86)
+    assert B._gift_ringed(box) is False
+    cv2.rectangle(frame, (392, 392), (489, 494), (20, 160, 250), 4)
+    assert B._gift_ringed(box) is True
+    small = cv2.resize(frame, (1366, 768), interpolation=cv2.INTER_AREA)
+    k = 1366 / 1920
+    monkeypatch.setattr(B, "screenshot", lambda region=None: small[
+        round(region[1] * k):round((region[1] + region[3]) * k),
+        round(region[0] * k):round((region[0] + region[2]) * k)].copy())
+    assert B._gift_ringed(box) is True                   # a smaller window too
+
+
+def test_a_gift_is_clicked_until_it_is_picked_and_given_up_when_the_game_will_not(monkeypatch, caplog):
+    clicks = []
+    monkeypatch.setattr(B, "win_click", lambda *a, **k: clicks.append(a))
+    monkeypatch.setattr(B, "wait_while_condition", lambda cond, **k: not cond())
+    monkeypatch.setattr(B, "_gift_ringed", lambda box: len(clicks) >= 2)       # one click was dropped
+    assert B._pick_gift((10, 10, 81, 86)) is True and len(clicks) == 2
+    del clicks[:]
+    monkeypatch.setattr(B, "_gift_ringed", lambda box: True)
+    assert B._pick_gift((10, 10, 81, 86)) is True and clicks == []             # picked already
+    monkeypatch.setattr(B, "_gift_ringed", lambda box: False)
+    with caplog.at_level("WARNING"):
+        assert B._pick_gift((10, 10, 81, 86)) is False
+    assert len(clicks) == 3 and "too little Starlight" in caplog.text
+    # There but refused is not the same as not there: no scrolling for it.
+    monkeypatch.setattr(B.LocateRGB, "locate", lambda *a, **k: (10, 10, 81, 86))
+    monkeypatch.setattr(B, "_hit_is_gift", lambda box, path: True)
+    monkeypatch.setattr(B, "_gift_scroll", lambda n: (_ for _ in ()).throw(AssertionError("no scroll")))
+    assert B._find_and_click_gift("x") is None
+
+
+def test_a_gift_is_looked_for_until_its_tab_has_drawn(monkeypatch):
+    looks, slept = [], []
+    monkeypatch.setattr(B.LocateRGB, "locate",
+                        lambda *a, **k: looks.append(1) or ((10, 10, 81, 86) if len(looks) == 3 else None))
+    monkeypatch.setattr(B, "_hit_is_gift", lambda box, path: True)
+    monkeypatch.setattr(B, "_pick_gift", lambda box: True)
+    monkeypatch.setattr(B.time, "sleep", lambda s: slept.append(s))
+    assert B._find_and_click_gift("x", max_scrolls=0, wait=30) is True
+    assert len(looks) == 3 and slept == [0.1, 0.1]
+    monkeypatch.setattr(B.LocateRGB, "locate", lambda *a, **k: None)
+    assert B._find_and_click_gift("x", max_scrolls=0) is False
 
 
 def test_a_tab_that_does_not_read_is_logged_dumped_and_clicked_at_its_spot(monkeypatch, caplog):
@@ -147,7 +198,7 @@ def test_a_gift_missing_after_the_template_click_gets_the_upstream_tab_click(mon
     monkeypatch.setattr(B, "_leave_gift_menu", lambda *a, **k: True)
     monkeypatch.setattr(B, "_diag_once", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no dump")))
 
-    def find(path, max_scrolls=6):
+    def find(path, max_scrolls=6, wait=0.0):
         finds.append(max_scrolls)
         return len(finds) >= 3                                # only after the tab was re-selected
     monkeypatch.setattr(B, "_find_and_click_gift", find)
@@ -199,8 +250,61 @@ def test_a_menu_that_never_shows_skips_the_search_with_a_report(monkeypatch, cap
     assert "menu not detected" in caplog.text
 
 
+def _menu(monkeypatch, found, leaves=True, arrow=True):
+    """gift_search with its menu up: `found` answers each look for a gift,
+    `leaves` whether Select is taken, `arrow` whether the arrow closes it."""
+    import types
+    state = {"up": True, "clicks": []}
+    looks = iter(found)
+
+    def click(x, y, *a, **k):
+        state["clicks"].append((x, y))
+        if (x, y) == (145, 68) and arrow:
+            state["up"] = False
+    monkeypatch.setattr(B, "win_click", click)
+    monkeypatch.setattr(B.time, "sleep", lambda s: None)
+    monkeypatch.setattr(B, "_wait_gift_menu", lambda timer=8.0: True)
+    monkeypatch.setattr(B, "_gift_menu_up", lambda: state["up"])
+    monkeypatch.setattr(B, "_click_keyword_tab", lambda kw, fixed=False: True)
+    monkeypatch.setattr(B, "_gift_scroll", lambda n: None)
+    monkeypatch.setattr(B, "_diag_once", lambda *a, **k: None)
+    monkeypatch.setattr(B, "tap_center", lambda *a, **k: True)
+    monkeypatch.setattr(B, "wait_while_condition", lambda cond, *a, **k: not cond())
+    monkeypatch.setattr(B, "_leave_gift_menu", lambda *a, **k: leaves)
+    monkeypatch.setattr(B, "_find_and_click_gift", lambda *a, **k: next(looks))
+    monkeypatch.setattr(B, "now_click", types.SimpleNamespace(
+        button=lambda name, *a, **k: state["clicks"].append(name) or True))
+    monkeypatch.setattr(B.p, "RUN_HELD", set(), raising=False)
+    monkeypatch.setattr(B.p, "GIFT_SEARCH_OVER", False)
+    return state
+
+
+def test_a_search_that_takes_nothing_is_not_made_again_this_run(monkeypatch, caplog):
+    monkeypatch.setattr(B.p, "GIFT_SEARCH", ["Blanket"])
+    monkeypatch.setattr(B.p, "RUN_SCRIPT", "")
+    state = _menu(monkeypatch, [None])                        # there, but the Starlight is short
+    with caplog.at_level("WARNING"):
+        assert B.gift_search(["Blanket"]) == 0
+    assert state["clicks"] == [(145, 68)] and B.p.GIFT_SEARCH_OVER is True
+    assert "the run starts without it" in caplog.text
+    assert B._starting_gift_targets() == [] and B.p.RUN_HELD == set()
+    # Picks the menu does not let go with: the same, and nothing is held.
+    state = _menu(monkeypatch, [True], leaves=False)
+    assert B.gift_search(["Blanket"]) == 0
+    assert B.p.GIFT_SEARCH_OVER is True and B.p.RUN_HELD == set()
+    # A menu the arrow does not close is left by its own button.
+    state = _menu(monkeypatch, [None], arrow=False)
+    assert B.gift_search(["Blanket"]) == 0
+    assert state["clicks"] == [(145, 68), "refuse"]
+    # One that takes a pick stays on.
+    state = _menu(monkeypatch, [True, None])
+    assert B.gift_search(["Blanket", "Soda Pop"]) == 1
+    assert B.p.GIFT_SEARCH_OVER is False and len(B.p.RUN_HELD) == 1
+
+
 def test_the_search_targets_are_the_picks_whatever_the_run(monkeypatch):
     from wbcore.utils import params as p
+    monkeypatch.setattr(p, "GIFT_SEARCH_OVER", False)
     picks = ["Blanket", "Spiderweb Entangled in Red", "Soda Pop", "Cartilage"]
     for script in ("saikai_ryoshu", "hollow", ""):
         monkeypatch.setattr(p, "RUN_SCRIPT", script)

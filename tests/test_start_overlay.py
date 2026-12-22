@@ -27,7 +27,6 @@ _SAIKAI = {
     "gift_search": ["Spiderweb Entangled in Red"],
     "market_gifts_saikai": {"buy": list("abcdef"), "fuse": ["a", "b"],
                             "enhance1": [], "enhance2": ["a", "c", "d", "e"]},
-    "market_controls": {"default_market_workflow": True},
     "skill_replace": {"active": ["Ryōshū"]},
     "behaviour": {"bonus": True, "restart": True, "pack_search": True,
                   "altf4": False, "claim_on_defeat": False},
@@ -45,7 +44,7 @@ def test_saikai_summary_reads_like_the_run_that_will_happen():
     assert rows["Difficulty"] == "Normal, then Hard from floor 4"
     assert rows["Retries on defeat"] == "Unlimited"
     assert rows["Team keyword"] == "Poise"
-    assert rows["Market"] == "Custom: buy 6, fuse 2, uptie 4"
+    assert rows["Market"] == "Swap, Buy 6, Fuse 2, Enhance 4"
     assert rows["Skill replacement"] == "Ryōshū"
     assert rows["Pack search"] == "The run's own packs, 3 refreshes"
     # A pack set on two floors is one pack, not two.
@@ -67,7 +66,6 @@ def test_standard_run_summary():
         "custom_run": False, "custom_strategy": SAIKAI_LABEL,   # ignored
         "difficulty": "Hard", "run_count": 3, "retry_count": 2,
         "pack_refreshes": 1, "gift_search": [],
-        "market_controls": {"default_market_workflow": True},
         "teams": [{"name": "Burn", "affinities": ["Burn", "Wrath"]},
                   {"name": "Poise", "affinities": ["Poise"]}],
         "behaviour": {"pack_search": False},
@@ -77,7 +75,18 @@ def test_standard_run_summary():
     assert rows["Difficulty"] == "Hard"
     assert rows["Retries on defeat"] == "2"
     assert rows["Team rotation"] == "Burn (Burn, Wrath), Poise (Poise)"
-    assert rows["Market"] == "Default workflow"
+    assert rows["Market"] == "Swap, Buy 23, Fuse 6, Enhance 7"    # the starter tags
+    shared = dict(md, market_controls={"own_keywords": True})
+    assert _rows(R.md_summary(shared))["Market"] == (
+        "Swap, Buy 23, Fuse 6, Enhance 7 (each run only its own team's)")
+    none = {"buy": [], "fuse": [], "enhance2": []}
+    assert _rows(R.md_summary(dict(md, market_gifts=none)))["Market"] == "Swap, no gifts tagged"
+    own = dict(md, market_gifts={**none, "buy": ["a"], "enhance1": ["a", "b"], "enhance2": ["c"]})
+    for actions, words in ((["enhance", "buy", "enhance"], "Enhance 3, Buy 1, Enhance 3"),
+                           (["fuse"], "No gifts tagged"),
+                           ([], "No actions set: the shop is left after the heal")):
+        own["market_actions"] = {"normal": actions, "saikai": ["buy"]}
+        assert _rows(R.md_summary(own))["Market"] == words
     assert rows["Skill replacement"] == "Off"
     assert rows["Pack search"] == "No floor configured, 1 refresh"
     assert rows["Switched on"] == "Nothing"
@@ -342,6 +351,65 @@ def test_pending_never_schedules_the_capture_probe(monkeypatch):
     destroy(ov)
 
 
+@pytest.mark.parametrize("size", ((1920, 1080), (1366, 768), (1280, 720)))
+@pytest.mark.parametrize("key", ("hollow", "saikai", "mao"))
+def test_a_presets_panel_stays_inside_the_game_window(monkeypatch, key, size):
+    # A 1080p screen at 150% scaling is a 1280x720 window here.
+    from gui_v2 import mirror_dungeon_page as M
+    from gui_v2 import overlay as O
+    from gui_v2 import presets as P
+    from PySide6.QtGui import QImage, QPainter
+    store = {}
+    for mod in (M, P):
+        monkeypatch.setattr(mod, "load_section", lambda n: store.get(n, {}))
+        monkeypatch.setattr(mod, "save_section", store.__setitem__)
+    page = M.MirrorDungeonPage()
+    P.apply(key, page._defaults)
+    page._restore_state()
+    team, = P.get(key)["teams"].values()
+    md = dict(page.state(), **{"%s_order" % key: team["order"],
+                               "%s_exclude" % key: team["exclude"],
+                               "%s_status" % key: team["keyword"]})
+    destroy(page)
+    ov = O.RunOverlay(preview=True)
+    ov.resize(*size)
+    ov._pending = {"summary": R.md_start(md, {"mouse_speed": 100}),
+                   "remaining": 10, "cancel_key": "F2"}
+    image = QImage(size[0], size[1], QImage.Format.Format_ARGB32)
+    image.fill(0)
+    painter = QPainter(image)
+    ov._paint_pending(painter)
+    painter.end()
+    middle = size[0] // 2
+    assert image.pixelColor(middle, size[1] // 2).alpha() > 200
+    for y in (0, size[1] - 1):
+        assert image.pixelColor(middle, y).alpha() == 0
+    destroy(ov)
+
+
+def test_a_panel_too_tall_for_any_width_keeps_its_countdown(monkeypatch):
+    from gui_v2 import overlay as O
+    from PySide6.QtGui import QImage, QPainter
+    ov = O.RunOverlay(preview=True)
+    ov.resize(800, 450)
+    ov._pending = {"summary": {"title": "Mirror Dungeon", "sections": [
+        ("RUN", [("Row %d" % i, "value") for i in range(40)])]},
+        "remaining": 10, "cancel_key": "F2"}
+    seen = []
+    real = ov._pending_rows
+    monkeypatch.setattr(ov, "_pending_rows", lambda p, s, x, y, w: (
+        seen.append((p, y, w)) or real(p, s, x, y, w)))
+    image = QImage(800, 450, QImage.Format.Format_ARGB32)
+    image.fill(0)
+    painter = QPainter(image)
+    ov._paint_pending(painter)
+    painter.end()
+    drawn = [(y, w) for p, y, w in seen if p is not None]
+    assert len(drawn) == 1 and drawn[0][1] == 800 - 40 - 48
+    assert drawn[0][0] > 24 + 14 + 10
+    destroy(ov)
+
+
 def test_pending_paints_without_error_at_small_and_large_sizes(monkeypatch):
     from gui_v2 import overlay as O
     from PySide6.QtGui import QPixmap
@@ -408,13 +476,16 @@ def test_start_summary_carries_the_run_type_and_the_gifts():
     assert market["names"] == list("abcdef") and market["named"] is False
 
 
-def test_a_standard_run_on_the_default_market_shows_no_market_art():
-    md = {"custom_run": False, "gift_search": [],
-          "market_controls": {"default_market_workflow": True}}
+def test_a_standard_run_without_tags_shows_no_market_art():
+    md = {"custom_run": False, "gift_search": []}
     start = R.md_start(md)
     assert start["subtitle"] == "Standard run"
     assert [g["caption"] for g in start["gifts"]] == ["GIFT SEARCH"]
     assert start["gifts"][0]["names"] == []
+    # Only what the shop's actions touch is shown.
+    md.update(market_gifts={"buy": ["a"], "fuse": ["b"], "keep_fuse": ["c"]},
+              market_actions={"normal": ["fuse"]})
+    assert R.md_start(md)["gifts"][1]["names"] == ["b"]
     assert R.lux_start("exp", {})["gifts"] == []
 
 

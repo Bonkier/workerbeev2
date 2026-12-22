@@ -65,6 +65,9 @@ _TEAM_TYPES = (
 _HOLLOW_HEAL_NAMES = tuple(n for n in _SINNER_NAMES if n != "Faust")
 _HOLLOW_HEAL_DEFAULT = "Yi Sang"
 _HOLLOW_EXCLUDE_DEFAULT = ["Faust"]
+# Hard Mao fields seven, and the max-energy swap leaves those alone.
+_MAO_EXCLUDE_DEFAULT = ["Hong Lu", "Outis", "Meursault", "Ryōshū", "Faust",
+                        "Sinclair", "Heathcliff"]
 # Statuses with a Mirror Dungeon team-select icon (a custom run's keyword).
 _STK_STATUSES = (
     "Burn", "Bleed", "Tremor", "Rupture", "Sinking", "Poise", "Charge",
@@ -189,8 +192,8 @@ class SettingsPage(QWidget):
             self._season_toggle = Toggle(default=seasonal.enabled(),
                                          parent=section)
             self._season_toggle.setToolTip(
-                "Snow, a candy cane for the bee and a winter night, "
-                "from 1 to 28 December")
+                "Jolly page names, snow, a winter night, and a santa hat "
+                "and candy cane for the bee, from 1 to 26 December")
             self._season_toggle.toggled.connect(self._on_season)
             section.body.addWidget(SettingRow(
                 "JollyBee theme", self._season_toggle, parent=section,
@@ -585,12 +588,14 @@ class SettingsPage(QWidget):
             "Hollow": {"order": [], "exclude": list(_HOLLOW_EXCLUDE_DEFAULT),
                        "keyword": "Poise", "heal": _HOLLOW_HEAL_DEFAULT,
                        "exclude_set": False, "configured": False},
+            "Hard Mao": {"order": [], "exclude": list(_MAO_EXCLUDE_DEFAULT),
+                         "keyword": "Rupture", "configured": False},
         }
         self._team_card = None
         self._team_widgets = {}
 
     def _build_custom_teams(self) -> QWidget:
-        """One card for both scripted runs; the shell's "Go to custom run
+        """One card for the scripted runs; the shell's "Go to custom run
         settings" button scrolls it into view with the run selected."""
         section = Card("CUSTOM RUN TEAMS", self)
         self._team_card = section
@@ -600,7 +605,7 @@ class SettingsPage(QWidget):
         row = QHBoxLayout()
         row.setSpacing(Sizing.SPACE_SM)
         row.addWidget(QLabel("Run", self, objectName="settingTitle"))
-        w["run"] = Segmented(["SAIKAI", "Hollow"], default="SAIKAI",
+        w["run"] = Segmented(list(self._team_states), default="SAIKAI",
                              parent=section)
         w["run"].selection_changed.connect(self._on_team_run)
         row.addWidget(w["run"])
@@ -664,7 +669,7 @@ class SettingsPage(QWidget):
         if self._team_run == "Hollow":
             st["heal"] = w["heal"].currentText()
             st["exclude_set"] = True
-        else:
+        elif self._team_run == "SAIKAI":
             st["s3_only"] = w["s3_only"].isChecked()
 
     def _team_apply(self, run):
@@ -691,14 +696,14 @@ class SettingsPage(QWidget):
             w["exclude"].set_order(st["exclude"])
             if st["keyword"] in _STK_STATUSES:
                 w["keyword"].setCurrentText(st["keyword"])
-            w["s3_only_row"].setVisible(not hollow)
+            w["s3_only_row"].setVisible(run == "SAIKAI")
             w["heal_row"].setVisible(hollow)
             w["order_label"].setText("Fallback sinners" if hollow
                                      else "Sinner order")
             if hollow:
                 if st.get("heal") in _HOLLOW_HEAL_NAMES:
                     w["heal"].setCurrentText(st["heal"])
-            else:
+            elif run == "SAIKAI":
                 w["s3_only"].setChecked(bool(st.get("s3_only")))
         finally:
             self._team_loading = prev
@@ -727,6 +732,7 @@ class SettingsPage(QWidget):
         if self._team_widgets:
             self._team_sync()
         s, h = self._team_effective("SAIKAI"), self._team_effective("Hollow")
+        m = self._team_effective("Hard Mao")
         return {
             "saikai_order": list(s["order"]),
             "saikai_exclude": list(s["exclude"]),
@@ -736,6 +742,9 @@ class SettingsPage(QWidget):
             "hollow_exclude": list(h["exclude"]),
             "hollow_status": h["keyword"],
             "hollow_heal": h.get("heal") or _HOLLOW_HEAL_DEFAULT,
+            "mao_order": list(m["order"]),
+            "mao_exclude": list(m["exclude"]),
+            "mao_status": m["keyword"],
         }
 
     def _team_effective(self, run) -> dict:
@@ -764,7 +773,7 @@ class SettingsPage(QWidget):
             })
             if run == "SAIKAI":
                 cur["s3_only"] = bool(st.get("s3_only"))
-            else:
+            elif run == "Hollow":
                 heal = st.get("heal")
                 cur["heal"] = (heal if heal in _HOLLOW_HEAL_NAMES
                                else _HOLLOW_HEAL_DEFAULT)

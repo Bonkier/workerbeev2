@@ -16,7 +16,6 @@ _REJECTED = ("open failed (code 1): Unsupported driver version. Disable "
 
 def _healthy(**over):
     r = {
-        "windows": True,
         "expected": L.EXPECTED_LGHUB_VERSION,
         "expected_driver": L.EXPECTED_DRIVER_VERSION,
         "exe_path": "C:\\Program Files\\LGHUB\\lghub.exe",
@@ -156,10 +155,6 @@ def test_format_report_carries_the_facts_and_findings():
     assert "version_check=fail" in text
     assert "finding       : [fail]" in text
     assert "\u2014" not in text and "\u2013" not in text
-
-
-def test_non_windows_has_no_findings():
-    assert L.findings(_healthy(windows=False)) == []
 
 
 def test_collect_runs_on_this_machine_without_raising():

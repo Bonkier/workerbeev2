@@ -155,12 +155,13 @@ def run_log(run: dict) -> str:
 def record_run(completed: bool, duration: float = 0.0, team: str = "",
                mode: str = "mirror", floors: list | None = None,
                gifts: list | None = None, run: str = "",
-               log: str = "") -> None:
+               log: str = "", forfeited: int = 0) -> None:
     """Append one finished-run record. `floors` is an optional list of
     {floor, pack, duration} dicts giving per-floor pack timing; `gifts` an
     optional [{name, level}] inventory from the end-of-run fuse-shelf scan;
     `run` the custom run's name, empty for a standard run; `log` the run's
-    own log lines (runlog), kept compressed beside the stats."""
+    own log lines (runlog), kept compressed beside the stats; `forfeited`
+    the floor the run was given up on as set."""
     data = _load()
     runs = data["runs"]
     record = {
@@ -178,6 +179,8 @@ def record_run(completed: bool, duration: float = 0.0, team: str = "",
         ],
         "gifts": _gift_rows(gifts),
     }
+    if forfeited:
+        record["forfeited"] = int(forfeited)
     name = _save_log(log, record["ts"])
     if name:
         record["log"] = name
@@ -258,6 +261,13 @@ def keep_old_logs(lines=None) -> int:
     return took
 
 
+def result_text(run: dict) -> str:
+    """How a run ended, in words."""
+    if run.get("forfeited"):
+        return "Forfeited on floor %d" % int(run["forfeited"])
+    return "Completed" if run.get("completed") else "Failed"
+
+
 def aggregate() -> dict:
     """Roll the run log up into the page-displayed numbers."""
     runs = load_runs()
@@ -269,7 +279,8 @@ def aggregate() -> dict:
              if float(r.get("duration", 0) or 0) > 0]
     avg = (sum(timed) / len(timed)) if timed else 0.0
     mirrors = sum(1 for r in runs
-                  if r.get("completed") and r.get("mode", "mirror") == "mirror")
+                  if r.get("completed") and not r.get("forfeited")
+                  and r.get("mode", "mirror") == "mirror")
     return {
         "total": total,
         "completed": completed,

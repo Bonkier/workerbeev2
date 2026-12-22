@@ -36,6 +36,17 @@ def _season_off():
     seasonal.force("off")
 
 
+@pytest.fixture(autouse=True)
+def _own_settings(tmp_path_factory, monkeypatch):
+    """Tests start from a fresh install's settings: what this machine has
+    saved is neither read nor written."""
+    from gui_v2 import settings
+    folder = tmp_path_factory.mktemp("config")
+    monkeypatch.setattr(settings, "_CONFIG_DIR", str(folder))
+    monkeypatch.setattr(settings, "_CONFIG_PATH", str(folder / "v2_ui.json"))
+    monkeypatch.setattr(settings, "_CONFIGS_PATH", str(folder / "v2_configs.json"))
+
+
 def destroy(*objects):
     """Delete Qt objects now, in the order given, rather than leaving them
     for the garbage collector. A widget tree that is only reachable through

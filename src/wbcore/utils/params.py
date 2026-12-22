@@ -13,6 +13,14 @@ DUPLICATES = False
 DEBUG_MATCH_CONF = False
 BONUS = False
 BONUS_ONE = False
+# "Bank last run": the last run's reward is left unclaimed through To Window.
+# BANK_RUN is on while that run plays. A reward met before anything of a run
+# was played is an earlier one's: FROM_LOBBY says the start came through the
+# lobby, EARLIER_CLAIMS how often one was claimed on this attempt.
+BANK_LAST = False
+BANK_RUN = False
+FROM_LOBBY = False
+EARLIER_CLAIMS = 0
 RESTART = True
 ALTF4 = False
 ALTF4_lux = False
@@ -30,7 +38,10 @@ MOUSE_SPEED = 100
 CAPTURE_DXGI = True
 KEYWORDLESS = {}
 # Up to 3 EGO gift display names to auto-select at MD start (gift_catalog).
+# GIFT_SEARCH_OVER is on once a search of this attempt took none of them: the
+# start goes on without it. Reset per attempt in execute_me.
 GIFT_SEARCH = []
+GIFT_SEARCH_OVER = False
 # Market per-gift tags (market_catalog display names): dict with keys
 # keep_fuse / keep_sell / sell / buy -> lists of names ("buy" is click order).
 # Consumed by the shop sell/fuse/buy flows.
@@ -86,20 +97,23 @@ SKIP_EGO_ENHANCING = False
 SKIP_EGO_BUYING = False
 SKIP_EGO_BATTLE = False
 SKIP_SINNER_HEALING = False
-# Market workflow. When False, only the user's tagged "buy" gifts are bought
-# and reroll is driven by the count / until-cost toggle below.
-DEFAULT_MARKET_WORKFLOW = True
+# What a shop visit does, in order (market_catalog names the actions): None
+# for the run's own start, an empty list to heal and leave.
+MARKET_ACTIONS = None
+# Shelf refreshes for the Buy tags: this many, or until the cost runs low.
 MARKET_REFRESH_COUNT = 0
 MARKET_REFRESH_UNTIL_COST = False
 # Buy missing fuse-fuel gifts from the shop shelf when crafting a fuse target.
 BUY_EGO_FUEL = False
-# Set once the configured-only buy has run for the current shop visit, so
-# fuse_loop's fuel requests get an honest "nothing bought" instead of a loop.
-MARKET_CONFIGURED_DONE = False
-# Set once custom_market has run for the current shop visit (the floor-1 block
-# and the market block can both fire on floor 1 with Skip off).
-CUSTOM_MARKET_DONE = False
-# Custom market enhance tracking: {display name: uptie levels applied} for the
+# Off from the start of a shop visit until its Swap has had its turn: the
+# skill offers on the shelves until then are left alone.
+SWAPS_OPEN = True
+# Gifts bought for a Buy or Fuse tag this attempt. Reset in execute_me.
+RUN_BOUGHT = set()
+# Gifts a recipe used up this attempt: not bought again, and not looked for on
+# the owned shelf. Reset in execute_me.
+RUN_SPENT = set()
+# Uptie tracking: {display name: uptie levels applied} for the
 # current attempt, so "enhance once/twice" caps across ALL shop floors instead
 # of re-uptying every visit. Reset per attempt in execute_me.
 CUSTOM_ENHANCE_DONE = {}
@@ -123,6 +137,11 @@ LOGOUT_ON_FINISH = False
 # Set by fight() when a battle is lost three times over; main_loop then
 # forfeits the run rather than walking back into the same node.
 STUCK_FORFEIT = False
+# Forfeit run on this floor (wbcore/forfeit.py): the floors it is on for, the
+# floor this run was given up on, and the tries left on the floor's map.
+FORFEIT_FLOORS = set()
+FORFEITED = 0
+FORFEIT_MAP_TRIES = 0
 # HOLLOW run (see wbcore/hollow.py)
 HOLLOW_HEAL = ""
 HOLLOW_FALLBACK = []
@@ -133,6 +152,15 @@ HOLLOW_TURN = 0
 HOLLOW_MENU_DUMPED = False
 HOLLOW_RETRIES = 0
 HOLLOW_NODE = ""
+# What the run scripts go by: the kind of node just entered (move.py) and
+# the pack of the current floor (pack.py), "" when it was not read.
+NODE_KIND = ""
+FLOOR_PACK = ""
+# MAO run (see wbcore/mao.py): the turn in this battle, whether its Lasso is
+# thrown or given up, and the gifts of the plan the run is known to have.
+MAO_TURN = 0
+MAO_LASSO_OVER = False
+MAO_OWNED = set()
 
 # SHOP: Skill Replacement (all 12 sinners).
 # ACTIVE            - sinner names to accept offers for.
@@ -193,8 +221,6 @@ stop_event = threading.Event()
 LVL = 1
 SUPER = "shop"  # Hard MD
 DEAD = 0
-IDX = 0
-TO_UPTIE = {}
 MOVE_ANIMATION = False
 
 MACRO_PROFILE = "SAFE"

@@ -1,14 +1,11 @@
 """The global hotkeys come down with the app. The hotkey library leaves
 its hook installed otherwise, and the packaged build crashed on every
 close once a key was pressed during shutdown."""
-import sys
-
 import pytest
 
 from gui_v2 import run_coordinator as RC
 
 keyboard = pytest.importorskip("keyboard")
-pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows hook")
 
 
 class _Emitter:

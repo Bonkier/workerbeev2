@@ -285,9 +285,19 @@ def _title_label(text: str, parent, pixel: int = 2, section: bool = True):
             return lbl
     except Exception:
         pass
-    lbl = QLabel(text, parent)
+    lbl = QLabel(parent)
     lbl.setObjectName("sectionLabel" if section else "pageTitle")
+    set_title(lbl, text)
     return lbl
+
+
+def set_title(label, text: str):
+    """Put a title on its label. December colours some of the letters: the
+    pixel face does that by itself, a QLabel needs the markup."""
+    if isinstance(label, QLabel):
+        from . import seasonal
+        text = seasonal.markup(text) or text
+    label.setText(text)
 
 
 class _Folder:
@@ -457,17 +467,19 @@ class Card(QFrame):
             from . import seasonal
             title = seasonal.title(title)
         self.shown_title = title
+        self._title_lbl = None
 
         if title is not None and collapsible:
             self.header = _SectionHeader(title, self, trailing=trailing)
+            self._title_lbl = self.header._label
             self.header.toggled.connect(self._on_collapse)
             outer.addWidget(self.header)
         elif title is not None:
             head = QHBoxLayout()
             head.setContentsMargins(0, 0, 0, 0)
             head.setSpacing(Sizing.SPACE_SM)
-            lbl = _title_label(title, self, pixel=2, section=True)
-            head.addWidget(lbl)
+            self._title_lbl = _title_label(title, self, pixel=2, section=True)
+            head.addWidget(self._title_lbl)
             head.addStretch(1)
             if trailing is not None:
                 head.addWidget(trailing)
@@ -504,6 +516,13 @@ class Card(QFrame):
             shadow.setYOffset(6)
             shadow.setColor(QColor(0, 0, 0, 120))
             self.setGraphicsEffect(shadow)
+
+    def rebuild_brand(self):
+        """The season was switched (skins._rebrand_running_app)."""
+        if self._title_lbl is not None:
+            from . import seasonal
+            self.shown_title = seasonal.title(self.plain_title)
+            set_title(self._title_lbl, self.shown_title)
 
     def is_expanded(self) -> bool:
         return self.header is None or self.header.isChecked()
@@ -908,6 +927,7 @@ class PageHeader(QWidget):
         row.setSpacing(Sizing.SPACE_MD)
 
         from . import seasonal
+        self.plain_title = title
         self._title = _title_label(seasonal.title(title), self, pixel=3,
                                    section=False)
         row.addWidget(self._title)
@@ -924,6 +944,11 @@ class PageHeader(QWidget):
     def add_badge(self, widget: QWidget):
         """A small plate right after the title."""
         self._row.insertWidget(1, widget, 0, Qt.AlignmentFlag.AlignVCenter)
+
+    def rebuild_brand(self):
+        """The season was switched (skins._rebrand_running_app)."""
+        from . import seasonal
+        set_title(self._title, seasonal.title(self.plain_title))
 
 
 def windows_logo_pixmap(size: int = 18) -> "QPixmap":

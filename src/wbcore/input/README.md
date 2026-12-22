@@ -16,7 +16,7 @@ from wbcore.input import Mouse
 
 mouse = Mouse(
     window=WindowGeometry(*p.WINDOW),
-    backend=gui,            # os_windows_backend or os_x11_backend
+    backend=gui,            # os_windows_backend
 )
 
 mouse.click((1315, 818))                         # FHD coords

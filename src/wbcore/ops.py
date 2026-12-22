@@ -35,9 +35,9 @@ RegionResolver = Callable[[str], Optional[Region]]
 
 
 def _default_template_resolver(name: str) -> TemplateRef:
-    """`PTH[name.split('.')[0]]`, handling the dotted-name convention (`Confirm.1` -> `Confirm`)."""
-    from .utils.paths import PTH
-    return PTH[name.split(".")[0]]
+    """PTH lookup, handling the dotted-name convention (`Confirm.1` -> `Confirm`)."""
+    from .utils.paths import PTH, template_key
+    return PTH[template_key(name)]
 
 
 def _default_region_resolver(name: str) -> Optional[Region]:
@@ -123,7 +123,7 @@ class Ops:
         region: Optional[Region | tuple] = None,
         *,
         timeout: float = 0.0,
-        poll: float = 0.1,
+        poll: float = 0.05,
         conf: Optional[float] = None,
         strict: bool = False,
         mode: str = "rgb",
@@ -162,7 +162,7 @@ class Ops:
         region: Optional[Region | tuple] = None,
         *,
         timeout: float = 5.0,
-        poll: float = 0.1,
+        poll: float = 0.05,
         conf: Optional[float] = None,
         at: Optional[tuple[int, int]] = None,
         tsize: Optional[tuple[int, int]] = None,
@@ -214,7 +214,7 @@ class Ops:
         region: Optional[Region | tuple] = None,
         *,
         timeout: float = 5.0,
-        poll: float = 0.1,
+        poll: float = 0.05,
         conf: Optional[float] = None,
         strict: bool = False,
         **load_kwargs: Any,
@@ -294,7 +294,7 @@ class Ops:
     # -------------------------------------- keyboard / scroll passthroughs
 
     def press(self, key: str, **kwargs: Any) -> None:
-        """Tap a key via the input backend, so callers don't import the platform backend directly."""
+        """Tap a key via the input backend, so callers don't import the backend directly."""
         adapter = self.mouse.backend
         gui = getattr(adapter, "_gui", adapter)
         gui.press(key, **kwargs)
@@ -309,7 +309,7 @@ class Ops:
         at the given FHD point (or wherever the cursor is)."""
         adapter = self.mouse.backend
         gui = getattr(adapter, "_gui", adapter)
-        # The platform backends accept screen-pixel coords; reuse the
+        # The backend accepts screen-pixel coords; reuse the
         # same FHD->screen translation Mouse.click does.
         if x is not None and y is not None:
             from .regionspec import point_fhd_to_screen

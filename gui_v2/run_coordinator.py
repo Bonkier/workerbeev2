@@ -179,7 +179,7 @@ class RunCoordinator(QObject):
             (app.get("advanced") or {}).get("debug_matches", False))
 
     def _md_state(self) -> dict:
-        """MD page state with the SAIKAI/Hollow team config (edited in the
+        """MD page state with the custom runs' team config (edited in the
         Settings tab) merged in, so run_config sees it where it expects."""
         md = self._md.state()
         if self._settings is not None and hasattr(self._settings,
@@ -307,7 +307,7 @@ class RunCoordinator(QObject):
         return summary
 
     def _custom_run_ok(self) -> bool:
-        """Before a custom run arms: a SAIKAI or Hollow card never touched
+        """Before a custom run arms: a team card that was never touched
         is asked about once (a Yes is remembered), then a Hollow run set up
         without a fallback squad is asked about every time. True to go on."""
         answer = self._custom_team_prompt()
@@ -324,11 +324,8 @@ class RunCoordinator(QObject):
             md = self._md_state()
         except Exception:
             return None
-        from .run_config import HOLLOW_LABEL, SAIKAI_LABEL
-        if not md.get("custom_run"):
-            return None
-        run = {SAIKAI_LABEL: "SAIKAI", HOLLOW_LABEL: "Hollow"}.get(
-            md.get("custom_strategy"))
+        from .run_config import RUN_TEAMS, scripted_run
+        run = RUN_TEAMS.get(scripted_run(md))
         configured = getattr(self._settings, "custom_team_configured", None)
         if run is None or not callable(configured) or configured(run):
             return None
@@ -772,6 +769,7 @@ class RunCoordinator(QObject):
             return
         from . import stats
         completed = bool(event.get("completed"))
+        forfeited = int(event.get("forfeited", 0) or 0)
         run_gifts = getattr(self, "_cur_gifts", None) or []
         self._cur_gifts = []
         label = getattr(self, "_run_label", "") or ""
@@ -786,6 +784,7 @@ class RunCoordinator(QObject):
                 gifts=run_gifts,
                 run=label,
                 log=log,
+                forfeited=forfeited,
             )
         except Exception:
             pass
@@ -806,7 +805,8 @@ class RunCoordinator(QObject):
             names = ", ".join(g["name"] + stats.gift_badge(g) for g in run_gifts)
             desc += f"\nGifts ({stats.gift_counts(run_gifts)}): {names[:600]}"
         self._discord_notify(
-            "Run completed" if completed else "Run failed",
+            f"Run forfeited on floor {forfeited}" if forfeited
+            else "Run completed" if completed else "Run failed",
             desc,
             0x2ECC71 if completed else 0xE74C3C,
         )
@@ -1123,8 +1123,7 @@ class RunCoordinator(QObject):
         defaults = {"start_md": "Ctrl+Q", "start_exp": "Ctrl+E",
                     "start_thread": "Ctrl+R", "pause": "F9", "stop": "F2"}
         saved = (load_section("app_settings") or {}).get("shortcuts") or {}
-        if sys.platform == "win32":
-            _remember_hook_handle()
+        _remember_hook_handle()
         try:
             keyboard.unhook_all()
         except Exception:
@@ -1155,8 +1154,6 @@ class RunCoordinator(QObject):
             keyboard.unhook_all()
         except Exception:
             pass
-        if sys.platform != "win32":
-            return
         try:
             from keyboard import _winkeyboard as wk
             # The listener thread stays blocked in its wait, hook-less,

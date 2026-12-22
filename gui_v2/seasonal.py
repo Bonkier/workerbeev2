@@ -3,21 +3,24 @@
 
 Halloween runs for the whole of October: WorkerBee becomes EvilBee, the bee
 grows bat wings, the palette goes darker and red, page titles turn EVIL and
-the loading screen gets a graveyard. Only names shown as TITLES change (the
-brand, page and nav titles, the run names); the names of individual settings
-and of EGO gifts are left alone.
+the loading screen gets a graveyard.
 
-JollyBee runs from 1 to 28 December: snow falls behind the pages and builds
-up along the window's edges (snow.py), the bee carries a candy cane, the
-background turns to a winter night and the loading screen is snowed in. It
-can be switched off in Settings; the switch is kept, per season, in the ui
-section.
+JollyBee runs from 1 to 26 December: page titles turn Jolly, its letters
+candy red and white in turn, snow falls behind the pages and builds up along
+the window's edges (snow.py), the bee wears a santa hat and carries a candy
+cane, the background turns to a winter night and the loading screen is
+snowed in. It can be switched off in Settings; the switch is kept, per
+season, in the ui section.
+
+Only names shown as TITLES change (the brand, page and nav titles, the run
+names); the names of individual settings and of EGO gifts are left alone.
 
 The season comes from the date, so when it ends the app is itself again.
 WORKERBEE_SEASON=halloween or jollybee forces a season on outside its dates
 (for looking at it), and WORKERBEE_SEASON=off forces it off."""
 
 import datetime
+import html
 import os
 import re
 
@@ -25,7 +28,7 @@ HALLOWEEN = "halloween"
 JOLLYBEE = "jollybee"
 # Each season's first and last day, as (month, day).
 _DATES = ((HALLOWEEN, (10, 1), (10, 31)),
-          (JOLLYBEE, (12, 1), (12, 28)))
+          (JOLLYBEE, (12, 1), (12, 26)))
 
 # The two fixed colours of the season. The accent swaps to RED; BONE is the
 # white the "Bee" half of the wordmark keeps.
@@ -137,22 +140,30 @@ _EVIL = (
     ("Stats", "EVIL Statistics"),
     ("Logs", "EVIL Logs"),
 )
+_JOLLY = (
+    ("Mirror Dungeon", "Jolly Dungeon"),
+    ("Luxcavation", "Jolluxcavation"),
+    ("Statistics", "Jolly Statistics"),
+    ("Scheduler", "Jolly Scheduler"),
+    ("Stats", "Jolly Statistics"),
+    ("Ready to grind", "Ready to jolly"),
+)
+_NAMES = {HALLOWEEN: _EVIL, JOLLYBEE: _JOLLY}
 
 
 def title(text):
-    """A title in its seasonal form: "Mirror Dungeon" -> "EVIL Dungeon",
-    "Start Mirror Dungeon" -> "Start EVIL Dungeon". Text with none of the
-    renamed words in it, and everything outside Halloween, is returned
-    unchanged. An all-caps title stays all caps."""
-    if not text or not is_halloween():
+    """A title in its seasonal form: "Mirror Dungeon" -> "EVIL Dungeon" or
+    "Jolly Dungeon", "Start Mirror Dungeon" -> "Start EVIL Dungeon". Text
+    with none of the renamed words in it, and everything out of season, is
+    returned unchanged. An all-caps title stays all caps."""
+    if not text:
         return text
     out = str(text)
-    for plain, evil in _EVIL:
-        match = re.search(r"\b%s\b" % re.escape(plain), out, re.IGNORECASE)
+    for name, shown in _NAMES.get(active(), ()):
+        match = re.search(r"\b%s\b" % re.escape(name), out, re.IGNORECASE)
         if match is None:
             continue
-        found = match.group(0)
-        swap = evil.upper() if found.isupper() else evil
+        swap = shown.upper() if match.group(0).isupper() else shown
         return out[:match.start()] + swap + out[match.end():]
     return out
 
@@ -160,17 +171,41 @@ def title(text):
 def plain(text):
     """title() undone: "Start EVIL Dungeon" -> "Start Mirror Dungeon". The
     search bar uses it so a feature is found under its everyday name too."""
-    if not text or not is_halloween():
+    if not text:
         return text
     out = str(text)
-    for name, evil in _EVIL:
-        match = re.search(re.escape(evil), out, re.IGNORECASE)
+    for name, shown in _NAMES.get(active(), ()):
+        match = re.search(re.escape(shown), out, re.IGNORECASE)
         if match is None:
             continue
-        found = match.group(0)
-        swap = name.upper() if found.isupper() else name
+        swap = name.upper() if match.group(0).isupper() else name
         return out[:match.start()] + swap + out[match.end():]
     return out
+
+
+def letters(text) -> dict:
+    """{position: colour} for the "Jolly" in a title, candy red and snow
+    white in turn ("Jolluxcavation" has four letters of it). Empty for any
+    other text and outside December."""
+    if not text or not is_jollybee():
+        return {}
+    out = {}
+    for word in re.finditer(r"joll(?:y|(?=uxcavation))", str(text),
+                            re.IGNORECASE):
+        for i in range(word.start(), word.end()):
+            out[i] = SNOW if (i - word.start()) % 2 else CANDY
+    return out
+
+
+def markup(text) -> str:
+    """A title as rich text with those letters coloured, for a QLabel. ""
+    when there are none."""
+    marks = letters(text)
+    if not marks:
+        return ""
+    return "".join(
+        "<span style='color:%s'>%s</span>" % (marks[i], ch) if i in marks
+        else html.escape(ch) for i, ch in enumerate(str(text)))
 
 
 # Shown in place of the bee facts on the loading screen. Each is true, and

@@ -103,6 +103,192 @@ def market_gift_info(name: str):
     return load_market_catalog().get(name)
 
 
+# Gifts that only their own recipe gives: no shelf, no reward and no other
+# fusion has one. What each is fused from, by display name.
+RECIPES = {
+    "Secret Cookbook": ("Decamillennial Stewpot", "Melted Paraffin"),
+    "Soothe the Dead": ("Secret Cookbook", "Dust to Dust", "Ashes to Ashes"),
+    "Purloined Flame": ("Charred Disk", "Decamillennial Hearthflame",
+                        "Burning Intellect"),
+    "Devotion": ("Millarca", "Arrested Hymn"),
+    "Bloody Mist": ("Devotion", "Smokes and Wires", "Rusted Muzzle"),
+    "Hemorrhagic Shock": ("Ruptured Blood Sac", "Rusted Cutting Knife",
+                          "Grimy Iron Stake"),
+    "Epicenter": ("Wobbling Keg", "Gemstone Oscillator"),
+    "Omnivibro-octovecti-bell": ("Epicenter", "Clockwork Spring",
+                                 "Venomous Skin"),
+    "Coupled Oscillation": ("Bell of Truth", "Interlocked Cogs",
+                            "Nixie Divergence"),
+    "Eerie Effigy": ("Shard of Apocalypse", "Bone Stake"),
+    "Ruin": ("Eerie Effigy", "Thunderbranch", "Broken Revolver"),
+    "Enrapturing Trance": ("Standard-duty Battery", "Thorny Rope Cuffs",
+                           "Talisman Bundle"),
+    "Surging Globe": ("Faded Overcoat", "Cantabile"),
+    "Impending Wave": ("Surging Globe", "Distant Star", "Thorny Path"),
+    "Black Sheet Music": ("Midwinter Nightmare", "Tangled Bones",
+                          "Headless Portrait"),
+    "Reminiscence": ("Recollection of a Certain Day", "Pendant of Nostalgia"),
+    "Lucky Pouch": ("Reminiscence", "Four-leaf Clover", "Ornamental Horseshoe"),
+    "Cask Spirits": ("Endorphin Kit", "Angel's Cut", "Devil's Share"),
+    "Insulator": ("Miniature Telepole", "UPS System"),
+    "T-5 Perpetual Motion Machine": ("Insulator", "Lightning Rod",
+                                     "Curriculum Vitae"),
+    "T-1 Perpetual Motion Machine": ("Material Interference Force Field",
+                                     "T-1B Octagonal Bolt", "Wrist Guards"),
+}
+# The same for the gifts of single theme packs. Their parts come from those
+# packs, so no fusion is spent on looking for one.
+PACK_RECIPES = {
+    "Hoarfrost Footprint": ("Haunted Shoes", "Frozen Cries"),
+    "Unmailed Letter": ("Ragged Umbrella", "Broken Glasses"),
+    "Guiding Gas Lamp": ("Nebulizer", "Harpoon Prosthetic Leg"),
+    "Handheld Mirror": ("Chief Butler's Secret Arts",
+                        "Mirror Tactile Synaesthesia"),
+    "Shadow Monster": ("Snuffed Lantern", "Snuffed Candlestick"),
+    "Gift": ("Packaging Box", "Packaging Ribbon"),
+    "Jolly Plushie": ("Pom-pom Hat", "Huge Gift Sack", "Sad Plushie"),
+    "Glyph of Glass Shards": ("Strange Glyph Talisman",
+                              "Strange Glyph Inscriptions"),
+    "Everlasting Chains of Bond": ("Enh. Tattoos - The Middle",
+                                   "Chains of Loyalty"),
+    "Cultivation Cut, File, Carve, Polish": (
+        "Virtue - Zhi (智)", "Virtue - Yong (勇)", "Virtue - Ren (仁)"),
+}
+
+
+def made_of(name) -> tuple:
+    """The gifts `name` is fused from; none for a gift without a recipe."""
+    return RECIPES.get(name) or PACK_RECIPES.get(name) or ()
+
+
+def recipe_parts(names) -> list:
+    """Every gift that goes into the recipe gifts `names`: what they are
+    fused from, and what those are fused from in turn."""
+    parts = []
+    for name in names:
+        for part in made_of(name):
+            parts += [part] + recipe_parts([part])
+    return list(dict.fromkeys(parts))
+
+
+# What a shop visit can do, in the order it goes by itself, and the runs
+# that start from an order of their own, by market slot.
+MARKET_ACTIONS = ("swap", "buy", "fuse", "sell", "enhance")
+RUN_ACTIONS = {"mao": ("swap", "buy", "enhance", "fuse", "enhance")}
+
+
+# Starter tags by team keyword (display names): what an ordinary run buys,
+# fuses and upties until its tags are changed. Fuse is the tier 4 a plain
+# fusion of the keyword gives, then the two its recipes give, whose parts are
+# all bought; the upties go to the plain one first, then to the gifts a run
+# starts with. A team of one attack type buys every gift of it.
+STARTER_TAGS = {
+    "burn": {
+        "buy": ["Glimpse of Flames", "Hot ‘n Juicy Drumstick", "Dust to Dust",
+                "Decamillennial Stewpot", "Melted Paraffin", "Ashes to Ashes",
+                "Charred Disk", "Decamillennial Hearthflame",
+                "Burning Intellect", "Hellterfly’s Dream", "Fiery Down"],
+        "fuse": ["Glimpse of Flames", "Soothe the Dead", "Purloined Flame"],
+        "enhance2": ["Glimpse of Flames", "Hellterfly’s Dream", "Fiery Down"],
+    },
+    "bleed": {
+        "buy": ["Red-stained Gossypium", "White Gossypium", "Smokes and Wires",
+                "Millarca", "Rusted Muzzle", "Arrested Hymn",
+                "Ruptured Blood Sac", "Rusted Cutting Knife",
+                "Grimy Iron Stake", "Contaminated Needle & Thread",
+                "Fractured Blade", "Nagel und Hammer Scriptures",
+                "Wound Clerid"],
+        "fuse": ["Red-stained Gossypium", "Bloody Mist", "Hemorrhagic Shock"],
+        "enhance2": ["Red-stained Gossypium", "Wound Clerid",
+                     "White Gossypium", "Rusted Muzzle"],
+    },
+    "tremor": {
+        "buy": ["Downpour", "Bell of Truth", "Interlocked Cogs",
+                "Nixie Divergence", "Clockwork Spring", "Wobbling Keg",
+                "Gemstone Oscillator", "Venomous Skin",
+                "Mirror Tactile Synaesthesia", "Oil-gunked Spanner",
+                "Bio-venom Vial", "Melted Eyeball", "Oscillating Bracelet",
+                "Reverberation"],
+        "fuse": ["Downpour", "Coupled Oscillation", "Omnivibro-octovecti-bell"],
+        "enhance2": ["Downpour", "Oscillating Bracelet", "Reverberation",
+                     "Bell of Truth"],
+    },
+    "rupture": {
+        "buy": ["Thrill", "Dry-to-the-Bone Breast", "Thunderbranch",
+                "Standard-duty Battery", "Thorny Rope Cuffs",
+                "Shard of Apocalypse", "Talisman Bundle", "Bone Stake",
+                "Broken Revolver", "Ragged Umbrella", "Fluorescent Lamp"],
+        "fuse": ["Thrill", "Enrapturing Trance", "Ruin"],
+        "enhance2": ["Thrill", "Fluorescent Lamp", "Thunderbranch",
+                     "Talisman Bundle"],
+    },
+    "sinking": {
+        "buy": ["Artistic Sense", "Midwinter Nightmare", "Tangled Bones",
+                "Headless Portrait", "Distant Star", "Faded Overcoat",
+                "Cantabile", "Thorny Path", "Broken Compass",
+                "Skeletal Crumbs", "Melted Spring", "Red Order"],
+        "fuse": ["Artistic Sense", "Black Sheet Music", "Impending Wave"],
+        "enhance2": ["Artistic Sense", "Red Order"],
+    },
+    "poise": {
+        "buy": ["Clear Mirror, Calm Water", "Nebulizer", "Four-leaf Clover",
+                "Recollection of a Certain Day", "Pendant of Nostalgia",
+                "Ornamental Horseshoe", "Endorphin Kit", "Angel's Cut",
+                "Devil's Share", "Ragged Bamboo Hat", "Broken Blade",
+                "Finifugality"],
+        "fuse": ["Clear Mirror, Calm Water", "Lucky Pouch", "Cask Spirits"],
+        "enhance2": ["Clear Mirror, Calm Water", "Stone Tomb", "Nebulizer",
+                     "Devil's Share"],
+    },
+    "charge": {
+        "buy": ["Charge-type Gloves", "Material Interference Force Field",
+                "T-1B Octagonal Bolt", "Wrist Guards", "Miniature Telepole",
+                "Lightning Rod", "Curriculum Vitae", "UPS System",
+                "Imitative Generator", "Employee Card",
+                "Portable Battery Socket"],
+        "fuse": ["Charge-type Gloves", "T-1 Perpetual Motion Machine",
+                 "T-5 Perpetual Motion Machine"],
+        "enhance2": ["Charge-type Gloves", "Employee Card",
+                     "Portable Battery Socket", "Wrist Guards",
+                     "Curriculum Vitae"],
+    },
+    "slash": {"fuse": ["Sundered Memory"],
+              "enhance2": ["Sundered Memory", "Short Cane Sword"]},
+    "pierce": {"fuse": ["Punctured Memory"],
+               "enhance2": ["Punctured Memory", "Plume of Proof"]},
+    "blunt": {"fuse": ["Crushed Memory"], "enhance2": ["Crushed Memory"]},
+}
+
+
+def _every_gift(keyword, first) -> list:
+    """Every gift of a keyword, `first` ahead of the rest by tier."""
+    cat = load_market_catalog()
+    rest = [n for n, e in cat.items() if e["keyword"] == keyword and n not in first]
+    return first + sorted(rest, key=lambda n: (-cat[n]["tier"], n))
+
+
+def starter_tags(keywords) -> dict:
+    """The starter tags of these team keywords, one keyword's after the
+    other's."""
+    out = {"buy": [], "fuse": [], "enhance2": []}
+    for keyword in dict.fromkeys(str(k).lower() for k in keywords):
+        own = STARTER_TAGS.get(keyword)
+        if own is not None:
+            out["buy"] += own.get("buy") or _every_gift(keyword, own["fuse"])
+            out["fuse"] += own["fuse"]
+            out["enhance2"] += own["enhance2"]
+    return {mode: names for mode, names in out.items() if names}
+
+
+def tags_without(tags, keywords) -> dict:
+    """`tags` with no gift of these keywords left to buy, fuse or uptie."""
+    cat = load_market_catalog()
+    return {mode: [n for n in names
+                   if mode not in ("buy", "fuse", "enhance1", "enhance2")
+                   or (cat.get(n) or {}).get("keyword") not in keywords]
+            for mode, names in tags.items()}
+
+
 # SAIKAI market starter tags (display names), as the guide sheet lays the
 # shops out. Seeds the editable per-run market config the first time SAIKAI
 # is selected in the UI; the user is free to change it from there.
@@ -117,8 +303,8 @@ SAIKAI_MARKET_BUY = [
     "Clear Mirror, Calm Water", "Emerald Elytra", "Nebulizer", "Endorphin Kit",
     "Contaminated Needle & Thread", "Sundered Memory",
 ]
-# A short target holds the later ones, so the sheet's optional Artistic
-# Sense only comes up once the other two are crafted.
+# A target's fuel is not spent on the ones after it, so the sheet's optional
+# Artistic Sense only comes up once the other two are covered.
 SAIKAI_MARKET_FUSE = [
     "Clear Mirror, Calm Water", "Sundered Memory", "Artistic Sense",
 ]

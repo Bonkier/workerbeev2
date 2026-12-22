@@ -2,9 +2,9 @@
 """Main UI shell: sidebar navigation + page stack."""
 
 from PySide6.QtCore import (
-    Property, QEasingCurve, QPropertyAnimation, Qt, QTimer, Signal,
+    Property, QEasingCurve, QPointF, QPropertyAnimation, Qt, QTimer, Signal,
 )
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QStyle,
     QStyleOptionButton, QStylePainter, QVBoxLayout, QWidget,
@@ -108,10 +108,13 @@ class _SidebarItem(QPushButton):
     def paintEvent(self, event):
         opt = QStyleOptionButton()
         self.initStyleOption(opt)
-        if self._rail:
+        letters = {} if self._rail else seasonal.letters(self.text())
+        if self._rail or letters:
             opt.text = ""
         sp = QStylePainter(self)
         sp.drawControl(QStyle.ControlElement.CE_PushButton, opt)
+        if letters:
+            self._paint_label(sp, opt, letters)
         sp.end()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
@@ -133,6 +136,30 @@ class _SidebarItem(QPushButton):
             for i, n in enumerate(self._STEPS):
                 p.fillRect(x, y + i * u, n * u, u, col)
         p.end()
+
+    def _paint_label(self, p, opt, letters: dict):
+        """The label with some letters in colours of their own, where the
+        style would put the whole of it and in the sheet's own colours."""
+        lit = opt.state & (QStyle.StateFlag.State_On
+                           | QStyle.StateFlag.State_MouseOver)
+        rest = Colors.TEXT_PRIMARY if lit else Colors.TEXT_SECONDARY
+        font = QFont(self.font())
+        if self.isChecked():
+            font.setWeight(QFont.Weight.DemiBold)
+        box = self.style().subElementRect(
+            QStyle.SubElement.SE_PushButtonContents, opt, self)
+        fm = QFontMetricsF(font)
+        y = box.y() + (box.height() - fm.height()) / 2.0 + fm.ascent()
+        p.setFont(font)
+        text, i = self.text(), 0
+        while i < len(text):
+            n = i + 1
+            while i not in letters and n < len(text) and n not in letters:
+                n += 1
+            p.setPen(QColor(letters.get(i, rest)))
+            p.drawText(QPointF(box.x() + fm.horizontalAdvance(text[:i]), y),
+                       text[i:n])
+            i = n
 
 
 class _SidebarToggle(QPushButton):
@@ -291,8 +318,9 @@ class MainUI(QWidget):
         if colours:
             title.setTextFormat(Qt.TextFormat.RichText)
             title.setText(
-                f"<span style='color:{colours[0]}'>{first}</span>"
-                f"<span style='color:{colours[1]}'>{second}</span>")
+                (seasonal.markup(first)
+                 or f"<span style='color:{colours[0]}'>{first}</span>")
+                + f"<span style='color:{colours[1]}'>{second}</span>")
         title.setObjectName("sidebarBrand")
         brand_text.addWidget(title)
         tagline = ElidedLabel("Limbus automation", host)
@@ -302,10 +330,16 @@ class MainUI(QWidget):
         row.addStretch(1)
 
     def rebuild_brand(self):
-        """Skin switch hook (skins._rebrand_running_app)."""
+        """Skin and season switch hook (skins._rebrand_running_app)."""
+        rail = not self._sidebar_open
         if hasattr(self, "_brand_row"):
             self._build_brand()
-            self._apply_brand_rail(not self._sidebar_open)
+            self._apply_brand_rail(rail)
+        for key, label in _NAV_ITEMS:
+            item = self._items.get(key)
+            if item is not None:
+                item.setText(seasonal.title(label))
+                item.set_rail(rail)
 
     def _build_sidebar(self) -> QWidget:
         sidebar = QFrame(self)

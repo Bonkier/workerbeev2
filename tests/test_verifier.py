@@ -237,7 +237,7 @@ def test_click_when_found_clicks_match_center_on_hit():
 
 def test_click_when_found_returns_false_on_timeout_without_clicking():
     mouse, backend = _mouse_with_recorder()
-    finder = _ScriptedFinder([None] * 50)
+    finder = _ScriptedFinder([None] * 100)
     verifier = Verifier(
         finder=finder, mouse=mouse, sleep=_ClockSleep(),  # type: ignore[arg-type]
     )

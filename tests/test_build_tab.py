@@ -201,12 +201,12 @@ def test_the_build_tab_starts_at_the_top_with_the_starter_card_below(page):
 
 def test_no_run_locks_the_starter_card(page, monkeypatch):
     import gui_v2.mirror_dungeon_page as mdp
-    from gui_v2.run_config import HOLLOW_LABEL, SAIKAI_LABEL
+    from gui_v2.run_config import RUN_SLOTS
     monkeypatch.setattr(mdp, "load_section", lambda name: {})
     tiles = page._starter_tiles
     every = [t for row in tiles.values() for t in row.values()]
     tiles["Burn"]["Fiery Down"].click()
-    for strategy in (HOLLOW_LABEL, SAIKAI_LABEL):
+    for strategy in RUN_SLOTS:
         page._custom_run.setChecked(True)
         page._apply_custom_run(True)
         page._custom_strategy.set_selected(strategy)

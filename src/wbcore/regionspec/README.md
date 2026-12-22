@@ -25,8 +25,8 @@ duck-typed Python, a much louder runtime mismatch) instead of a silent
 ## What does NOT live here
 
 - **Screen capture.** That is the Vision layer (Phase 4).
-- **Window discovery.** The Windows/X11 backends own `set_window()` and
-  produce a `WindowGeometry` value; we just consume one.
+- **Window discovery.** The Windows backend owns `set_window()` and
+  produces a `WindowGeometry` value; we just consume one.
 - **Mouse input.** That is the Input layer (Phase 5).
 - **Detection.** Lives in `automation.detection`; it is also pure.
 - **`p.WINDOW`.** RegionSpec is parameter-free. Callers construct a
