@@ -38,10 +38,12 @@ class _Clock:
 class _Screen:
     """The Pack Search window as the bot sees it. `closes_on` is the confirm
     round (card click + Confirm + Enter) that finally closes it, or None if
-    it never does; `extra_enter` closes it on a lone Enter instead."""
+    it never does; `extra_enter` closes it on a lone Enter instead. The
+    question about the starlight takes no notice of its first `deaf` Enters
+    and is only recognised when it is `read`."""
 
     def __init__(self, closes_on=1, extra_enter=False, cancel_works=True,
-                 recognisable=True, label=False, note=False):
+                 recognisable=True, label=False, note=False, deaf=0, read=True):
         self.open = True
         self.label = label          # the card wears "Unselectable"
         self.note = note            # "This Theme Pack is already available."
@@ -49,6 +51,7 @@ class _Screen:
         self.extra_enter = extra_enter
         self.cancel_works = cancel_works
         self.recognisable = recognisable
+        self.deaf, self.read = deaf, read
         self.card_clicks = 0
         self.cancelled = False
         self.keys = []
@@ -63,6 +66,8 @@ class _Screen:
             return _Hit() if self.label else None
         if name == "packavailable":
             return _Hit() if self.note and self.card_clicks else None
+        if name == "ConfirmInvert":
+            return _Hit() if self._armed and self.read else None
         return _Hit() if name in (STEM, "packconfirm") else None
 
     def move_to(self, *a, **k):
@@ -80,6 +85,9 @@ class _Screen:
     def press(self, key, **kw):
         self.keys.append(key)
         if key == "enter":
+            if self._armed and self.deaf:
+                self.deaf -= 1
+                return
             if self._armed and self.card_clicks == self.closes_on:
                 self.open = False
             elif not self._armed and self.extra_enter:
@@ -92,7 +100,9 @@ class _Screen:
 @pytest.fixture
 def env(monkeypatch):
     dumps = []
-    monkeypatch.setattr(pack, "time", _Clock())
+    clock = _Clock()
+    monkeypatch.setattr(pack, "time", clock)
+    monkeypatch.setattr(U, "time", clock)
     monkeypatch.setattr(pack, "tap_center", lambda *a, **k: True)
     monkeypatch.setattr(pack, "screenshot",
                         lambda region=None: np.zeros((4, 4, 3), np.uint8))
@@ -117,6 +127,19 @@ def test_a_confirm_that_lands_first_time_is_untouched(env):
     assert pack._secure_search_pick(STEM, KEY, _Hit(), "PackSearch") is True
     assert screen.card_clicks == 1 and screen.keys == ["enter"]
     assert not screen.cancelled and env.dumps == []
+
+
+def test_the_question_is_asked_until_it_takes_the_answer(env):
+    """It swings in and takes no key before it hangs still."""
+    screen = env(_Screen(closes_on=1, deaf=2))
+    assert pack._secure_search_pick(STEM, KEY, _Hit(), "PackSearch") is True
+    assert screen.card_clicks == 1 and screen.keys == ["enter"] * 3
+
+
+def test_a_question_that_does_not_read_is_answered_all_the_same(env):
+    screen = env(_Screen(closes_on=1, read=False))
+    assert pack._secure_search_pick(STEM, KEY, _Hit(), "PackSearch") is True
+    assert screen.card_clicks == 1 and screen.keys == ["enter"]
 
 
 def test_a_missed_confirm_is_retried_instead_of_called_secured(env):

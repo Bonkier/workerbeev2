@@ -171,10 +171,10 @@ def test_the_swap_floors_default_to_every_floor_and_follow_each_other(page):
     assert page._swap_labels[0].text() == "Skills will be swapped on floors 1 and 3."
     for f in (1, 3):
         page._swap_strips[1].floor_toggled.emit(f, False)
-    assert page._swap_labels[0].text() == "No floor picked: skills will not be swapped."
+    assert page._swap_labels[0].text() == "No floor is picked, so no skills get swapped."
     page._swap_rows[3].setChecked(True)
     assert page._swap_labels[0].text() == "Skills will be swapped on floor 3."
-    assert page._swap_strips[0]._tip(3).startswith("Skills will be swapped on floor 3")
+    assert page._swap_strips[0]._tip(3).startswith("Skills get swapped on floor 3.")
     assert page._swap_strips[0]._tip(1) == "Click to swap skills on floor 1 too."
 
 

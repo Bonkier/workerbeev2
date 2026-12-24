@@ -17,11 +17,15 @@ Asset / data shipping:
 - version       -> _MEIPASS/version        (the same text, kept for anything
                    that still looks for the plain file)
 - bridge.dll    -> _MEIPASS/bridge/         (alongside bridge.py)
+- web/          -> _MEIPASS/gui_v2/web/     (the window's page as
+                   tools/build_web.py builds it, without its sources)
 - Help.txt      -> _MEIPASS/Help.txt
 """
 
 import os
 import shutil
+
+import PySide6
 
 # The plain `version` file is a copy of `version.json`, made here when it
 # is missing.
@@ -49,9 +53,17 @@ datas = [
     # Phase A `automation` -> `wbcore` rename.
     ("src/wbcore/utils/movement/model.npz",
      "wbcore/utils/movement"),
+    ("gui_v2/web/index.html", "gui_v2/web"),
+    ("gui_v2/web/art.js", "gui_v2/web"),
 ]
 
-binaries = []
+binaries = [
+    # Qt's bridge to Windows' own WebView2, which draws that page. Its
+    # plugin is loaded by name, so no scan finds it.
+    (os.path.join(os.path.dirname(PySide6.__file__), "plugins", "webview",
+                  "qtwebview_webview2.dll"),
+     os.path.join("PySide6", "plugins", "webview")),
+]
 
 hiddenimports = [
     # PySide6 sub-modules that pyinstaller's static scan can miss.
@@ -59,6 +71,7 @@ hiddenimports = [
     "PySide6.QtGui",
     "PySide6.QtWidgets",
     "PySide6.QtMultimedia",
+    "PySide6.QtWebView",
     # The audio backend uses pygame.
     "pygame",
     "pygame.mixer",
@@ -87,7 +100,13 @@ hiddenimports = [
     "wbcore.market_catalog",
     "wbcore.gift_catalog",
     "wbcore.pack_search_catalog",
+    "wbcore.schema",
+    "wbcore.schema.session",
     "gui_v2",
+    "gui_v2.web_window",
+    "gui_v2.web_host",
+    "gui_v2.schema_model",
+    "gui_v2.schema_stats",
     "audio_manager",
     "discord_integration",
     "secret_store",

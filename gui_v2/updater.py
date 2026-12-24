@@ -106,18 +106,18 @@ def check_latest_release() -> dict:
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
             raise UpdateError(
-                f"No releases on {GITHUB_REPO} yet."
+                f"There's no release on {GITHUB_REPO} yet."
             ) from exc
         raise UpdateError(
-            f"GitHub returned HTTP {exc.code}."
+            f"GitHub answered with an error (HTTP {exc.code})."
         ) from exc
     except urllib.error.URLError as exc:
         raise UpdateError(
-            f"Could not reach GitHub: {exc.reason}"
+            f"GitHub can't be reached: {exc.reason}"
         ) from exc
     except Exception as exc:                # JSON decode, socket weirdness
         raise UpdateError(
-            f"Update check failed: {exc}"
+            f"The update check didn't work: {exc}"
         ) from exc
 
     tag = (payload.get("tag_name") or payload.get("name") or "0.0.0")
@@ -133,7 +133,7 @@ def check_latest_release() -> dict:
             candidates.append(asset)
     if not candidates:
         raise UpdateError(
-            "Latest release has no .zip asset to download."
+            "The newest release has nothing to download."
         )
     candidates.sort(
         key=lambda a: "workerbee_v2" in str(a.get("name", "")).lower(),
@@ -320,7 +320,7 @@ def apply_update_and_restart(zip_path: str) -> None:
             f.write(body)
     except OSError as exc:
         raise UpdateError(
-            f"Couldn't write installer helper: {exc}"
+            f"The update couldn't be prepared: {exc}"
         ) from exc
 
     flags = 0
@@ -339,7 +339,7 @@ def apply_update_and_restart(zip_path: str) -> None:
         )
     except OSError as exc:
         raise UpdateError(
-            f"Couldn't spawn installer helper: {exc}"
+            f"The update couldn't be started: {exc}"
         ) from exc
 
     _log.info("update: helper spawned (%s); exe will restart shortly",

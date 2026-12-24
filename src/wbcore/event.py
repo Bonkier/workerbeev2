@@ -14,6 +14,10 @@ favorites = ["chicken", "factory", "failedprotect"]
 _WIN_CONF = 0.8
 _SAME_CHOICE = 80              # px between two lines of one choice
 _CHOICE_ROWS = (316, 520, 730)
+_CHOICE_END = 1690             # x at their right end, where they are clicked
+_BESIDE = (1800, 520)          # where the pointer waits for them, on none
+_UNDER_ROW = (1250, 1062)      # and for the row of sinners
+_GONE_FOR = 1.5                # s without the event's banner that mean its end
 _choice_frame = None
 
 # Sinner-check selection frame detection. The selected portrait wears a bright
@@ -27,43 +31,9 @@ _CHECK_RING_HSV_HI = (30, 255, 255)
 _CHECK_RING_MIN = 120     # orange band pixels that count as "selected"
 
 
-# The sinner row slides up into place a moment after the check screen has
-# opened. Until it comes the band is empty and just as still, and read while
-# it slides its labels sit below the band (y 980 against 927).
-_ROW_SETTLE_TIMEOUT = 3.0
-_ROW_SETTLE_INTERVAL = 0.1
-_ROW_SETTLE_THRESH = 3.0
-
-
-def _read_check_row(scan):
-    """The odds labels `scan` finds once the row is there and stands still;
-    what it finds after _ROW_SETTLE_TIMEOUT otherwise."""
-    start = time.time()
-    last, stable = None, 0
-    while time.time() - start < _ROW_SETTLE_TIMEOUT:
-        cur = screenshot(region=REG["probs"])
-        if (last is not None and cur.shape == last.shape
-                and float(cv2.absdiff(cur, last).mean()) < _ROW_SETTLE_THRESH):
-            stable += 1
-            if stable >= 2:
-                hits = scan()
-                if any(hits.values()):
-                    return hits
-        else:
-            stable = 0
-        last = cur
-        time.sleep(_ROW_SETTLE_INTERVAL)
-    logging.info("Event check: no still row of labels within %.1fs - going by "
-                 "what is there.", _ROW_SETTLE_TIMEOUT)
-    return scan()
-
-
-def _label_scores(cx, cy, half_w=70):
-    """Every tier template's confidence on the label strip centred at
-    (cx, cy). Used to reject phantom candidates: "Unselectable" text
-    false-matches single tier templates, but never OUTSCORES the real
-    tier at an actual label's location. `half_w` narrows the strip for
-    per-slot reads so a neighbour's label cannot bleed in."""
+def _label_scores(cx, cy, half_w=50):
+    """Every tier's confidence on the label strip centred at (cx, cy). It is
+    narrow enough to keep the neighbour's label out."""
     reg = (max(0, int(cx - half_w)), max(0, int(cy - 18)), 2 * half_w, 36)
     out = {}
     for pr in PROBS:
@@ -79,24 +49,43 @@ def _label_scores(cx, cy, half_w=70):
 _SLOT_COUNT = 12
 # Below this, a per-slot label read is treated as unknown (tried last).
 _SLOT_LABEL_MIN = 0.55
+# A label this sure means the row is there. On the empty band, and while the
+# row slides up, every slot reads 0.6 at most.
+_SLOT_LABEL_SURE = 0.7
+_ROW_TIMEOUT = 3.0
 
 
 def _slot_tiers():
     """[(x, portrait_y, tier|None, score)] for each sinner slot, left to
-    right, with the tier read from that slot's OWN label strip. Used by the
-    fallback sweep so it can prefer better odds instead of taking whichever
-    selectable sinner happens to sit leftmost."""
+    right, read from the slot's own label strip."""
     x0, y0, w, hb = REG["probs"]
     step = (w - 130) / (_SLOT_COUNT - 1)
     ly = y0 + hb // 2
     out = []
     for i in range(_SLOT_COUNT):
         x = int(x0 + 75 + i * step)
-        scores = _label_scores(x, ly, half_w=50)
+        scores = _label_scores(x, ly)
         tier = max(scores, key=scores.get)
         best = scores[tier]
         out.append((x, ly + 62, tier if best >= _SLOT_LABEL_MIN else None, best))
     return out
+
+
+def _read_check_row():
+    """The sinner slots with their odds as soon as the row stands: two looks
+    that read the same. What there is after _ROW_TIMEOUT otherwise."""
+    start, last = time.time(), None
+    while True:
+        slots = _slot_tiers()
+        read = [tier if score >= _SLOT_LABEL_SURE else None for _x, _y, tier, score in slots]
+        if any(read) and read == last:
+            return slots
+        if time.time() - start > _ROW_TIMEOUT:
+            logging.info("Event check: no row of labels within %.0f s - going by "
+                         "what is there.", _ROW_TIMEOUT)
+            return slots
+        last = read
+        time.sleep(0.03)
 
 
 def _check_ring_count(cx, cy):
@@ -132,10 +121,14 @@ def _click_select(px, py, tries=3):
     before = _check_ring_count(px, py)
     for _ in range(tries):
         win_click((px, py), delay=0)
-        time.sleep(0.35)
-        after = _check_ring_count(px, py)
-        if after >= _CHECK_RING_MIN and after - before >= _CHECK_RING_JUMP:
-            return after
+        until = time.time() + 0.4
+        while True:
+            time.sleep(0.05)
+            after = _check_ring_count(px, py)
+            if after >= _CHECK_RING_MIN and after - before >= _CHECK_RING_JUMP:
+                return after
+            if time.time() >= until:
+                break
         before = after
     return None
 
@@ -161,11 +154,11 @@ def _row(y):
     return min(range(len(_CHOICE_ROWS)), key=lambda i: abs(_CHOICE_ROWS[i] - y))
 
 
-def _take(point, what, seen):
-    win_click(point, delay=0)
+def _take(y, what, seen):
+    win_click((_CHOICE_END, y), delay=0)
     if not is_choice_made():
         return False
-    logging.info("Event choice: %s at y %d. %s", what, point[1], seen)
+    logging.info("Event choice: %s at y %d. %s", what, y, seen)
     return True
 
 
@@ -188,21 +181,21 @@ def _choose():
         ys([y for _x, y in every]), "/".join(p.TEAM), ys(keyword), ys(battles),
         LocateGray.get_conf(PTH["textWIN"], region=REG["textEGO"]))
     for stem, what in (("textNew", "a new gift"), ("textLvl", "a gift level up")):
-        for point in _lines(stem, 0.9):
-            if not _near(point[1], battles) and _take(point, what, seen):
+        for _x, y in _lines(stem, 0.9):
+            if not _near(y, battles) and _take(y, what, seen):
                 return True
     if any(now_click.button(f"choice_{favorite}", "textEGO") for favorite in favorites) and is_choice_made():
         logging.info("Event choice: a favourite title. %s", seen)
         return True
     keyed = [pt for pt in egos if _near(pt[1], keyword)]
-    if keyed and _take(keyed[0], "the E.G.O gift with the team keyword", seen):
+    if keyed and _take(keyed[0][1], "the E.G.O gift with the team keyword", seen):
         return True
-    if egos and _take(egos[0], "the top E.G.O gift", seen):
+    if egos and _take(egos[0][1], "the top E.G.O gift", seen):
         return True
     fights = {_row(y) for y in battles}
     for i, y in sorted(enumerate(_CHOICE_ROWS), key=lambda row: row[0] in fights):
         fight = i in fights
-        if _take((1348, y), "row %d%s" % (i + 1, ", a battle" if fight else ""), seen):
+        if _take(y, "row %d%s" % (i + 1, ", a battle" if fight else ""), seen):
             if fight:
                 logging.warning("Event choice: no other choice took; the battle stands.")
             return True
@@ -232,19 +225,25 @@ def event():
     logging.info("event: entered (run event-count now %d)",
                  p.RUN_EVENTS_HANDLED)
     start_time = time.time()
-    event_gone = 0
+    gone = None        # since when the banner has not been there
     check_stalls = 0   # consecutive check passes with no verified selection
+    # Space passes the text as SKIP does. The pointer waits beside the choices
+    # until one is taken, then where SKIP, Proceed and Continue come up.
+    waiting = True
     while True:
         if time.time() - start_time > 100: return False
         if p.LIMBUS_NAME not in (win := gui.getActiveWindowTitle()): pause(win)
 
-        now_click.button("skip")
-        gui.press("space")
-        
+        if gone is None: gui.press("space")
         if now.button("choices"):
-            time.sleep(0.1)
-            if _choose(): continue
+            if _choose():
+                waiting = False
+                continue
             raise RuntimeError
+        if not waiting or time.time() - start_time > 4:
+            now_click.button("skip")
+        elif gone is None and win_get_position()[0] < _BESIDE[0] - 60:
+            win_moveTo(*_BESIDE, tsize=(20, 60))
 
         now_click.button("Proceed")
         if now_click.button("CommenceBattle"):
@@ -252,100 +251,23 @@ def event():
         now_click.button("Commence")
 
         if now.button("check"):
-            # Pick the selectable character with the best odds, then commence.
-            # The gold odds labels sit above the portrait and match low when the
-            # event art shows through them (real labels ~0.74-0.81, false matches
-            # <0.55); click the portrait ~62px below the label. Collect hits for
-            # EVERY tier first and take the best tier present - the old
-            # first-match loop could land on High while a weakly-rendered Very
-            # High sat unmatched. The High/Low templates also match inside the
-            # Very High/Very Low labels, so single-word hits overlapping a Very*
-            # hit are dropped.
-            def _scan_labels():
-                hits, suppress = {}, {}
-                for prob in PROBS:
-                    # 0.70 floor for the Very* labels: cross-tier renders top
-                    # out ~0.66 (a Very Low matches the VeryHigh template at
-                    # 0.636, a plain High at 0.662) while true labels sit at
-                    # 0.74+. Single-word floor 0.60: those templates only
-                    # false-match inside their Very* superstring (geometrically
-                    # suppressed below) or on event art (<0.55), and a weak
-                    # render at 0.60-0.68 must still beat a worse tier that DID
-                    # match (a missed Normal used to hand the pick to Low).
-                    conf = 0.70 if prob.startswith("Very") else 0.60
-                    boxes = LocateGray.locate_all(PTH[prob], region=REG["probs"],
-                                                  threshold=15, conf=conf)
-                    hits[prob] = [gui.center(b) for b in boxes]
-                    if prob.startswith("Very"):
-                        # Wider suppression-only scan so a weak Very* render
-                        # (below its 0.70 pick floor) still blocks its substring.
-                        sup = LocateGray.locate_all(PTH[prob], region=REG["probs"],
-                                                    threshold=15, conf=0.60)
-                        suppress[prob] = [gui.center(b) for b in sup]
-                for very, single in (("VeryHigh", "High"), ("VeryLow", "Low")):
-                    hits[single] = [c for c in hits[single]
-                                    if all(abs(c[1] - v[1]) > 12 or abs(c[0] - v[0]) > 90
-                                           for v in suppress[very])]
-                return hits
-
-            hits = _read_check_row(_scan_labels)
-            logging.info("Event check: label hits %s.",
-                         {pr: len(hits[pr]) for pr in PROBS})
-            # Best-tier-first candidates. Each click is VERIFIED against the
-            # orange selection frame: a phantom label (no portrait beneath)
-            # and an ignored click both leave the game's default pick in
-            # place, which used to commit a bad-odds sinner silently.
-            candidates = [(prob, c) for prob in PROBS for c in hits[prob]]
+            # The sinner with the best odds, of equals the one nearest to
+            # Commence. Each click is verified against the orange selection
+            # frame: an unselectable sinner never lights up, and an ignored
+            # click leaves the game's default pick in place.
+            win_moveTo(*_UNDER_ROW, tsize=(40, 10))
+            slots = sorted(_read_check_row(), key=lambda slot: (
+                PROBS.index(slot[2]) if slot[2] in PROBS else len(PROBS), -slot[0]))
+            logging.info("Event check: the odds are %s.",
+                         ", ".join(tier or "?" for _x, _y, tier, _score in sorted(slots)))
             picked = False
-            for prob, (cx, cy) in candidates[:6]:
-                # Tier truth first: the claimed tier must be the BEST match
-                # on this label strip, or the hit is a phantom (seen live:
-                # 14 "VeryHigh" hits on an Unselectable-heavy row, and the
-                # first phantom's position committed an arbitrary sinner
-                # while the log said VeryHigh).
-                scores = _label_scores(cx, cy)
-                best = max(scores, key=scores.get)
-                if best != prob:
-                    logging.info("Event check: %s hit at (%d, %d) reads as "
-                                 "%s (%.2f vs %.2f) - phantom, skipping.",
-                                 prob, cx, cy, best, scores[prob], scores[best])
-                    continue
-                px, py = cx, cy + 62
-                ring = _click_select(px, py)
+            for px, py, tier, score in slots:
+                ring = _click_select(px, py, tries=2 if score >= _SLOT_LABEL_SURE else 1)
                 if ring is not None:
                     picked = True
-                    logging.info("Event check: picked the %s-odds sinner "
-                                 "at (%d, %d) (ring %d).", prob, px, py, ring)
+                    logging.info("Event check: picked the %s-odds sinner at (%d, %d) "
+                                 "(ring %d).", tier or "unlabelled", px, py, ring)
                     break
-                logging.warning("Event check: click at (%d, %d) (%s) did not "
-                                "select - trying the next candidate.",
-                                px, py, prob)
-            if not picked:
-                # Nothing verified from the labels (all phantoms, all
-                # suppressed, or the whole-row scan came back empty on a
-                # transition frame). Re-read each slot's OWN label strip and
-                # sweep in odds order, verifying with the selection frame:
-                # unselectable sinners simply never light up. Ordering by
-                # tier is what stops the sweep settling for the leftmost
-                # selectable sinner while a better one sits further right.
-                slots = _slot_tiers()
-                order = sorted(
-                    range(len(slots)),
-                    key=lambda i: (PROBS.index(slots[i][2])
-                                   if slots[i][2] in PROBS else len(PROBS), i))
-                logging.warning(
-                    "Event check: no labelled candidate selected - sweeping "
-                    "%d slots in odds order %s.", len(slots),
-                    [(slots[i][2] or "?") for i in order])
-                for i in order:
-                    px, py, tier, _sc = slots[i]
-                    ring = _click_select(px, py, tries=1)
-                    if ring is not None:
-                        logging.info("Event check: slot sweep selected the "
-                                     "%s-odds sinner at (%d, %d) (ring %d).",
-                                     tier or "unlabelled", px, py, ring)
-                        picked = True
-                        break
             if picked:
                 check_stalls = 0
             else:
@@ -358,40 +280,18 @@ def event():
                 if check_stalls < 2:
                     logging.warning("Event check: nothing verified - waiting "
                                     "for a cleaner frame.")
-                elif candidates:
-                    prob, (cx, cy) = candidates[0]
-                    logging.warning("Event check: selection never verified - "
-                                    "blind click on the %s label at (%d, %d).",
-                                    prob, cx, cy + 62)
-                    win_click((cx, cy + 62), delay=0)
-                    picked = True
                 else:
-                    x0, y0, w, hb = REG["probs"]
-                    cx, cy = (random.randint(x0 + 80, x0 + w - 80),
-                              y0 + hb // 2)
-                    logging.warning("Event check: no odds labels matched - "
-                                    "picking a random sinner at (%d, %d).",
-                                    cx, cy)
-                    try:
-                        # Keep the miss frame + each tier's best score so a
-                        # bad pick can be diagnosed from the data dir.
-                        from .utils.datadir import wb_data_dir
-                        confs = {pr: round(max(
-                            LocateGray.get_conf(PTH[pr], region=REG["probs"]),
-                            0.0), 3) for pr in PROBS}
-                        logging.warning("Event check: best label confs %s.",
-                                        confs)
-                        cv2.imwrite(os.path.join(wb_data_dir(),
-                                                 "debug_event_check.png"),
-                                    screenshot((0, 0, 1920, 1080)))
-                    except Exception as exc:
-                        logging.debug("Event check: miss capture failed: %s",
-                                      exc)
-                    win_click((cx, cy + 62), delay=0)
+                    px, py, tier, _score = slots[0]
+                    logging.warning("Event check: selection never verified - "
+                                    "blind click on the %s slot at (%d, %d).",
+                                    tier or "unlabelled", px, py)
+                    win_click((px, py), delay=0)
                     picked = True
             if picked:
+                win_moveTo(1698, 972, tsize=(30, 10))       # it is about to come up there
                 click.button("Commence")
-                time.sleep(2)
+                wait_while_condition(lambda: now.button("check"),
+                                     interval=0.1, timer=2.5)
                 # Belt-and-suspenders: if Commence did not clear the check
                 # screen, the "selection" never took (a stale ring reading),
                 # so DON'T call it done - count it as a stall so the next pass
@@ -405,14 +305,13 @@ def event():
             connection()
             return True
 
-        if not now.button("event"):
-            # Event screen closed without a Continue we could match (ported
-            # upstream hang fix): bail instead of spinning to the 100s cap.
-            # Requires PERSISTENT absence - transition/dim frames routinely
-            # hide the banner for a moment mid-event.
-            event_gone += 1
-            if event_gone >= 3:
-                return True
-            time.sleep(0.5)
-            continue
-        event_gone = 0
+        # The banner is hidden for a moment between two pages of an event. Gone
+        # for longer, the event has closed without a Continue that reads.
+        if now.button("event"):
+            gone = None
+        elif gone is None:
+            gone = time.time()
+        elif time.time() - gone > _GONE_FOR:
+            return True
+        else:
+            time.sleep(0.05)

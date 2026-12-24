@@ -421,6 +421,19 @@ def default_team(run: str) -> dict:
     return {}
 
 
+def mirror_of(preset: dict, defaults: dict) -> dict:
+    """The Mirror Dungeon settings of a preset, written over `defaults`, those
+    of a fresh install."""
+    mirror = deepcopy(defaults)
+    for name, value in preset["mirror"].items():
+        value = deepcopy(value() if callable(value) else value)
+        current = mirror.get(name)
+        if isinstance(value, dict) and isinstance(current, dict):
+            value = {**current, **value}
+        mirror[name] = value
+    return mirror
+
+
 def apply(key: str, defaults: dict) -> bool:
     """Write the preset into the saved settings over `defaults`, the
     Mirror Dungeon settings of a fresh install, keeping the run count, and
@@ -429,16 +442,10 @@ def apply(key: str, defaults: dict) -> bool:
     preset = get(key)
     if preset is None:
         return False
-    mirror = deepcopy(defaults)
+    mirror = mirror_of(preset, defaults)
     saved = load_section(_MIRROR) or {}
-    if "run_count" in saved:
+    if "run_count" in saved and "run_count" not in preset["mirror"]:
         mirror["run_count"] = saved["run_count"]
-    for name, value in preset["mirror"].items():
-        value = deepcopy(value() if callable(value) else value)
-        current = mirror.get(name)
-        if isinstance(value, dict) and isinstance(current, dict):
-            value = {**current, **value}
-        mirror[name] = value
     save_section(_MIRROR, mirror)
     app = dict(load_section(_APP) or {})
     teams = dict(app.get(_TEAMS) or app.get("saikai_thrill") or {})

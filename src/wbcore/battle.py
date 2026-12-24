@@ -199,10 +199,8 @@ def select_team():
             gui.scroll(20)
             time.sleep(0.1)
         else:
-            time.sleep(1)
             break
-    else:
-        time.sleep(1)
+    wait_still(REG["teams"], timer=1, looks=2)
 
     for i in range(7):
         coords = [gui.center(box) for box in LocateGray.locate_all(PTH[f"{affinity}_team"], region=REG["teams"], threshold=15, conf=0.85)]
@@ -219,7 +217,8 @@ def select_team():
         logging.info("Team selecton failed!")
         return
     logging.info(f"Selected {p.TEAM[0]}")
-    time.sleep(1)
+    wait_while_condition(lambda: not current(), interval=0.05, timer=0.8)
+    wait_still((330, 210, 1250, 610), timer=1, looks=2)
 
 
 # --- Squad max-energy swap ---------------------------------------------------
@@ -318,37 +317,62 @@ def _listed_five(timer):
         if time.time() >= deadline:
             return None
         last = peaks
-        time.sleep(0.12)
+        time.sleep(0.05)
 
 
-def _swap_slot(slot, zx, zy, zc) -> bool:
-    """One 0-energy ID swapped for a +5 one, tried once more when the team
-    screen still shows its +0 afterwards."""
+# Beside an open ID list stand small tiles of all twelve sinners, the one the
+# list belongs to in an orange frame. They lead from one list to the next.
+_TILE_X = (103, 206)
+_TILE_Y = (289, 381, 472, 564, 656, 747)
+
+
+def _list_of(slot) -> bool:
+    """Whether the ID list that is open is this slot's."""
+    tile = screenshot(region=(_TILE_X[slot % 2] - 47, _TILE_Y[slot // 2] - 42, 94, 84))
+    if tile.shape[:2] != (84, 94):
+        tile = cv2.resize(tile, (94, 84))
+    frame = cv2.inRange(cv2.cvtColor(tile, cv2.COLOR_BGR2HSV), (8, 150, 150), (28, 255, 255))
+    frame[8:-8, 8:-8] = 0
+    return cv2.countNonZero(frame) >= 770       # 930 and more, other tiles have 110
+
+
+def _open_list(slot, x, y) -> bool:
     for _ in range(2):
-        logging.info("Squad swap: slot %d shows +0 (%.2f) at (%d,%d) - opening ID list.",
-                     slot, zc, zx, zy)
-        win_click(zx, zy)
-        # The list is up once it covers the badge that was clicked.
-        wait_while_condition(lambda: _slot_badge(slot, "zeroenergy"),
-                             interval=0.1, timer=1.2)
+        win_click(x, y, tsize=(20, 20))
+        if wait_while_condition(lambda: not _list_of(slot), interval=0.05, timer=1.2):
+            return True
+    logging.warning("Squad swap: the ID list of slot %d did not open.", slot)
+    return False
+
+
+def _swap_slots(zeros) -> set:
+    """Pick a +5 ID for each slot of `zeros`, {slot: its badge}, in one visit
+    to their lists. Returns the slots whose list has none."""
+    none, listed = set(), None
+    for slot, (_kind, x, y, conf) in zeros.items():
+        logging.info("Squad swap: slot %d shows +0 (%.2f) at (%d,%d) - opening its ID list.",
+                     slot, conf, x, y)
+        if listed is not None:
+            x, y = _TILE_X[slot % 2], _TILE_Y[slot // 2]
+        if not _open_list(slot, x, y):
+            continue
+        listed = slot
         five = _listed_five(1.8)
-        if five:
-            fx, fy, fc = five
-            cx, cy = fx + _SWAP_CARD_DX, fy + _SWAP_CARD_DY
-            logging.info("Squad swap: slot %d -> +5 (%.2f) badge(%d,%d) card(%d,%d) - equipping.",
-                         slot, fc, fx, fy, cx, cy)
-            win_click(cx, cy)
-            time.sleep(0.35)
-        else:
-            logging.info("Squad swap: slot %d - no +5 found in ID list, leaving it.", slot)
+        if not five:
+            logging.info("Squad swap: slot %d - no +5 found in its ID list, leaving it.", slot)
+            none.add(slot)
+            continue
+        fx, fy, fc = five
+        cx, cy = fx + _SWAP_CARD_DX, fy + _SWAP_CARD_DY
+        logging.info("Squad swap: slot %d -> +5 (%.2f) badge(%d,%d) card(%d,%d) - equipping.",
+                     slot, fc, fx, fy, cx, cy)
+        win_click(cx, cy)
+    if listed is not None:
+        time.sleep(0.15)
         gui.press("esc")
         # The list has gone once the slot shows a badge again.
-        wait_while_condition(lambda: not _slot_badge(slot), interval=0.1, timer=1.2)
-        shows = _slot_badge(slot)
-        if not five or not shows or shows[0] != "zeroenergy":
-            return bool(five)
-        logging.info("Squad swap: slot %d still shows +0; once more.", slot)
-    return False
+        wait_while_condition(lambda: not _slot_badge(listed), interval=0.05, timer=1.2)
+    return none
 
 
 def squad_swap():
@@ -368,13 +392,24 @@ def squad_swap():
     zeros, seen = {}, None
     deadline = time.time() + 1.5
     while time.time() < deadline:
-        zeros = {i: _slot_badge(i, "zeroenergy") for i in slots}
-        shown = [i for i in slots if zeros[i]]
-        if shown == seen:
+        badges = {i: _slot_badge(i, "zeroenergy") for i in slots}
+        zeros = {i: badge for i, badge in badges.items() if badge}
+        if list(zeros) == seen:
             break
-        seen = shown
-        time.sleep(0.2)
-    swapped = sum(_swap_slot(i, *zeros[i][1:]) for i in slots if zeros[i])
+        seen = list(zeros)
+        time.sleep(0.1)
+    # What still shows +0 on the team screen afterwards is tried once more.
+    swapped, none = 0, set()
+    for again in (False, True):
+        if not zeros:
+            break
+        if again:
+            logging.info("Squad swap: slots %s still show +0; once more.", sorted(zeros))
+        none |= _swap_slots(zeros)
+        left = {i: badge for i in zeros if i not in none
+                and (badge := _slot_badge(i)) and badge[0] == "zeroenergy"}
+        swapped += len(set(zeros) - none - set(left))
+        zeros = left
     logging.info("Squad swap done - %d sinner(s) swapped.", swapped)
 
 
@@ -421,7 +456,76 @@ def select(sinners):
         lambda: win_click(1728, 884, tsize=(200,  50)), 
         lambda: loc.button("loading", wait=5)
     )
+    win_moveTo(_BY_THE_GEAR, tsize=(30, 30))
     loading_halt()
+
+
+# Where the pointer waits during a fight: beside the start gear, so that the
+# next chain starts at once, and clear of everything that lights up.
+_BY_THE_GEAR = (225, 870)
+_TURN_MAX = 90.0
+_START_SIGN = (960, 680, 920, 190)
+
+
+def _turn_over(look):
+    """The next turn's dashboard, a window of the fight or the way out of it."""
+    if now.button("winrate"):
+        return True
+    return look % 3 == 0 and (now_rgb.button("event") or now.button("RetryStage")
+                              or any(now.button(i) for i in exit_if))
+
+
+def turn_started(timer=1.2):
+    """Whether the dashboard goes, which it does as soon as a turn starts."""
+    return wait_while_condition(lambda: now.button("winrate"), interval=0.05, timer=timer)
+
+
+def chain_started() -> bool:
+    """Whether the drag started the turn. A chain that stands complete, with
+    START above the end gear, gets Enter."""
+    if turn_started(0.5):
+        return True
+    if "hollow_start" in PTH and loc.button("hollow_start", _START_SIGN, wait=0.6):
+        logging.info("The chain is complete but waits; pressing Enter.")
+        gui.press("enter", 1, 0.1)
+    return turn_started(1.2)
+
+
+def hold_through_turn():
+    """Keep the button down until the turn is over: it runs E.G.O scenes at
+    the game's fast speed from their first moment."""
+    start = time.time()
+    win_moveTo(_BY_THE_GEAR, tsize=(30, 30))
+    gui.mouseDown()
+    look = 0
+    try:
+        while time.time() - start < _TURN_MAX and not _turn_over(look):
+            if p.LIMBUS_NAME not in gui.getActiveWindowTitle() or p.stop_event.is_set():
+                break
+            look += 1
+            time.sleep(0.05)
+    finally:
+        gui.mouseUp()
+    logging.info("Turn over after %.1f s.", time.time() - start)
+
+
+def _find_gears():
+    """Centres of the chain's two gears, once two looks agree: the dashboard
+    slides in."""
+    before = None
+    for i in range(10):
+        try:
+            now_at = (gui.center(LocateEdges.try_locate(PTH["gear"], region=(0, 761, 900, 179), conf=0.7)),
+                      gui.center(LocateEdges.try_locate(PTH["gear2"], region=(350, 730, 1570, 232), conf=0.7)))
+        except gui.ImageNotFoundException:
+            if before is None and i >= 2: raise
+            now_at = None
+        if now_at and before and all(abs(a - b) <= 3 for one, two in zip(now_at, before) for a, b in zip(one, two)):
+            return now_at
+        before = now_at or before
+        time.sleep(0.04)
+    if before is None: raise gui.ImageNotFoundException
+    return before
 
 
 def _skill_count(gear_start, gear_end):
@@ -505,6 +609,11 @@ def _ryoshu_bottom_s3_columns(ryoshu_cols, skip):
     return cols
 
 
+# A chain is never dragged faster than this: the game has to see the pointer
+# on the end gear before the button comes up, or the turn does not start.
+_CHAIN_SPEED = 170.0
+
+
 def chain(gear_start, gear_end, background, execute=True, force_low_x=None,
           force_low_xs=None, force_top_xs=None, force_offsets=None):
     x, y = gear_start
@@ -527,6 +636,7 @@ def chain(gear_start, gear_end, background, execute=True, force_low_x=None,
     # SAIKAI: explicit per-column drag y-offset (overrides moves), to land on
     # Ryoshu's S3 wherever it is (upper vs lower skill row).
     offsets = dict(force_offsets or {})
+    pace = max(1.0, float(p.MOUSE_SPEED or 100) / _CHAIN_SPEED)
 
     win_moveTo(gear_start)
     gui.mouseDown()
@@ -540,15 +650,16 @@ def chain(gear_start, gear_end, background, execute=True, force_low_x=None,
     for i in range(skill_num):
         yoff = offsets.get(i, 190 if moves[i] else 80)
         if careful and prev_yoff is not None and yoff != prev_yoff:
-            win_moveTo(x + 68, y + prev_yoff, duration=0.12, tsize=(30, 30), inertia=False)
+            win_moveTo(x + 68, y + prev_yoff, duration=0.12 * pace, tsize=(30, 30), inertia=False)
         win_moveTo(x + 68, y + yoff,
-                   duration=0.2 if careful else 0.15, tsize=(60, 60), inertia=not careful)
+                   duration=(0.2 if careful else 0.11) * pace, tsize=(60, 60),
+                   inertia=not careful)
         prev_yoff = yoff
         x += 115
     # Dragging past the end executes the turn. SAIKAI stops at the last skill
     # (execute=False) to set the evade first, then the caller presses Enter.
     if execute:
-        win_moveTo(x + 91, y + 131, duration=0.15, tsize=(25, 25), inertia=True)
+        win_moveTo(x + 91, y + 131, duration=0.12 * pace, tsize=(25, 25), inertia=True)
     gui.mouseUp()
 
 
@@ -667,8 +778,7 @@ def fight(lux=False):
             ck = True
             is_focused = True
             try:
-                gear_start = gui.center(LocateEdges.try_locate(PTH["gear"], region=(0, 761, 900, 179), conf=0.7))
-                gear_end = gui.center(LocateEdges.try_locate(PTH["gear2"], region=(350, 730, 1570, 232), conf=0.7))
+                gear_start, gear_end = _find_gears()
                 is_focused = False
                 logging.info("Encounter type: NON-FOCUSED (skill chain)")
                 if lux or p.WINRATE: raise gui.ImageNotFoundException
@@ -745,28 +855,32 @@ def fight(lux=False):
                         logging.info("SAIKAI: every one of her slots has S3 - all attacking.")
                     logging.info("SAIKAI: turn %d done - pressing Enter to execute.", saikai_turn)
                     gui.press("enter", 1, 0.1)
-                    time.sleep(1)
+                    turn_started()
+                    hold_through_turn()
                 elif p.RUN_SCRIPT == "hollow":
                     from .hollow import chain_turn
                     chain_turn(gear_start, gear_end)
                 else:
                     chain(gear_start, gear_end, background)
-                    time.sleep(1)
-                    if now.button("winrate"):
+                    if not chain_started():
+                        logging.info("The chain did not start the turn; win rate.")
                         gui.press("p", 1, 0.1)
                         time.sleep(0.5)
                         gui.press("enter", 1, 0.1)
-                        time.sleep(1)
+                        turn_started()
+                    hold_through_turn()
             except gui.ImageNotFoundException:
                 if is_focused:
                     logging.info("Encounter type: FOCUSED (per-skill targeting)")
 
                 if is_focused and p.RUN_SCRIPT == "hollow":
-                    from .hollow import (chain_turn, focused_turn,
+                    from .hollow import (chain_turn, focused_turn, squad_boss_turn,
                                          squad_focused_turn, _with_fallback)
-                    if _with_fallback():
-                        # The fallback squad in a per-skill fight (the
-                        # floor 3 Skin Prophet): aim every skill by hand.
+                    if _with_fallback() and getattr(p, "HOLLOW_NODE", "") == "Boss":
+                        squad_boss_turn()
+                    elif _with_fallback():
+                        # The fallback squad in a per-skill miniboss
+                        # fight: aim every skill by hand.
                         squad_focused_turn()
                     elif int(getattr(p, "LVL", 1) or 1) < 4:
                         # Floors 1 to 3 are never aimed by hand: with no
@@ -788,7 +902,8 @@ def fight(lux=False):
 
                     if not lux and not p.SKIP_EGO_BATTLE: select_ego()
                     gui.press("enter", 1, 0.1)
-                    time.sleep(1)
+                    turn_started()
+                    hold_through_turn()
 
         if now_rgb.button("event"):
             ck = True
@@ -822,7 +937,7 @@ def fight(lux=False):
                     gui.press("space")
                     loading_halt()
                     logging.info("Run stopped")
-                    err = StopIteration("Dante, we failed... If you want to end run here, enable 'End stuck runs'")
+                    err = StopIteration("Dante, we failed... The same fight was lost three times")
                     if p.ALTF4: close_limbus(error=err)
                     raise err
                 else:
@@ -841,13 +956,19 @@ def fight(lux=False):
                 logging.info("Re-attempting the battle (attempt %d, run "
                              "battles lost: %d)", attempts + 1, p.RUN_BATTLES_LOST)
                 if p.RUN_SCRIPT == "hollow":
-                    p.HOLLOW_TURN = 0
+                    p.HOLLOW_TURN, p.HOLLOW_EGO_IN = 0, False
                 elif p.RUN_SCRIPT == "mao":
                     begin_battle()
 
         for i in exit_if:
             if now.button(i):
-                if i == "loading": loading_halt()
+                if i == "loading":
+                    # Meanwhile the pointer goes where the next screen wants
+                    # it: the map, or the reward card that follows a boss.
+                    if p.NODE_KIND == "Boss": win_moveTo(1000, 900)
+                    else: rest_pointer()
+                    loading_halt()
+                p.FOUGHT = True
                 p.RUN_BATTLES_WON = int(getattr(p, "RUN_BATTLES_WON", 0) or 0) + 1
                 logging.info("Battle is over (run battles won: %d)",
                              p.RUN_BATTLES_WON)
@@ -861,7 +982,7 @@ def fight(lux=False):
             ck = True
             wait_while_condition(lambda: now.button("pause"), interval=0.1, timer=1)
         else:
-            time.sleep(0.2)
+            time.sleep(0.05)
         
         # stuck check
         if ck == False:

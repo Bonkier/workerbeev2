@@ -53,7 +53,7 @@ class SearchBox(QLineEdit):
         self.setClearButtonEnabled(False)
         self.setMinimumWidth(160)
         self.setMaximumWidth(380)
-        self.setToolTip("Find a setting, page or button by name")
+        self.setToolTip("Looking for something? Type it here to jump right to it.")
         self._fit_height()
 
     def _fit_height(self):
@@ -224,7 +224,7 @@ class SearchPopup(QFrame):
             self._add_rows(results.guesses)
         if not self._rows:
             self._col.addWidget(QLabel(
-                "No feature matches \"%s\"" % results.query, self,
+                "Nothing found for \"%s\"" % results.query, self,
                 objectName="searchEmpty"))
         self.move_to(0)
         self.fit()

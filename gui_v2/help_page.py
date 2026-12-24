@@ -210,7 +210,7 @@ class HelpPage(QWidget):
         if not updater.is_newer(remote, current):
             QMessageBox.information(
                 self, "Update",
-                f"You're already on the latest version (v{current})."
+                f"This is already the latest version (v{current})."
             )
             return
 
@@ -219,8 +219,8 @@ class HelpPage(QWidget):
         choice = QMessageBox.question(
             self, "Update available",
             f"v{current}  →  v{remote}{size_blurb}\n\n"
-            "The app will download the new version, replace itself, "
-            "and restart. Your settings are preserved.\n\n"
+            "WorkerBee downloads the new version, replaces itself "
+            "and restarts. All settings stay.\n\n"
             "Update now?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.Yes,

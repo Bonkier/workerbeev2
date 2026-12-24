@@ -3,6 +3,7 @@
 and Mirror Dungeon controls, and the parts of the battle script that can be
 checked against a drawn screen or with its steps stubbed out."""
 import os
+import types
 
 import cv2
 import numpy as np
@@ -20,8 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATES = ("hollow_aim_ok", "hollow_aim_wrong", "hollow_letrou", "hollow_boucher",
              "hollow_retry", "hollow_map_sp45", "hollow_overclock",
              "hollow_overclock_slot", "hollow_ribcage", "hollow_ribcage2",
-             "hollow_skull", "hollow_sp45", "hollow_sp_corroded",
-             "hollow_start")
+             "hollow_skull", "hollow_sp45", "hollow_start")
 
 
 def _rows(sections):
@@ -55,12 +55,25 @@ def test_the_two_attack_position_cuts_are_the_states_the_document_shows():
 def test_the_squad_is_faust_alone_except_on_a_miniboss(monkeypatch):
     monkeypatch.setattr(p, "HOLLOW_FALLBACK",
                         ["YISANG", "GREGOR", "FAUST", "NOBODY"])
-    assert H.squad_for("Normal") == ["FAUST"]
-    assert H.squad_for("Event") == ["FAUST"]
-    assert H.squad_for("Focused") == ["FAUST"]
-    assert H.squad_for("") == ["FAUST"]
-    assert H.squad_for("Miniboss") == ["FAUST", "YISANG", "GREGOR"]
-    assert H.squad_for("Risky") == ["FAUST", "YISANG", "GREGOR"]
+    # A risky node is a plain fight, a focused one hers in a single turn.
+    for node in ("Normal", "Event", "Focused", "Risky", "Unknown", ""):
+        assert H.squad_for(node) == ["FAUST"], node
+    three = ["FAUST", "YISANG", "GREGOR"]
+    assert H.squad_for("Miniboss") == three
+    for floor, pack, squad in ((1, "FlatbrokeGamblers", ["FAUST"]),
+                               (2, "HellsChicken", ["FAUST"]),
+                               (3, "TobeCleaved", ["FAUST"]),
+                               (3, "EmotionalSeduction", ["FAUST"]),
+                               (3, "", ["FAUST"]),
+                               (4, "HatredandDespair", ["FAUST"]),
+                               (5, "Line2", ["FAUST"]),
+                               # the boss of a pack the plan does not have
+                               (2, "TobePierced", three),
+                               (4, "InsignificantEnvy", three),
+                               (5, "Line1", three)):
+        monkeypatch.setattr(p, "LVL", floor)
+        monkeypatch.setattr(p, "FLOOR_PACK", pack)
+        assert H.squad_for("Boss") == squad, pack
     monkeypatch.setattr(p, "HOLLOW_FALLBACK", [])
     assert H.squad_for("Miniboss") == ["FAUST"]
 
@@ -213,6 +226,54 @@ def test_enemy_slots_sit_under_the_icons(screen):
     assert abs(x2 - 1115) <= 2 and abs(y2 - (335 + dy)) <= 2
 
 
+def test_start_is_looked_for_wherever_it_can_stand(screen, monkeypatch):
+    seen = []
+    monkeypatch.setattr(H, "loc", types.SimpleNamespace(
+        button=lambda name, region, wait: seen.append((name, region, wait)) or True))
+    assert H._start_shown() is True and H._start_shown(1.2) is True
+    assert [(name, wait) for name, _r, wait in seen] == [("hollow_start", 2), ("hollow_start", 1.2)]
+    x, y, w, h = seen[0][1]
+    for cx in (1028, 1375, 1740):                # with one skill, seven and nine
+        assert x < cx - 60 and cx + 60 < x + w and y < 755 - 40 and 755 + 40 < y + h
+
+
+def test_a_stage_is_retried_by_the_arrow_of_its_button(screen, monkeypatch):
+    """The game's update of December 2026 drew the button's lettering
+    smaller; its arrow stayed."""
+    game = types.SimpleNamespace(asked=False, clicks=[], keys=[], at=[])
+
+    def click(x, y, **k):
+        game.clicks.append((x, y))
+        game.at.append(clock["t"])
+        if (x, y) == H._RETRY_COG:
+            screen("hollow_retry", 790, 533)
+        elif (x, y) == H._RETRY_STAGE:
+            game.asked = True
+
+    def press(key, *a):
+        game.keys.append(key)
+        game.asked = False
+    clock = {"t": 0.0}
+    timer = types.SimpleNamespace(time=lambda: clock["t"], sleep=lambda s: clock.update(t=clock["t"] + s))
+    for module in (H, U):
+        monkeypatch.setattr(module, "time", timer)
+    monkeypatch.setattr(H, "win_click", click)
+    monkeypatch.setattr(H, "gui", types.SimpleNamespace(press=press))
+    monkeypatch.setattr(H, "now", types.SimpleNamespace(button=lambda name, **k: game.asked))
+    monkeypatch.setattr(H, "loading_halt", lambda: None)
+    for name, value in (("HOLLOW_TURN", 3), ("HOLLOW_EGO_IN", True), ("HOLLOW_RETRIES", 1)):
+        monkeypatch.setattr(p, name, value)
+    assert H._retry_stage() is True
+    assert game.clicks == [H._RETRY_COG, H._RETRY_STAGE] and game.keys == ["space"]
+    assert game.at[0] >= 0.3                     # not while the turn comes in
+    assert (p.HOLLOW_TURN, p.HOLLOW_EGO_IN, p.HOLLOW_RETRIES) == (0, False, 2)
+    # No menu: the fight goes on.
+    screen.canvas[480:600, 700:1220] = 30
+    monkeypatch.setattr(H, "win_click", lambda x, y, **k: None)
+    del game.keys[:]
+    assert H._retry_stage() is False and game.keys == ["esc"] and p.HOLLOW_RETRIES == 2
+
+
 def test_the_skull_counts_as_an_enemy_slot_too(screen):
     screen("hollow_skull", 900, 400)
     slots = H._enemy_slots()
@@ -257,11 +318,78 @@ def test_an_empty_field_gives_no_slots(screen):
 
 def test_the_sp_badge_is_read_beside_the_right_portrait(screen):
     dx, dy, _w, _h = H._SP_BADGE_BOX
-    screen("hollow_sp_corroded", H._SHOP_PORTRAIT_X[1] + dx,
-           H._SHOP_PORTRAIT_Y + dy)
-    assert H._sp_badge(1, "hollow_sp_corroded")
-    assert not H._sp_badge(0, "hollow_sp_corroded")
-    assert not H._sp_badge(1, "hollow_sp45")
+    screen("hollow_sp45", H._SHOP_PORTRAIT_X[1] + dx, H._SHOP_PORTRAIT_Y + dy)
+    assert H._sp_badge(1, "hollow_sp45", conf=0.9)
+    assert not H._sp_badge(0, "hollow_sp45", conf=0.9)
+
+
+def test_a_shop_badge_is_read_again_when_the_strip_still_fades_in(monkeypatch):
+    waits, reads = [], []
+    monkeypatch.setattr(H, "wait_still", lambda *r, timer, looks=3: waits.append(r) or True)
+    monkeypatch.setattr(H, "_sp_badge", lambda i, name, conf=0.8: reads.append((i, conf)) or len(reads) >= 2)
+    assert H._badge_reads(1, "hollow_sp45") is True
+    assert len(waits) == 2 and reads == [(1, 0.9), (1, 0.9)]
+    monkeypatch.setattr(H, "_sp_badge", lambda *a, **k: reads.append(a) and False)
+    assert H._badge_reads(1, "hollow_sp45") is False and len(reads) == 4      # twice, no more
+
+
+# --- Faust among the others: her portrait ---------------------------------
+
+def _portrait(seed):
+    """A made-up picture in the size of a portrait on the map strip."""
+    rng = np.random.default_rng(seed)
+    small = rng.integers(40, 230, size=(8, 9, 3), dtype=np.uint8)
+    return cv2.resize(small, (54, 48), interpolation=cv2.INTER_CUBIC)
+
+
+def _strip(canvas, face):
+    """Faust's place on the map strip: the orange frame, the picture in it."""
+    x, y, w, _h = H._MAP_PORTRAIT
+    canvas[y:y + 14, x + 20:x + w - 20] = (20, 140, 240)
+    r0, r1, c0, c1 = H._FACE
+    canvas[y + r0:y + r1, x + c0:x + c1] = face
+
+
+def _in_slot(canvas, x, face, scale=1.03):
+    big = cv2.resize(face, None, fx=scale, fy=scale, interpolation=cv2.INTER_LINEAR)
+    h, w = big.shape[:2]
+    canvas[985 - h // 2:985 - h // 2 + h, x - w // 2 + 8:x - w // 2 + 8 + w] = big
+
+
+def test_faust_is_told_by_her_portrait_whatever_slot_she_stands_in(screen, monkeypatch):
+    monkeypatch.setattr(p, "HOLLOW_FACE", None)
+    faces = [_portrait(seed) for seed in range(7)]
+    H._remember_face()
+    assert p.HOLLOW_FACE is None                     # no strip on the screen yet
+    _strip(screen.canvas, faces[3])
+    H._remember_face()
+    kept = p.HOLLOW_FACE
+    assert kept[0].shape == (48, 54)
+    # A fight: the slots stand in the order of speed.
+    order = [5, 0, 3, 6, 1]
+    for x, i in zip(H._SQUAD_SLOT_XS, order):
+        _in_slot(screen.canvas, x, faces[i])
+    assert H._face_slot(H._SQUAD_SLOT_XS[:5]) == (H._SQUAD_SLOT_XS[2], True)
+    # Drawn in grey she cannot act this turn.
+    grey = cv2.cvtColor(cv2.cvtColor(faces[3], cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR)
+    _in_slot(screen.canvas, H._SQUAD_SLOT_XS[2], grey)
+    assert H._face_slot(H._SQUAD_SLOT_XS[:5]) == (H._SQUAD_SLOT_XS[2], False)
+    # Not on the field, or never seen on the map.
+    assert H._face_slot(H._SQUAD_SLOT_XS[:2]) == (None, False)
+    monkeypatch.setattr(p, "HOLLOW_FACE", None)
+    assert H._face_slot(H._SQUAD_SLOT_XS[:5]) == (None, False)
+
+
+def test_the_portrait_is_kept_for_the_whole_run(screen, monkeypatch):
+    monkeypatch.setattr(p, "HOLLOW_FACE", None)
+    _strip(screen.canvas, _portrait(3))
+    H._remember_face()
+    kept = p.HOLLOW_FACE
+    _strip(screen.canvas, _portrait(4))
+    H._remember_face()
+    assert p.HOLLOW_FACE is kept
+    H.begin_run()
+    assert p.HOLLOW_FACE is None
 
 
 def test_the_starter_keyword_is_pierce():
@@ -359,16 +487,25 @@ def steps(monkeypatch):
     monkeypatch.setattr(H, "_aim",
                         lambda sx, attempt: calls.append(
                             "aim%d" % attempt) or state["aim"])
-    monkeypatch.setattr(H, "_start_shown", lambda: state["start"])
+    monkeypatch.setattr(H, "_start_shown", lambda *a: state["start"])
+    monkeypatch.setattr(H, "_affordable", lambda b, timer=0.3: state.get("paid", True))
+    monkeypatch.setattr(H, "_choose_her_ego", lambda sx: calls.append("her ego:%d" % sx))
+    monkeypatch.setattr(H, "_gear_slots", lambda: [])
+    monkeypatch.setattr(H, "_face_slot", lambda xs: calls.append("face") or state.get("face", (610, True)))
+    monkeypatch.setattr(H, "open_ego_menu", lambda x, alone=True: calls.append(
+        "menu:%d:%s" % (x, "alone" if alone else "squad")) or state.get("menu", box))
+    monkeypatch.setattr(H, "_menu_open", lambda: state.get("open", True))
+    monkeypatch.setattr(H, "_close_menu", lambda: calls.append("close"))
+    monkeypatch.setattr(H, "_slotted", lambda: False)
     monkeypatch.setattr(H, "_swap_in_the_ego",
                         lambda gs, ge, sx: calls.append("swap") or False)
     monkeypatch.setattr(H, "_drag_in_the_ego",
                         lambda gs, ge: calls.append("drag") or state.get("dragged", True))
     monkeypatch.setattr(H.time, "sleep", lambda s: None)
     monkeypatch.setattr(p, "HOLLOW_TURN", 0)
+    monkeypatch.setattr(p, "HOLLOW_EGO_IN", False)
     monkeypatch.setattr(p, "HOLLOW_CORRODED", False)
     monkeypatch.setattr(p, "SELECTED", ["FAUST"])
-    monkeypatch.setitem(H._soft_gears, "gears", None)
     return calls, state
 
 
@@ -382,9 +519,47 @@ def test_with_the_fallback_squad_fielded_every_turn_is_win_rate(steps, monkeypat
     assert calls == ["winrate", "execute"]
     del calls[:]
     monkeypatch.setattr(p, "SELECTED", ["FAUST"])          # alone again
-    p.HOLLOW_TURN = 0
+    H.begin_battle()
     H.chain_turn((100, 845), (355, 845))
     assert calls == ["find", "overclock", "slot:True", "drag", "hold"]
+
+
+def test_a_boss_for_the_whole_squad_is_hit_with_her_overclocked_ego_first(steps):
+    calls, _ = steps
+    H.squad_boss_turn()
+    assert calls == ["face", "menu:610:squad", "overclock", "slot:True", "winrate", "execute"]
+    del calls[:]
+    H.squad_boss_turn()                                   # the others finish it
+    assert calls == ["winrate", "execute"]
+
+
+def test_the_squad_boss_waits_for_the_turn_faust_can_act(steps):
+    calls, state = steps
+    state["face"] = (610, False)                          # her portrait is grey
+    H.squad_boss_turn()
+    assert calls == ["face", "winrate", "execute"]
+    del calls[:]
+    state["face"] = (732, True)
+    H.squad_boss_turn()
+    assert calls == ["face", "menu:732:squad", "overclock", "slot:True", "winrate", "execute"]
+    del calls[:]
+    p.HOLLOW_TURN, p.HOLLOW_EGO_IN = 0, False             # the next fight, and a menu that is not hers
+    state["menu"] = None
+    H.squad_boss_turn()
+    assert calls == ["face", "menu:732:squad", "close", "winrate", "execute"]
+    del calls[:]
+    p.HOLLOW_TURN, state["open"] = 0, False               # corroded: no menu comes, the E.G.O is in
+    H.squad_boss_turn()
+    assert calls == ["face", "menu:732:squad", "winrate", "execute"]
+
+
+@pytest.mark.parametrize("turn", [H.chain_turn, H.focused_turn])
+def test_an_ego_that_is_still_in_the_slot_is_not_put_there_again(steps, monkeypatch, turn):
+    calls, _ = steps
+    monkeypatch.setattr(H, "_slotted", lambda: True)
+    monkeypatch.setattr(p, "HOLLOW_TURN", 1)
+    turn(*(((100, 845), (355, 845)) if turn is H.chain_turn else ()))
+    assert [c for c in calls if c != "swap"] == ["winrate", "execute"]
 
 
 def test_a_chain_battle_overclocks_on_turn_one_only(steps):
@@ -413,12 +588,13 @@ def test_every_unfocused_turn_chains_the_ego_by_drag_unless_corroded(steps, monk
     H.chain_turn((100, 845), (355, 845))
     assert calls == ["find", "slot:False", "drag", "hold"]
     del calls[:]
-    monkeypatch.setattr(p, "HOLLOW_CORRODED", True)           # corroded: win rate
-    monkeypatch.setattr(p, "HOLLOW_CORRODED_FLOOR", 2)
+    H.begin_battle()                                          # corroded: win rate
+    monkeypatch.setattr(p, "HOLLOW_CORRODED", True)
     H.chain_turn((100, 845), (355, 845))
     assert calls == ["winrate", "swap", "execute"]
     del calls[:]
     monkeypatch.setattr(p, "HOLLOW_CORRODED", False)
+    p.HOLLOW_EGO_IN = True
     H.chain_turn(None, None)                                  # no gears: no drag
     assert calls == ["find", "slot:False", "winrate", "swap", "execute"]
 
@@ -430,9 +606,7 @@ def test_the_drag_takes_every_column_at_the_bottom_card(monkeypatch):
     monkeypatch.setattr(BT, "chain", lambda gs, ge, band, **k: seen.update(k))
     monkeypatch.setattr(H, "screenshot", lambda region=None: None)
     shown = {"winrate": False}
-    monkeypatch.setattr(H, "now", types.SimpleNamespace(
-        button=lambda name, *a, **k: shown.get(name, False)))
-    monkeypatch.setattr(H.time, "sleep", lambda s: None)
+    monkeypatch.setattr(BT, "chain_started", lambda: not shown["winrate"])
     assert H._drag_in_the_ego((100, 845), (585, 845)) is True      # three columns
     assert seen["execute"] is True
     assert seen["force_offsets"] == {0: 190, 1: 190, 2: 190}
@@ -441,19 +615,19 @@ def test_the_drag_takes_every_column_at_the_bottom_card(monkeypatch):
     assert seen["force_offsets"] == {0: 190}
 
 
-def test_a_corroded_faust_skips_the_menu_on_her_floor_only(steps, monkeypatch):
+def test_a_corroded_faust_skips_the_menu_on_the_first_turn_only(steps, monkeypatch):
     calls, _ = steps
     monkeypatch.setattr(p, "LVL", 2)
     p.HOLLOW_CORRODED = True
-    monkeypatch.setattr(p, "HOLLOW_CORRODED_FLOOR", 2)
     H.chain_turn((100, 845), (355, 845))
     assert calls == ["winrate", "swap", "execute"]
-    # SP resets with the floor: the overclock loop starts over.
+    # The E.G.O brings her SP back: from the second turn on she picks again.
     del calls[:]
-    monkeypatch.setattr(p, "LVL", 3)
-    p.HOLLOW_TURN = 0
     H.chain_turn((100, 845), (355, 845))
     assert calls == ["find", "overclock", "slot:True", "drag", "hold"]
+    del calls[:]
+    H.chain_turn((100, 845), (355, 845))
+    assert calls == ["find", "slot:False", "drag", "hold"]
 
 
 def test_the_upties_are_ready_once_all_four_are_crafted_or_on_floor_4():
@@ -550,7 +724,8 @@ def test_a_card_that_only_highlights_is_clicked_again(monkeypatch):
     import types
     clicks, menu_open = [], [True, False]              # closes on the 2nd look
     monkeypatch.setattr(H, "win_click", lambda x, y, **k: clicks.append((x, y)))
-    monkeypatch.setattr(H, "loc", types.SimpleNamespace(
+    monkeypatch.setattr(H, "wait_while_condition", lambda condition, **k: not condition())
+    monkeypatch.setattr(H, "now", types.SimpleNamespace(
         button=lambda name, *a, **k: not menu_open.pop(0) if menu_open else True))
     closed = []
     monkeypatch.setattr(H, "_close_menu", lambda: closed.append(True))
@@ -559,14 +734,13 @@ def test_a_card_that_only_highlights_is_clicked_again(monkeypatch):
     assert clicks == [(1207, 392)] * 4 and not closed    # two double clicks
     # Never slots: the menu is closed and the caller told.
     del clicks[:]
-    monkeypatch.setattr(H, "loc", types.SimpleNamespace(
+    monkeypatch.setattr(H, "now", types.SimpleNamespace(
         button=lambda name, *a, **k: False))
     assert not H.slot_card((1107, 502, 200, 31), overclocked=False)
     assert len(clicks) == 4 and closed == [True]
     # After an overclock hold one click per try is enough.
     del clicks[:]
-    menu_open[:] = [False]
-    monkeypatch.setattr(H, "loc", types.SimpleNamespace(
+    monkeypatch.setattr(H, "now", types.SimpleNamespace(
         button=lambda name, *a, **k: True))
     monkeypatch.setattr(H, "LocateRGB", types.SimpleNamespace(
         locate=lambda *a, **k: (1, 2, 3, 4)))
@@ -609,7 +783,6 @@ def test_the_heal_is_judged_by_the_cost_drop(monkeypatch, caplog):
     monkeypatch.setattr(H, "_sp_badge", lambda *a, **k: False)
     assert "did not go through" not in text and "may not have" not in text
     assert p.HOLLOW_CORRODED is False               # Faust was the target
-    assert p.HOLLOW_CORRODED_FLOOR == 4
     caplog.clear()
     costs = iter([300, 300, 300])
     monkeypatch.setattr(S, "balance", lambda: next(costs))
@@ -671,7 +844,7 @@ def test_one_heal_is_enough_once_the_badge_reads_45(monkeypatch, caplog):
     with caplog.at_level("INFO"):
         assert H.shop_visit()
     assert _heals(clicks) == 1 and "reads 45 SP after the heal" in caplog.text
-    # Missed there, read back on the shop screen: still no second heal.
+    # Missed there twice, read when the second heal is due: still none.
     del clicks[:]
     after = []
 
@@ -679,7 +852,7 @@ def test_one_heal_is_enough_once_the_badge_reads_45(monkeypatch, caplog):
         if name != "hollow_sp45" or _heals(clicks) != 1:
             return False
         after.append(name)
-        return len(after) >= 2            # the result screen misses, the shop screen reads
+        return len(after) >= 3
     monkeypatch.setattr(H, "_sp_badge", badge)
     costs = iter([700, 600])
     monkeypatch.setattr(S, "balance", lambda: next(costs))
@@ -816,22 +989,134 @@ def test_no_menu_means_the_ego_is_already_chosen(steps):
 def test_a_chain_turn_runs_without_gears_on_the_early_floors(steps):
     calls, _ = steps
     H.chain_turn(None, None)
-    assert calls == ["find", "overclock", "slot:True", "winrate", "swap",
-                     "execute"]
+    assert calls == ["find", "overclock", "slot:True", "her ego:902", "execute"]
     assert H._swap_in_the_ego(None, None, 902) is False
-
-
-def test_the_drag_takes_the_soft_gear_match_when_the_fight_loop_missed_them(steps, monkeypatch):
-    calls, _ = steps
-    monkeypatch.setattr(p, "LVL", 2)
-    monkeypatch.setitem(H._soft_gears, "gears", ((100, 845), (355, 845)))
-    H.chain_turn(None, None)
-    assert calls == ["find", "overclock", "slot:True", "drag", "hold"]
     del calls[:]
-    monkeypatch.setattr(p, "HOLLOW_CORRODED", True)        # no menu: the old gears stay unused
-    monkeypatch.setattr(p, "HOLLOW_CORRODED_FLOOR", 2)
+    H.chain_turn(None, None)                               # from turn 2 on by win rate
+    assert calls == ["find", "slot:False", "winrate", "swap", "execute"]
+    del calls[:]
+    H.begin_battle()
+    p.HOLLOW_CORRODED = True                               # hers already, but win rate may pass it
     H.chain_turn(None, None)
-    assert calls == ["winrate", "swap", "execute"]
+    assert calls == ["her ego:%d" % H._SOLO_SLOT_X, "execute"]
+
+
+@pytest.mark.parametrize("turn, args", [(H.chain_turn, ((100, 845), (355, 845))),
+                                        (H.chain_turn, (None, None)), (H.focused_turn, ())])
+def test_an_ego_she_has_no_resources_for_is_left_alone(steps, caplog, turn, args):
+    calls, state = steps
+    state["paid"] = False
+    p.HOLLOW_TURN = 1
+    with caplog.at_level("INFO"):
+        turn(*args)
+    assert calls == ["find", "close", "winrate", "execute"]
+    assert "lacks its resources" in caplog.text and not p.HOLLOW_EGO_IN
+
+
+def test_a_card_without_its_resources_stays_dark(monkeypatch):
+    now = {"t": 0.0}
+    monkeypatch.setattr(H, "time", types.SimpleNamespace(
+        time=lambda: now["t"], sleep=lambda s: now.update(t=now["t"] + s)))
+
+    def plate(lit_at):
+        def frame(_box):
+            view = np.full((31, 200, 3), 30, np.uint8)
+            view[8:22, 20:120] = 215 if now["t"] >= lit_at else 98
+            return view
+        return frame
+    for lit_at, usable in ((0.0, True), (0.2, True), (9.0, False)):    # it fades in
+        now["t"] = 0.0
+        monkeypatch.setattr(H, "_frame", plate(lit_at))
+        assert H._affordable((700, 260, 200, 31)) is usable
+        assert now["t"] <= 0.4
+
+
+@pytest.fixture
+def buttons(monkeypatch):
+    """The two buttons beside the gear: P goes round win rate, damage and
+    neither. `lost` presses do nothing."""
+    game = types.SimpleNamespace(at=0, lost=0, keys=0, clicks=[], start=False, ordinary=())
+    signs = ["", "winrate_on", "damage_on"]
+
+    def press(key, *a):
+        assert key == "p"
+        game.keys += 1
+        if game.lost:
+            game.lost -= 1
+        else:
+            game.at = (game.at + 1) % 3
+    monkeypatch.setattr(H, "gui", types.SimpleNamespace(press=press, center=lambda b: (b[0], b[1])))
+    monkeypatch.setattr(H, "_choosing", lambda: signs[game.at])
+    monkeypatch.setattr(H, "_start_shown", lambda *a: game.start)
+    monkeypatch.setattr(H, "_ordinary_taken", lambda *a: signs[game.at] in game.ordinary)
+    monkeypatch.setattr(H, "wait_while_condition", lambda cond, *a, **k: not cond())
+    monkeypatch.setattr(H, "LocateGray", types.SimpleNamespace(locate=lambda *a, **k: (1510, 876)))
+
+    def click(x, y, **_k):
+        game.clicks.append((x, y))
+        game.at = 1 if y < 840 else 2
+    monkeypatch.setattr(H, "win_click", click)
+    monkeypatch.setattr(H, "_aim", lambda sx, attempt: game.clicks.append("aim%d" % attempt) or (800, 400))
+    game.lit = lambda: signs[game.at]
+    return game
+
+
+def test_p_is_pressed_until_the_wanted_button_is_lit(buttons):
+    for at, want, keys in ((0, "winrate_on", 1), (0, "damage_on", 2), (1, "damage_on", 1),
+                           (1, "winrate_on", 0), (2, "winrate_on", 2), (2, "", 1)):
+        buttons.at, buttons.keys = at, 0
+        assert H.choose_by(want) and buttons.lit() == want and buttons.keys == keys, (at, want)
+    buttons.at, buttons.keys, buttons.lost = 0, 0, 2               # two of them dropped
+    assert H.choose_by("winrate_on") and buttons.keys == 3
+    buttons.at, buttons.keys, buttons.lost = 0, 0, 99              # the key is dead: the mouse
+    assert H.win_rate() and buttons.clicks == [(1510, 876 - 59)]
+    buttons.at, buttons.lost, buttons.start = 0, 99, True          # chosen without the light
+    del buttons.clicks[:]
+    assert H.win_rate() and buttons.clicks == []
+
+
+def test_her_ego_is_chosen_whatever_win_rate_makes_of_it(buttons, caplog):
+    with caplog.at_level("INFO"):
+        H._choose_her_ego(902)
+        assert buttons.lit() == "winrate_on" and caplog.text == ""
+        buttons.at, buttons.ordinary = 0, ("winrate_on",)
+        H._choose_her_ego(902)
+        assert buttons.lit() == "damage_on" and "took the ordinary skill" in caplog.text
+        buttons.at, buttons.ordinary = 0, ("winrate_on", "damage_on")
+        buttons.start = False
+        H._choose_her_ego(902)                                     # by hand, then win rate at last
+        assert buttons.clicks == ["aim0", "aim1", "aim2"] and buttons.lit() == "winrate_on"
+        del buttons.clicks[:]
+        buttons.at, real = 0, H._start_shown
+        H._start_shown = lambda *a: bool(buttons.clicks)
+        try:
+            H._choose_her_ego(902)
+        finally:
+            H._start_shown = real
+        assert buttons.clicks == ["aim0"] and "aimed by hand" in caplog.text
+
+
+def test_the_lit_button_is_told_apart(screen):
+    x, y = 1440, 790
+    assert H._choosing() == ""
+    screen("winrate_on", x, y)
+    assert H._choosing() == "winrate_on"
+    screen.canvas[730:962, 350:1920] = 30
+    screen("damage_on", x, y + 59)
+    assert H._choosing() == "damage_on"
+
+
+def test_the_bright_word_tells_which_card_was_taken(screen):
+    assert H._ordinary_taken(0) is False                           # no overclocked card, no answer
+    screen("hollow_overclock_slot", 878, 818)
+
+    def words(upper, lower):
+        screen.canvas[818:892, 944:968] = 40
+        screen.canvas[826:826 + upper, 944:968] = 230              # rows of the word beside each card
+        screen.canvas[872:872 + lower, 944:968] = 230
+    for upper, lower, ordinary in ((0, 0, False), (5, 2, True), (1, 9, False), (4, 1, True)):
+        words(upper, lower)
+        assert H._ordinary_taken(0) is ordinary, (upper, lower)
 
 
 def test_a_skill_3_on_top_gets_one_click_on_the_bottom_card(monkeypatch):
@@ -857,22 +1142,18 @@ def test_a_skill_3_on_top_gets_one_click_on_the_bottom_card(monkeypatch):
 
 def test_execute_and_hold_presses_enter_again_when_nothing_started(monkeypatch):
     import types
-    keys, seen = [], {"winrate": [True, False]}
-    gui = types.SimpleNamespace(
-        press=lambda key, *a: keys.append(key), mouseDown=lambda: keys.append("down"),
-        mouseUp=lambda: keys.append("up"), getActiveWindowTitle=lambda: p.LIMBUS_NAME)
-    monkeypatch.setattr(H, "gui", gui)
-    monkeypatch.setattr(H, "now", types.SimpleNamespace(
-        button=lambda name: seen["winrate"].pop(0) if name == "winrate" and seen["winrate"] else False))
-    monkeypatch.setattr(H, "win_moveTo", lambda *a, **k: None)
-    monkeypatch.setattr(H, "_turn_over", lambda: True)
-    monkeypatch.setattr(H.time, "sleep", lambda s: None)
+    import wbcore.battle as BT
+    keys, started = [], [False, True]
+    monkeypatch.setattr(H, "gui", types.SimpleNamespace(press=lambda key, *a: keys.append(key)))
+    monkeypatch.setattr(BT, "turn_started", lambda timer=1.2: started.pop(0))
+    monkeypatch.setattr(BT, "hold_through_turn", lambda: keys.append("hold"))
     H.execute_and_hold(enter=False)
-    assert keys == ["enter", "down", "up"]            # nothing started: one Enter
-    del keys[:]
-    seen["winrate"] = [False]
-    H.execute_and_hold(enter=False)
-    assert keys == ["down", "up"]                     # the drag had started it
+    assert keys == ["enter", "hold"]                  # nothing started: one Enter
+    for enter, expected in ((False, ["hold"]), (True, ["enter", "hold"])):
+        del keys[:]
+        started[:] = [True]
+        H.execute_and_hold(enter=enter)
+        assert keys == expected                       # the drag or the first Enter had
 
 
 def test_the_boss_row_is_the_largest_group_at_one_height():
@@ -950,7 +1231,7 @@ def test_the_map_badge_decides_the_next_fight(screen, monkeypatch):
     monkeypatch.setattr(p, "LVL", 3)
     monkeypatch.setattr(p, "HOLLOW_CORRODED", True)
     assert H.read_map_sp() is False
-    assert p.HOLLOW_CORRODED is False and p.HOLLOW_CORRODED_FLOOR == 3
+    assert p.HOLLOW_CORRODED is False
     screen("hollow_map_sp45", 440, 1016)
     assert H.read_map_sp() is True
     assert p.HOLLOW_CORRODED is True
@@ -1055,7 +1336,7 @@ def test_the_builder_pins_the_hollow_run():
     assert settings["winrate"] is False
     assert settings["infinity"] is False
     assert settings["skip_ego_check"] is False
-    assert settings["market_actions"] == ["swap", "buy", "fuse", "sell", "enhance"]
+    assert settings["market_actions"] == ["swap", "heal", "buy", "fuse", "sell", "enhance"]
     assert settings["pack_search"] is True and settings["swap_max_energy"] is False
     # Swap for max energy and Pack search are the user's.
     own = RC.build_md_run(dict(_MD, behaviour={"swap_max_energy": True,
@@ -1150,15 +1431,18 @@ def test_the_start_summary_describes_the_run():
     rows = _rows(RS.md_summary(md))
     assert rows["Difficulty"] == "Normal, then Hard from floor 5"
     assert rows["Graces"] == ("Star of the Beginning, Interstellar Travel "
-                              "(none picked, so the run's own)")
+                              "(none picked, so the run's own are used)")
     picked = _rows(RS.md_summary(dict(md, grace={"Star Shower": 1, "Chance Comet": 3})))
     assert picked["Graces"] == "Star Shower, Chance Comet ++"
     assert rows["Squad"] == "Faust alone"
     assert rows["Fallback (miniboss)"] == "Yi Sang, Gregor"      # no Faust
     assert rows["Shop heals"] == ("Gregor on floor 1, Faust on floors 4 and 5 "
-                                  "(twice when one heal leaves her under 45 SP)")
+                                  "(twice if she's still under 45 SP)")
     assert rows["Team keyword"] == "Poise"
-    assert rows["Market"].startswith("Torn Bandolier uptied first on floor 1, then the heal")
+    assert rows["Market"].startswith("Enhances Torn Bandolier on floor 1, then heals, then goes for Poise Rock")
+    unhealed = _rows(RS.md_summary(dict(md, market_actions={"hollow": ["buy"]})))
+    assert unhealed["Shop heals"] == "None"
+    assert unhealed["Market"].startswith("Buy. Enhances Torn Bandolier on floor 1, then goes for Poise Rock")
     assert rows["Pack search"] == "One pack per floor, 2 refreshes"
     assert rows["Packs"] == ("Flat-broke gamblers, Hell's Chicken, Emotional "
                              "Seduction, Hatred and Despair, Line 2")

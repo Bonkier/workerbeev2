@@ -1,0 +1,157 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Builds the window's page: gui_v2/web/src into gui_v2/web/index.html and
+gui_v2/web/art.js, the two files the app loads and the release carries.
+
+    python tools/build_web.py
+
+Run it after any change in gui_v2/web/src, in Help.txt or to the pictures in ImageAssets
+the page shows (gifts, graces, reward cards, portraits, keywords)."""
+
+import base64
+import glob
+import importlib.util
+import json
+import os
+import sys
+
+import cv2
+import numpy as np
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+WEB = os.path.join(ROOT, "gui_v2", "web")
+SRC = os.path.join(WEB, "src")
+ART = os.path.join(ROOT, "ImageAssets")
+# One scope, in this order; events.js starts the page.
+PARTS = ("state", "ui", "fonts", "motion", "pages1", "schema", "pages2",
+         "pages3", "overlay", "windows", "sheets", "host", "events")
+FONTS = {"FONTR": "WorkerBeePixel-Regular", "FONTB": "WorkerBeePixel-Bold",
+         "ROMR": "WorkerBeeRoman-Regular", "ROMB": "WorkerBeeRoman-Bold",
+         "FIG": "WorkerBeeFigures-Regular", "STRR": "WorkerBeeStreet-Regular",
+         "STRB": "WorkerBeeStreet-Bold", "JQ12": "Jacquard12-Regular",
+         "JQ24": "Jacquard24-Regular", "JS15": "Jersey15-Regular",
+         "JS25": "Jersey25-Regular"}
+
+
+def text(name: str) -> str:
+    with open(os.path.join(SRC, name), encoding="utf-8") as f:
+        return f.read()
+
+
+def raw(path: str) -> bytes:
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def uri(kind: str, data: bytes) -> str:
+    return f"data:image/{kind};base64," + base64.b64encode(data).decode()
+
+
+def read(*path):
+    im = cv2.imdecode(np.fromfile(os.path.join(*path), np.uint8), cv2.IMREAD_UNCHANGED)
+    if im is None:
+        raise SystemExit("cannot read " + os.path.join(*path))
+    return cv2.cvtColor(im, cv2.COLOR_GRAY2BGR) if im.ndim == 2 else im
+
+
+def sized(im, w: int):
+    """The picture `w` pixels wide. Its colours are weighted by their
+    opacity, so no edge picks up what lies behind it."""
+    h = max(1, round(im.shape[0] * w / im.shape[1]))
+    if im.shape[2] != 4:
+        return cv2.resize(im, (w, h), interpolation=cv2.INTER_AREA)
+    f = im.astype(np.float32)
+    f[:, :, :3] *= f[:, :, 3:] / 255
+    f = cv2.resize(f, (w, h), interpolation=cv2.INTER_AREA)
+    f[:, :, :3] = np.clip(f[:, :, :3] / np.maximum(f[:, :, 3:] / 255, 1e-4), 0, 255)
+    return f.round().astype(np.uint8)
+
+
+def webp(im, quality: int) -> str:
+    return uri("webp", cv2.imencode(".webp", im, [cv2.IMWRITE_WEBP_QUALITY, quality])[1].tobytes())
+
+
+def png(im) -> str:
+    return uri("png", cv2.imencode(".png", im, [cv2.IMWRITE_PNG_COMPRESSION, 9])[1].tobytes())
+
+
+def sprites():
+    spec = importlib.util.spec_from_file_location("web_sprites", os.path.join(SRC, "sprites.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def pictures(D: dict, s) -> dict:
+    """The game's pictures in their own colours and the sprites of the page."""
+    out = {"pack": {os.path.basename(f)[:-5]: uri("webp", raw(f))
+                    for f in sorted(glob.glob(os.path.join(SRC, "packs", "*.webp")))}}
+    who = {n for p in D["presets"] for n in p["ident"]}
+    who |= {u[0] for sheet in D["sheets"].values() for need in sheet["needs"] for u in need[2]}
+    out["por"] = {n: webp(read(ART, "presets", n + ".png"), 90) for n in sorted(who)}
+    slot = {os.path.basename(f)[:-4]: f for f in glob.glob(os.path.join(ART, "egogifts", "*", "*", "*.png"))}
+
+    def gift(name):
+        own = os.path.join(ART, "giftart", name + ".png")
+        return own if os.path.exists(own) else slot[name]
+    out["gift"] = {g: webp(sized(read(gift(g)), 96), 84) for g in D["nart"]}
+    out["grace"] = {g["a"]: webp(sized(read(ART, "graceart", g["a"] + ".png"), 96), 86) for g in D["graces"]}
+    out["card"] = {c[1]: webp(sized(read(ART, "rewardart", c[1] + ".png"), 114), 86) for c in D["cards"]}
+    out["sin"] = {n: png(sized(read(ART, "sinners", n + ".png"), 48)) for _, n in D["sinners"]}
+    out["face"] = {os.path.basename(f)[:-5]: uri("webp", raw(f))
+                   for f in sorted(glob.glob(os.path.join(SRC, "faces", "*.webp")))}
+    out["kw"] = {os.path.splitext(f)[0]: png(sized(read(ART, "keywordart", f), 40))
+                 for f in sorted(os.listdir(os.path.join(ART, "keywordart")))}
+    bee, flap, bee24 = s.arr(s.BEE16), s.arr(s.FLAP16), s.arr(s.BEE24)
+    hat = s.arr(s.HAT16)
+    out.update(bee=png(bee), flap=png(flap), bee24=png(bee24), hat=png(s.over(bee, hat)),
+               hatflap=png(s.over(flap, hat)),
+               hat24=png(s.put(s.over(bee24, s.arr(s.HAT24)), s.arr(s.CANE), 19, 13)),
+               gent=png(s.gent24(False, False)), gentflap=png(s.gent24(False, True)),
+               xgent=png(s.gent24(True, False)), xgentflap=png(s.gent24(True, True)),
+               fly=png(s.flight()), flyx=png(s.flight(True)), aim=png(s.aim()))
+    for w in (64, 48, 32):
+        out[f"cell{w}"] = [png(s.hexcell(i / 5, False, w)) for i in range(6)]
+        out[f"cellx{w}"] = [png(s.hexcell(i / 5, True, w)) for i in range(6)]
+    out["ring"] = {str(w): png(s.up(s.hexring(w), 2)) for w in (64, 48, 32)}
+    out["set"] = [uri("png", raw(f)) for f in sorted(glob.glob(os.path.join(SRC, "signs", "*.png")))]
+    return out
+
+
+def write(name: str, content: str) -> None:
+    path = os.path.join(WEB, name)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(content)
+    print(f"{name}: {len(content) / 1e6:.2f} MB")
+
+
+def page(D: dict, s) -> str:
+    page = text("body.html").replace("/*CSS*/", text("style.css"))
+    page = page.replace("/*DATA*/", "const D=" + json.dumps(D, ensure_ascii=False, separators=(",", ":")) + ";")
+    page = page.replace("/*APP*/", "\n".join(text(f"{name}.js") for name in PARTS))
+    for key, name in FONTS.items():
+        data = raw(os.path.join(SRC, "fonts", name + ".ttf"))
+        page = page.replace("{{%s}}" % key, base64.b64encode(data).decode())
+    page = page.replace("{{CAP}}", png(s.cap())).replace("{{TAIL}}", png(s.arr(s.TAIL)))
+    return page
+
+
+def tables() -> dict:
+    """What the page shows. Its Help is the app's Help.txt."""
+    from gui_v2.help_page import _help_path, _parse_sections
+    D = json.loads(text("data.json"))
+    with open(_help_path(), encoding="utf-8") as f:
+        D["help"] = _parse_sections(f.read())
+    return D
+
+
+def main() -> None:
+    D = tables()
+    s = sprites()
+    write("index.html", page(D, s))
+    write("art.js", "const ART=" + json.dumps(pictures(D, s), separators=(",", ":")) + ";\n")
+
+
+if __name__ == "__main__":
+    main()

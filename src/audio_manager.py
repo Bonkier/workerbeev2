@@ -52,8 +52,8 @@ class AudioManager:
             logger.warning(f"Audio directory not found at {os.path.abspath(audio_dir)}")
             return
 
-        self._load_sound("on", os.path.join(audio_dir, "on.mp3"))
-        self._load_sound("off", os.path.join(audio_dir, "off.mp3"))
+        self._load_sound("on", os.path.join(audio_dir, "on.wav"))
+        self._load_sound("off", os.path.join(audio_dir, "off.wav"))
         
         self.initialized = True
         logger.info(f"Audio initialized. Loaded sounds: {list(self.sounds.keys())}")

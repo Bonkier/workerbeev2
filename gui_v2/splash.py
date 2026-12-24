@@ -6,7 +6,7 @@ import os
 import random
 
 from PySide6.QtCore import (
-    Property, QEasingCurve, QPropertyAnimation, Qt, QTimer, Signal,
+    Property, QEasingCurve, QPropertyAnimation, QSize, Qt, QTimer, Signal,
 )
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPixmap
 from PySide6.QtWidgets import (
@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from . import pixel_look as px
 from . import seasonal
 from .spinner import Spinner
 from .theme import Sizing
@@ -280,7 +281,6 @@ class _BeeScenery(QWidget):
 
     # (period in units, height in units, colour, speed multiplier)
     _HILLS = ((60, 8, "#2b2340", 0.35), (37, 5, "#3a2d55", 0.6))
-    _SPOOKY_HILLS = ((60, 8, "#24142b", 0.35), (37, 5, "#32193a", 0.6))
     _SNOWY_HILLS = ((60, 8, "#2a3a60", 0.35), (37, 5, "#3d5180", 0.6))
 
     def __init__(self, parent=None):
@@ -341,7 +341,7 @@ class _BeeScenery(QWidget):
     def _grass(self, p, x, base, u, seed):
         """A tuft that leans with a slow breeze; the lean is a function of
         position so neighbouring tufts move together like a wave."""
-        blade = _c("#4a3a52" if seasonal.is_halloween() else "#2f5626")
+        blade = _c("#2f5626")
         sway = math.sin(self._t * 0.05 + seed * 0.7)
         for i, h in enumerate((2, 3, 2)):
             bx = x + (i - 1) * u
@@ -406,75 +406,9 @@ class _BeeScenery(QWidget):
             p.fillRect(int(x), int(y), size, size,
                        _c(seasonal.SNOW, 220 if big else 150))
 
-    # --- the October set: a graveyard under a low moon -----------------
-    def _moon(self, p, cx, cy, u):
-        """A blood-orange moon built from rows of blocks, with a faint halo."""
-        rows = (3, 5, 7, 7, 7, 5, 3)
-        halo = _c("#ff6a1a", 22)
-        for i, wd in enumerate((5, 7, 9, 9, 9, 9, 9, 7, 5)):
-            p.fillRect(int(cx - wd * u / 2), int(cy + (i - 1) * u),
-                       int(wd * u), u, halo)
-        body, crater = _c("#e89a3a"), _c("#c2772a")
-        for i, wd in enumerate(rows):
-            p.fillRect(int(cx - wd * u / 2), int(cy + i * u),
-                       int(wd * u), u, body)
-        p.fillRect(int(cx - 2 * u), int(cy + 2 * u), u, u, crater)
-        p.fillRect(int(cx + u), int(cy + 4 * u), u, u, crater)
-        p.fillRect(int(cx), int(cy + u), u, u, crater)
-
-    def _tombstone(self, p, x, y, u):
-        """A round-shouldered slab with a cross cut into it."""
-        stone, cut = _c("#8a8499"), _c("#3d384a")
-        for i, wd in enumerate((2, 4, 4, 4, 4)):
-            p.fillRect(int(x - wd * u // 2), int(y + i * u), int(wd * u), u,
-                       stone)
-        p.fillRect(int(x - u // 2), int(y + u), u, 3 * u, cut)
-        p.fillRect(int(x - 3 * u // 2), int(y + 2 * u), 3 * u, u, cut)
-
-    def _pumpkin(self, p, x, y, u, glow):
-        """A jack-o'-lantern; `glow` 0..1 flickers the light in its face."""
-        rind = _c("#d9661a")
-        for i, wd in enumerate((3, 5, 5, 3)):
-            p.fillRect(int(x - wd * u // 2), int(y + i * u), int(wd * u), u,
-                       rind)
-        p.fillRect(int(x - u // 2), int(y - u), u, u, _c("#3f5a2a"))    # stem
-        lit = _c("#ffd23f", int(140 + 115 * glow))
-        p.fillRect(int(x - 3 * u // 2), int(y + u), u, u, lit)          # eyes
-        p.fillRect(int(x + u // 2), int(y + u), u, u, lit)
-        p.fillRect(int(x - u), int(y + 2 * u), 2 * u, u, lit)           # mouth
-
-    def _dead_tree(self, p, x, base, u):
-        """A bare trunk with a few crooked branches."""
-        bark = _c("#57465f")
-        p.fillRect(int(x), int(base - 8 * u), u, 8 * u, bark)
-        p.fillRect(int(x - 2 * u), int(base - 6 * u), 2 * u, u, bark)
-        p.fillRect(int(x - 2 * u), int(base - 8 * u), u, 2 * u, bark)
-        p.fillRect(int(x + u), int(base - 5 * u), 2 * u, u, bark)
-        p.fillRect(int(x + 2 * u), int(base - 7 * u), u, 2 * u, bark)
-        p.fillRect(int(x + u), int(base - 9 * u), u, u, bark)
-
-    _BAT_UP = ("#......#", "##.##.##", ".######.", "...##...")
-    _BAT_DOWN = ("...##...", ".######.", "##.##.##", "#......#")
-
-    def _bat(self, p, x, y, u):
-        """A bat in two frames, wings up then down, with a pair of red eyes."""
-        body = _c("#6b5580")
-        up = int(self._t / 3) % 2 == 0
-        rows = self._BAT_UP if up else self._BAT_DOWN
-        for ry, row in enumerate(rows):
-            for rx, cell in enumerate(row):
-                if cell == "#":
-                    p.fillRect(int(x + rx * u), int(y + ry * u), u, u, body)
-        eye_y = y + (2 if up else 1) * u
-        half = max(1, u // 2)
-        p.fillRect(int(x + 3 * u), int(eye_y), half, half, _c("#ff3b3b"))
-        p.fillRect(int(x + 4 * u + half), int(eye_y), half, half,
-                   _c("#ff3b3b"))
-
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-        spooky = seasonal.is_halloween()
         snowy = seasonal.is_jollybee()
         u = self._UNIT
         w, h = self.width(), self.height()
@@ -483,10 +417,7 @@ class _BeeScenery(QWidget):
         # bottom would be painted straight over.
         base = int(h * 0.62)
 
-        if spooky:
-            self._moon(p, w * 0.80, base * 0.10, u)
-        hills = (self._SPOOKY_HILLS if spooky
-                 else self._SNOWY_HILLS if snowy else self._HILLS)
+        hills = self._SNOWY_HILLS if snowy else self._HILLS
         for period, height, colour, speed in hills:
             off = (self._t * speed) % (period * u)
             col = _c(colour)
@@ -509,7 +440,7 @@ class _BeeScenery(QWidget):
         if snowy:
             p.fillRect(0, base, w, 2 * u, _c("#9fb0d2"))
         else:
-            p.fillRect(0, base, w, u, _c("#2a1c30" if spooky else "#243d1e"))
+            p.fillRect(0, base, w, u, _c("#243d1e"))
         tuft = 0
         gx = -((self._t * 1.0) % (6 * u))
         while gx < w and not snowy:
@@ -520,17 +451,6 @@ class _BeeScenery(QWidget):
         # Foreground: hives and flowers, each blooming on its own phase.
         off = (self._t * 1.0) % (self._SPAN * u)
         x = -off
-        while spooky and x < w + self._SPAN * u:
-            # Graves, lanterns and bare trees where the hives and
-            # flowers stand the rest of the year.
-            self._tombstone(p, x + 30 * u, base - 5 * u, u)
-            for at, phase in ((78, 0.0), (196, 3.4)):
-                flick = (math.sin(self._t * 0.23 + phase) + 1.0) / 2.0
-                self._pumpkin(p, x + at * u, base - 4 * u, u, flick)
-            for at in (104, 222):
-                self._dead_tree(p, x + at * u, base, u)
-            self._tombstone(p, x + 150 * u, base - 5 * u, u)
-            x += self._SPAN * u
         while snowy and x < w + self._SPAN * u:
             # Hives under snow, and pines strung with lights where the
             # flowers grow the rest of the year.
@@ -557,10 +477,7 @@ class _BeeScenery(QWidget):
             speed = 1.6 + i * 0.5
             bx = w - ((self._t * speed) + i * 210) % (w + 120)
             by = (base * 0.35) + math.sin((self._t * 0.08) + i * 1.7) * 4 * u
-            if spooky:
-                self._bat(p, bx, by, u)
-            else:
-                self._bee(p, bx, by, u)
+            self._bee(p, bx, by, u)
         if snowy:
             self._snowfall(p, w, base, u)
 
@@ -581,10 +498,7 @@ class _SplashCard(QFrame):
     def paintEvent(self, event):
         p = QPainter(self)
         grad = QLinearGradient(0, 0, 0, self.height())
-        if seasonal.is_halloween():
-            grad.setColorAt(0.0, QColor("#1c0a14"))
-            grad.setColorAt(0.45, QColor("#0d0509"))
-        elif seasonal.is_jollybee():
+        if seasonal.is_jollybee():
             grad.setColorAt(0.0, QColor("#15224a"))
             grad.setColorAt(0.45, QColor("#0b1430"))
         else:
@@ -594,6 +508,208 @@ class _SplashCard(QFrame):
         p.fillRect(self.rect(), grad)
         p.end()
         super().paintEvent(event)
+
+# --- the new look ----------------------------------------------------------
+_WIDE, _HIGH, _HIGH_ASKING = 640, 324, 300      # the panel inside its frame
+_CELLS = 9
+
+
+def _new_look() -> bool:
+    try:
+        from .skins import is_voxel
+        return is_voxel()
+    except Exception:
+        return False
+
+
+def _spoken(text: str) -> str:
+    """The window's old headlines as a line of text: "CHECKING FOR UPDATES",
+    "UPDATING  -  v1  ->  v2" with an arrow."""
+    words = " ".join(str(text or "").split())
+    words = words.replace(" - ", ", ").replace(" \u2192 ", " to ")
+    if not any(w.isalpha() and w.islower() and w != "to"
+               for w in words.replace(",", " ").split()):
+        words = words[:1] + words[1:].lower()
+    return words
+
+
+class _PixelLoading(_LoadingPane):
+    """Loading as the pages have it: a tip, the bee flying along nine cells
+    that fill behind it, what is being done and the version."""
+
+    def __init__(self, parent=None):
+        QWidget.__init__(self, parent)
+        self._tips = list(seasonal.tips(_LOADING_TIPS))
+        random.shuffle(self._tips)
+        self._tip_index = 0
+        self._tips_pinned = False
+        self._current_subtitle_raw = self._tips[0]
+        self._status_raw = "Starting..."
+        self._version = "v" + _read_version().lstrip("v")
+        self._percent, self._flap, self._shown = 0.0, False, None
+        self._tip_timer = QTimer(self)
+        self._tip_timer.setInterval(2500)
+        self._tip_timer.timeout.connect(self._cycle_tip)
+        self._tip_timer.start()
+        self._wings = QTimer(self)
+        self._wings.setInterval(260)
+        self._wings.timeout.connect(self._beat)
+        self._wings.start()
+
+    def _beat(self):
+        self._flap = not self._flap
+        self.update()
+
+    def stop(self):
+        """Nothing goes on any more: the bee holds still."""
+        self._wings.stop()
+
+    def status_text(self) -> str:
+        return self._status_raw
+
+    def apply_status(self, text: str | None = None):
+        if text is not None and text != self._status_raw:
+            self._status_raw = str(text)
+            self.update()
+
+    def _apply_subtitle(self, text: str):
+        self._current_subtitle_raw = text
+        self.update()
+
+    def set_percent(self, percent: float):
+        self._percent = max(0.0, min(100.0, float(percent)))
+        now = (self._bee_x(), tuple(self._levels()))
+        if now != self._shown:
+            self._shown = now
+            self.update()
+
+    def _levels(self) -> list:
+        done = self._percent / 100 * _CELLS
+        return [max(0, min(5, int((done - i) * 5 + 1e-6)))
+                for i in range(_CELLS)]
+
+    def _bee_x(self) -> int:
+        at = self._percent / 100 * _CELLS - 0.5
+        return int(max(0.0, min(_CELLS - 1.0, at)) * 30 + 0.5) * 2
+
+    def resizeEvent(self, event):
+        QWidget.resizeEvent(self, event)
+
+    def paintEvent(self, _event):
+        p, lk = QPainter(self), px.look()
+        font, w = lk.font(20), self.width()
+        px.draw_text(p, 0, 0, px.elide(_spoken(self._current_subtitle_raw),
+                                       font, w), font, lk.colour("m"))
+        for i, level in enumerate(self._levels()):
+            p.drawImage(60 * i, 68, px.honey(level))
+        p.drawImage(self._bee_x(), 24, px.blown_up(px.gentleman(self._flap)))
+        version = px.width(font, self._version)
+        px.draw_text(p, w - round(version), 150, self._version, font,
+                     lk.colour("m"))
+        # The tail of the status carries the download's count: the middle of
+        # a long one goes.
+        px.draw_text(p, 0, 150, px.elide(self._status_raw, font,
+                                         w - version - 20, middle=True),
+                     font, lk.colour("w"))
+        p.end()
+
+
+class _PixelRow(QPushButton):
+    """One answer of the update question, with the bee beside the one the
+    cursor is on."""
+
+    def __init__(self, text: str, first: bool, parent=None):
+        super().__init__(text, parent)
+        self._first, self._flap = first, False
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedSize(296, 34)
+        self.setFlat(True)
+
+    def on_cursor(self) -> bool:
+        rows = self.parentWidget().findChildren(_PixelRow)
+        over = [r for r in rows if r.underMouse()]
+        if over:
+            return over[0] is self
+        keys = [r for r in rows if r.hasFocus()]
+        return keys[0] is self if keys else self._first
+
+    def _all(self):
+        for row in self.parentWidget().findChildren(_PixelRow):
+            row.update()
+
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        self._all()
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self._all()
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        self._all()
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.click()
+        elif event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+            self.focusNextPrevChild(event.key() == Qt.Key.Key_Down)
+        else:
+            super().keyPressEvent(event)
+
+    def paintEvent(self, _event):
+        p, lk, down = QPainter(self), px.look(), self.isDown()
+        if self.on_cursor():
+            px.block(p, 36, 3, 260, 30, lk.colour("c"), lk.colour("l"),
+                     lk.colour("k"), 2, down)
+            p.drawImage(0, 0, px.blown_up(px.bee(True, self._flap)))
+        px.draw_text(p, 46, 7 if down else 5, self.text(), lk.font(20),
+                     lk.colour("w"))
+        p.end()
+
+
+class _PixelPrompt(QWidget):
+    """The update question: which versions, how large, and the two answers."""
+
+    update_now = Signal()
+    update_skip = Signal()
+
+    def __init__(self, current_version: str, new_version: str,
+                 size_mb: int, parent=None):
+        super().__init__(parent)
+        self._meta = "v%s to v%s, %s MB" % (
+            current_version.lstrip("v"), new_version.lstrip("v"), size_mb)
+        self._flap = False
+        self._rows = []
+        for i, (text, signal) in enumerate((("Update now", self.update_now),
+                                            ("Skip", self.update_skip))):
+            row = _PixelRow(text, i == 0, self)
+            row.move(0, 79 + 30 * i)
+            row.clicked.connect(signal)
+            self._rows.append(row)
+        self._wings = QTimer(self)
+        self._wings.setInterval(260)
+        self._wings.timeout.connect(self._beat)
+        self._wings.start()
+
+    def _beat(self):
+        self._flap = not self._flap
+        for row in self._rows:
+            row._flap = self._flap
+        self.update()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._rows[0].setFocus()
+
+    def paintEvent(self, _event):
+        p, lk = QPainter(self), px.look()
+        px.draw_text(p, 10, 16, "Update available", lk.font(30, True),
+                     lk.colour("w"), 34)
+        px.draw_text(p, 10, 50, self._meta, lk.font(20), lk.colour("w"))
+        p.drawImage(426, 0, px.blown_up(px.bee(True, self._flap), 8))
+        p.end()
+
 
 class SplashWidget(QWidget):
     """Splash container hosting one of two panes (loading / prompt)."""
@@ -609,9 +725,60 @@ class SplashWidget(QWidget):
         self.setObjectName("root")
         self._animated_progress = 0.0
         self._progress_anim: QPropertyAnimation | None = None
-        self._prompt_pane: _UpdatePromptPane | None = None
-        self._build_ui()
-        self._build_close_btn()
+        self._prompt_pane: _UpdatePromptPane | _PixelPrompt | None = None
+        self._pixel = _new_look()
+        if self._pixel:
+            self._build_pixel()
+        else:
+            self._build_ui()
+            self._build_close_btn()
+
+    @staticmethod
+    def best_size() -> QSize:
+        """The size its window should have."""
+        if _new_look():
+            return QSize(_WIDE + 8, _HIGH + 8)
+        return QSize(Sizing.SPLASH_W, Sizing.SPLASH_H)
+
+    # --- the new look
+    def _build_pixel(self):
+        px.look(fresh=True)
+        self._loading = _PixelLoading(self)
+        self._close_btn = px.CloseButton(self)
+        self._close_btn.clicked.connect(self.close_clicked)
+        self._place()
+
+    def _asking(self) -> bool:
+        return self._prompt_pane is not None and self._loading.isHidden()
+
+    def _panel(self) -> tuple:
+        """Where the panel's ground is, in the middle of the window."""
+        high = _HIGH_ASKING if self._asking() else _HIGH
+        return ((self.width() - _WIDE) // 2, (self.height() - high) // 2,
+                _WIDE, high)
+
+    def _place(self):
+        x, y, w, h = self._panel()
+        self._loading.setGeometry(x + 40, y + 126, 564, 174)
+        if self._prompt_pane is not None:
+            self._prompt_pane.setGeometry(x + 30, y + 116, 574, h - 116)
+        self._close_btn.move(x + w - 44, y)
+        self._close_btn.raise_()
+        self.update()
+
+    def paintEvent(self, event):
+        if not self._pixel:
+            super().paintEvent(event)
+            return
+        p, lk = QPainter(self), px.look()
+        x, y, w, h = self._panel()
+        p.fillRect(self.rect(), lk.colour("k"))
+        px.edge(p, x, y, w, h, lk.colour("w"))
+        name, big = seasonal.brand_name(), lk.font(80, True)
+        px.draw_text(p, x + 38, y + 42, name, big, lk.colour("b"), 78)
+        px.draw_text(p, x + 38, y + 34, name, big, lk.colour("w"), 78,
+                     px.season_marks(name, lk))
+        p.end()
 
     def _build_ui(self):
         outer = QVBoxLayout(self)
@@ -670,6 +837,9 @@ class SplashWidget(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        if self._pixel:
+            self._place()
+            return
         if hasattr(self, "_close_btn"):
             self._reposition_close_btn()
         if hasattr(self, "_scenery"):
@@ -681,14 +851,16 @@ class SplashWidget(QWidget):
 
     def _set_progress(self, v: float):
         self._animated_progress = v
-        self._loading.bar.setValue(int(v))
+        if self._pixel:
+            self._loading.set_percent(v)
+        else:
+            self._loading.bar.setValue(int(v))
 
     animatedProgress = Property(float, _get_progress, _set_progress)
 
     # Public API
     def set_status(self, text: str, percent: int | None = None):
-        if self._stack.currentWidget() is not self._loading:
-            self._stack.setCurrentWidget(self._loading)
+        self._show_pane(self._loading)
         self._loading.apply_status(text)
         self.status_changed.emit(text)
         if percent is not None:
@@ -713,8 +885,16 @@ class SplashWidget(QWidget):
     def show_update_prompt(self, current: str, new: str, size_mb: int):
         """Swap in the update prompt, wiring its buttons to update_now / update_skip."""
         if self._prompt_pane is not None:
-            self._stack.removeWidget(self._prompt_pane)
+            if not self._pixel:
+                self._stack.removeWidget(self._prompt_pane)
+            self._prompt_pane.hide()
             self._prompt_pane.deleteLater()
+        if self._pixel:
+            self._prompt_pane = _PixelPrompt(current, new, size_mb, self)
+            self._prompt_pane.update_now.connect(self.update_now)
+            self._prompt_pane.update_skip.connect(self.update_skip)
+            self._show_pane(self._prompt_pane)
+            return
         self._prompt_pane = _UpdatePromptPane(current, new, size_mb, self._stack)
         self._prompt_pane.update_now.connect(self.update_now.emit)
         self._prompt_pane.update_skip.connect(self.update_skip.emit)
@@ -722,15 +902,30 @@ class SplashWidget(QWidget):
         self._stack.setCurrentWidget(self._prompt_pane)
         self._ver.hide()
 
+    def _show_pane(self, pane: QWidget):
+        if self._pixel:
+            for other in (self._loading, self._prompt_pane):
+                if other is not None:
+                    other.setVisible(other is pane)
+            self._place()
+        elif self._stack.currentWidget() is not pane:
+            self._stack.setCurrentWidget(pane)
+
     def show_loading(self):
-        if self._stack.currentWidget() is not self._loading:
-            self._stack.setCurrentWidget(self._loading)
-        self._ver.show()
+        self._show_pane(self._loading)
+        if not self._pixel:
+            self._ver.show()
         self._loading.resume_tips()
 
     def set_subtle(self, text: str):
         # Back-compat for error display.
-        self._loading.status.setText(text)
+        if self._pixel:
+            self._loading.apply_status(text)
+        else:
+            self._loading.status.setText(text)
 
     def stop_spinner(self):
-        self._loading.spinner.stop()
+        if self._pixel:
+            self._loading.stop()
+        else:
+            self._loading.spinner.stop()

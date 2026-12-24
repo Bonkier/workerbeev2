@@ -134,6 +134,22 @@ def test_the_starlight_question_is_answered_by_its_own_button(monkeypatch):
     assert cur["clicks"] == ["starlightConfirm"] and presses == []
 
 
+def test_a_lost_click_on_the_starlight_question_is_made_again(monkeypatch):
+    """Under the pointer the button looks different: it has to go away before
+    the button is found again."""
+    state = {"t": 100.0, "clicks": 0, "over": False}
+    monkeypatch.setattr(B.time, "time", lambda: state["t"])
+    monkeypatch.setattr(B.time, "sleep", lambda s: state.__setitem__("t", state["t"] + s))
+    monkeypatch.setattr(B, "now", types.SimpleNamespace(
+        button=lambda name, *a, **k: name == "loading" and state["clicks"] == 2))
+    monkeypatch.setattr(B, "now_click", types.SimpleNamespace(
+        button=lambda name, *a, **k: name == "starlightConfirm" and not state["over"]
+        and not state.update(over=True, clicks=state["clicks"] + 1)))
+    monkeypatch.setattr(B, "win_moveTo", lambda *a, **k: state.update(over=False))
+    assert B._leave_gift_menu() is True
+    assert state["clicks"] == 2 and 101.2 <= state["t"] <= 101.4
+
+
 def test_leaving_the_menu_gives_up_after_its_timer(monkeypatch):
     cur = _screen(monkeypatch, [set()])
     clock = {"t": 0.0}
@@ -484,7 +500,7 @@ def test_the_run_settings_and_the_overlay_carry_the_pick():
     hollow_md = {**md, "custom_run": True, "custom_strategy": HOLLOW_LABEL}
     bare_hollow = {"custom_run": True, "custom_strategy": HOLLOW_LABEL}
     assert dict(R.md_summary(md)[0][1])["Starter gift"] == "Poise: Stone Tomb"
-    assert dict(R.md_summary({})[0][1])["Starter gift"] == "The team keyword's usual pick"
+    assert dict(R.md_summary({})[0][1])["Starter gift"] == "The usual pick for the team's keyword"
     saikai = dict(R.md_summary({"custom_run": True, "custom_strategy": SAIKAI_LABEL,
                                 "saikai_status": "Sinking"})[0][1])
     assert saikai["Starter gift"] == "Sinking: Red Order (the usual pick)"
@@ -495,8 +511,8 @@ def test_the_run_settings_and_the_overlay_carry_the_pick():
         return next(dict(rows)["Market"] for _t, rows in R.md_summary(m)
                     if "Market" in dict(rows))
     markets = [market(m) for m in (bare_hollow, hollow_md)]
-    assert markets[0].startswith("Torn Bandolier uptied first on floor 1, then the heal and the floor plan")
-    assert markets[1].startswith("The heal, then the floor plan")
+    assert markets[0].startswith("Enhances Torn Bandolier on floor 1, then heals, then goes for Poise Rock")
+    assert markets[1].startswith("Heals, then goes for Poise Rock")
     assert R.md_gifts(md)[0] == {"caption": "STARTER GIFT", "named": True, "names": ["Stone Tomb"]}
     assert R.md_gifts({})[0]["caption"] == "GIFT SEARCH"
     assert R.md_gifts(bare_hollow)[0] == {"caption": "STARTER GIFT", "named": True,

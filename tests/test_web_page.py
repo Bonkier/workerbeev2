@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The built page: made from its sources as they are, and naming the same
+packs, gifts and cards as the app does."""
+
+import json
+import os
+import re
+
+import pytest
+from PySide6.QtWidgets import QApplication
+
+from tools import build_web
+
+_app = QApplication.instance() or QApplication([])
+D = build_web.tables()
+
+
+def flat(shelves) -> list:
+    return [g for kw in shelves.values() for tier in kw.values() for g in tier]
+
+
+def read(name: str) -> str:
+    with open(os.path.join(build_web.WEB, name), encoding="utf-8") as f:
+        return f.read()
+
+
+def test_the_page_is_built_from_its_sources():
+    built = read("index.html")
+    assert built == build_web.page(D, build_web.sprites()), (
+        "run tools/build_web.py")
+
+
+def test_the_page_asks_nothing_of_the_net():
+    built = re.sub(r"data:[a-z/0-9+-]+;base64,[A-Za-z0-9+/=]+", "", read("index.html"))
+    left = {u for u in re.findall(r"https?://[^\s\"'`)<>]+", built)
+            if not u.startswith("http://www.w3.org/")}
+    assert not {u for u in left if re.search(
+        r"(src|href|import|fetch|url)\s*[=(:]\s*[\"'`]?" + re.escape(u), built)}, left
+    assert "@import" not in built and "fetch(" not in built
+
+
+def test_every_picture_is_there():
+    art = json.loads(read("art.js")[len("const ART="):].rstrip().rstrip(";"))
+    assert set(D["nart"]) <= set(art["gift"])
+    assert {k for pool in (D["pool"], D["npool"]) for f in pool.values() for k in f} <= set(art["pack"])
+    assert {g["a"] for g in D["graces"]} == set(art["grace"])
+    assert {c[1] for c in D["cards"]} == set(art["card"])
+    assert {s[1] for s in D["sinners"]} == set(art["sin"]) == set(art["face"])
+    assert all(v for part in art.values() if isinstance(part, dict) for v in part.values())
+
+
+def test_market_gifts():
+    from wbcore.market_catalog import MARKET_ACTIONS, load_market_catalog
+    assert set(flat(D["shelf"])) == set(load_market_catalog())
+    assert {a.lower() for a in D["order"]} <= set(MARKET_ACTIONS)
+
+
+def test_gift_search():
+    from wbcore.gift_catalog import load_catalog
+    own = load_catalog()
+    own = set(own) if not isinstance(own, dict) else set(own)
+    assert set(flat(D["hunt"])) == own
+
+
+@pytest.mark.parametrize("floor", range(1, 6))
+def test_packs_of_a_floor(floor):
+    from gui_v2.mirror_dungeon_page import _pack_search_names_for_floor
+    from wbcore.utils.paths import FLOORS, HARD_FLOORS
+    assert D["pool"][str(floor)] == list(HARD_FLOORS[floor])
+    assert D["npool"][str(floor)] == list(FLOORS[floor])
+    assert [x[0] for x in D["psearch"][str(floor)]] == list(
+        _pack_search_names_for_floor(floor))
+
+
+def test_packs_avoided_from_the_start():
+    from wbcore.utils.paths import BANNED, HARD_BANNED
+    assert D["ban"] == list(BANNED) and D["hban"] == list(HARD_BANNED)
+
+
+def test_graces_cards_and_sinners():
+    from gui_v2.mirror_dungeon_page import _CARD_NAMES, _GRACE_NAMES
+    from gui_v2.run_config import _SINNER_INDEX
+    assert [g["k"] for g in D["graces"]] == list(_GRACE_NAMES)
+    assert [c[0] for c in D["cards"]] == list(_CARD_NAMES)
+    assert [s[0] for s in D["sinners"]] == list(_SINNER_INDEX)
+
+
+def test_presets():
+    from gui_v2 import presets
+    assert [p["key"] for p in D["presets"]] == [p["key"] for p in presets.PRESETS]
+    assert [p["name"] for p in D["presets"]] == [p["title"] for p in presets.PRESETS]
+
+
+def test_the_desc_sheet_and_the_countdown_say_the_same_about_mao():
+    from gui_v2.run_config import MAO_LABEL
+    from gui_v2.run_summary import md_summary
+    said = [value for part in md_summary({"custom_run": True, "custom_strategy": MAO_LABEL})
+            for name, value in part[1] if name == "Fights"]
+    assert len(said) == 1 and said[0] in read("index.html")

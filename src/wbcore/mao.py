@@ -65,6 +65,7 @@ _BADGE_Y = 990
 _TILE_ROW = (470, 770, 880, 160)
 _EGO_SLOT_YS = (885, 876, 896)    # a column's bottom card, clear of the upper
 _PARK = (960, 160)                # nothing to point at there
+_CLASH_NAME = (800, 140, 142, 86)  # the skill's name while a slot is pointed at
 _AIM_SETTLE = 2.0                 # the camera moves this long after a pick-up
 _CARD_BAND = (0, 150, 1920, 420)
 _SLOT_BAND = (560, 180, 1140, 480)
@@ -123,8 +124,7 @@ def win_rate_turn(focused: bool):
             execute_and_hold()
             return
         logging.info("MAO: turn %d goes without Lasso.", p.MAO_TURN)
-    gui.press("enter", 1, 0.1)
-    time.sleep(1)
+    execute_and_hold()
 
 
 def _lasso_due(focused: bool) -> bool:
@@ -261,8 +261,8 @@ def _choose_card(plate) -> bool:
         win_click(cx, cy, tsize=(20, 20))
         time.sleep(0.08)
         win_click(cx, cy, tsize=(20, 20), delay=0)
-        time.sleep(0.6)
-        if loc.button("winrate", wait=1.5):
+        if loc.button("winrate", wait=2.1):
+            time.sleep(0.15)
             logging.info("MAO: Lasso chosen for Faust.")
             return True
     logging.info("MAO: the Lasso card would not take; closing the menu.")
@@ -300,9 +300,8 @@ def _light_lasso(column: int):
     return x, _EGO_SLOT_YS[0]
 
 
-def _pick_up_lasso(column: int) -> bool:
+def _pick_up_lasso(spot) -> bool:
     """Click Lasso in Faust's column, which opens the aiming view."""
-    spot = _lasso_tile() or _light_lasso(column)
     for _ in range(2):
         win_click(spot, tsize=(14, 14), delay=0)
         if wait_while_condition(lambda: now.button("winrate"),
@@ -313,15 +312,44 @@ def _pick_up_lasso(column: int) -> bool:
     return False
 
 
+def _on_the_boss() -> bool:
+    """Whether win rate has aimed Lasso at the boss already: a slot that is
+    pointed at names the skill that meets it. The middle one goes first."""
+    row = _boss_slots(_slot_frames())
+    if len(row) < 2:
+        return False
+    middle = (row[0][0] + row[-1][0]) / 2
+    for slot in sorted(row, key=lambda s: abs(s[0] - middle))[:3]:
+        win_moveTo(slot, tsize=(8, 8))
+        start = time.time()
+        while time.time() - start < 0.4:
+            if LocateGray.check(PTH["mao_lasso_name"], region=_CLASH_NAME,
+                                wait=False, conf=0.9):
+                win_moveTo(_PARK)
+                logging.info("MAO: win rate has Lasso on the boss's slot at %s "
+                             "already.", slot)
+                return True
+            time.sleep(0.04)
+    win_moveTo(_PARK)
+    time.sleep(0.2)
+    return False
+
+
 def _aim_lasso(column: int) -> bool:
     """Put Lasso on the big chicken. START hides while a sinner is left
     without a skill, so it tells an aim that took from one the game dropped;
     a dropped one is made again on another of the boss's slots."""
+    # Win rate aims Lasso at the middle slot when it takes it by itself, and
+    # a click there takes it off again: another slot of the boss goes first.
+    first = 1 if _lasso_tile(0.7) else 0
+    if first and _on_the_boss():
+        return True
     for attempt in range(AIM_TRIES):
-        if not _pick_up_lasso(column):
+        if not _pick_up_lasso(_lasso_tile(0.3) or _light_lasso(column)):
             return False
         targets = _boss_targets()
-        for target in targets[attempt:] + targets[:attempt]:
+        turn = attempt + first
+        for target in targets[turn:] + targets[:turn]:
             win_moveTo(target, tsize=(16, 16))
             time.sleep(0.4)               # the game has to see it there first
             win_click()
@@ -331,7 +359,7 @@ def _aim_lasso(column: int) -> bool:
             _drop_lasso()
             return False
         win_moveTo(_PARK)                 # the boss's info box covers START
-        if _start_shown():
+        if _start_shown(1.2):
             logging.info("MAO: Lasso aimed at %s (try %d).", target,
                          attempt + 1)
             return True
@@ -582,6 +610,7 @@ HUNT_REFRESHES = {1: 6}           # Keyword Refreshes for a gift, by floor
 _HUNT_REFRESHES_LATER = 2
 _CHEAP_FEE = 45                   # shelf refreshes for swaps while gifts are owed
 _LOOKS_CAP = 12
+_LAST_LOOKS = 4                   # for swaps alone in the last shop: one fight is left
 
 
 def _owned() -> set:
@@ -658,6 +687,8 @@ def market(actions=("buy", "enhance", "fuse", "enhance")):
     for at, action in enumerate(actions):
         if action == "swap":
             _step(S, "the swaps", S._swap_turn)
+        elif action == "heal":
+            _step(S, "the heal", S._heal_turn)
         elif action == "sell":
             _step(S, "the sale", S._sell_tagged)
         elif action == "enhance":
@@ -879,7 +910,8 @@ def _spend_the_rest(S, plan, buying):
     """What the visit has left: the plan's gifts on the shelf, and more
     shelves for the skill swaps still open, cheap ones only while gifts are
     owed that a later shop can still pay for."""
-    floor = _floor()
+    floor, looks = _floor(), 0
+    funds = None                    # the cost, while it is known without a look
     for _ in range(_LOOKS_CAP):
         swaps = S.open_swaps()
         owed = _missing(plan["hunt"] + plan["fuse"])
@@ -888,12 +920,21 @@ def _spend_the_rest(S, plan, buying):
         if floor >= EXTRAS_FROM_FLOOR or not (owed or bill):
             wanted = owed + _missing(plan["extra"])
         if buying and wanted:
+            missing = len(_missing(wanted))
             _buy_named(S, wanted, bill + sum(swaps))
+            if len(_missing(wanted)) != missing:
+                funds = None
         fee = S._refresh_fee()
         if not swaps and (fee or not (buying and _missing(wanted))):
             return
         if fee > _CHEAP_FEE and (owed or bill) and floor < LAST_SHOP:
             return
-        if fee and S._settled_cost() - fee < min(swaps):
-            return
-        S.new_shelf()
+        if fee and (funds is None or funds - fee < min(swaps)):
+            funds = S._settled_cost()
+            if funds - fee < min(swaps):
+                return
+        if floor >= LAST_SHOP and not (buying and _missing(wanted)):
+            looks += 1
+            if looks > _LAST_LOOKS:
+                return
+        funds = funds - fee if S._new_shelf_only() and funds is not None else None

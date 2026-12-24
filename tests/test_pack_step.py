@@ -415,6 +415,14 @@ def test_a_card_nobody_can_read_gets_one_more_look_at_rest(monkeypatch):
     assert packs == {k: i for i, k in enumerate(_OLD) if i != 1}
 
 
+def test_while_a_pack_is_hunted_a_card_without_a_name_holds_nothing_up(monkeypatch):
+    floor = Floor([(0.0, _OLD)], blur={1: 99.0}).show(monkeypatch)
+    monkeypatch.setattr(pack, "_wait_cards_still", lambda *a, **k: pytest.fail("no need to"))
+    packs = pack._read_cards(_pool(), _SLOTS, "RepressedWrath", only=True)
+    assert packs == {k: i for i, k in enumerate(_OLD) if i != 1}
+    assert floor.clock.now <= 0.2
+
+
 @pytest.mark.parametrize("first, only, rests", (
     (None, False, 1), ("Line2", True, 0), ("Line4Sec3", True, 1)))
 def test_a_two_part_pack_is_named_only_at_rest(monkeypatch, first, only, rests):
@@ -659,10 +667,9 @@ def test_a_pull_the_game_missed_is_made_again(step, monkeypatch):
 
 
 def test_new_cards_after_the_switch_are_waited_for(step, monkeypatch):
-    rests = []
+    read = []
     monkeypatch.setattr(pack, "_set_difficulty", lambda want_hard: True)
-    monkeypatch.setattr(pack, "_wait_cards_still",
-                        lambda *a, **k: rests.append(pack.time.now) or True)
-    monkeypatch.setattr(pack, "_evaluate_packs", lambda *a, **k: 0)
+    monkeypatch.setattr(pack, "_evaluate_packs",
+                        lambda *a, **k: read.append(pack.time.now) or 0)
     pack.pack()
-    assert rests and rests[0] >= pack._PACK_SETTLE_DELAY
+    assert read and read[0] >= 0.7

@@ -248,6 +248,22 @@ def _maybe_diag_egobin():
         dump_template_diag("egobin_nearmiss", "EGObin", "trials")
 
 
+def _other_cards(look) -> bool:
+    """Whether the window shows other gifts than the capture `look`, at rest:
+    behind one gift window the next can come up at once. A pick or the pointer
+    changes a few of the 60 px blocks, other cards most of them."""
+    cards = screenshot(region=REG["EGO"])
+    if cards.shape != look.shape:
+        return False
+    h, w = cards.shape[:2]
+    blocks = cv2.resize(cv2.absdiff(cards, look), (max(1, w // 60), max(1, h // 60)),
+                        interpolation=cv2.INTER_AREA)
+    if (blocks.max(axis=2) > 6).mean() < 0.5 or now.button("Confirm"):
+        return False
+    time.sleep(0.1)
+    return block_change(cards, screenshot(region=REG["EGO"])) < 3
+
+
 def grab_EGO():
     '''Pick EGO gift(s) on the selection screen; True if any were selected.'''
     if not now.button("EGObin"):
@@ -259,7 +275,7 @@ def grab_EGO():
         _PICKS.update(at=0.0, taken=[])
         return True
     now_click.button("Cancel")
-    wait_still(REG["EGO"], REG["trials"], REG["buffs"], timer=0.8)
+    wait_still(REG["EGO"], REG["trials"], REG["buffs"], timer=0.8, looks=2)
     owned_x = [p[0] + p[2] for p in LocateRGB.locate_all(PTH["Owned"], region=REG["Owned"])]
     image = screenshot(region=REG["EGO"])
 
@@ -307,7 +323,9 @@ def grab_EGO():
                 image = _take(image, owned_x, taken)
             time.sleep(0.1)
 
-    left = wait_while_condition(lambda: now.button("EGObin"), lambda: gui.press("space"), interval=0.5, timer=2)
+    look = screenshot(region=REG["EGO"])
+    left = wait_while_condition(lambda: now.button("EGObin") and not _other_cards(look),
+                                lambda: gui.press("space"), interval=0.25, timer=2)
     if left:
         _PICKS.update(at=0.0, taken=[])
     elif resumed and len(taken) == len(_PICKS["taken"]):
@@ -325,12 +343,24 @@ def grab_EGO():
     return True
 
 
+def _count_reads(before) -> bool:
+    '''Whether the count of picked cards reads as it did, lit up further or not.'''
+    count = screenshot(region=REG["rewardCount!"])
+    if count.shape != before.shape:
+        return False
+    return cv2.matchTemplate(count, before, cv2.TM_CCOEFF_NORMED)[0, 0] > 0.8
+
+
 def get_card(card):
     '''Click the selected card.'''
-    chain_actions(click, [
-        Action(card, "Card", ver="rewardCount!"),
-        Action("Confirm.1", ver="connecting")
-    ])
+    # A card takes no click while they are dealt out. The count in the
+    # heading tells whether it did.
+    count = screenshot(region=REG["rewardCount!"])
+    for _ in range(8):
+        now_click.button(card, "Card")
+        if wait_while_condition(lambda: _count_reads(count), interval=0.05, timer=0.25):
+            break
+    chain_actions(click, [Action("Confirm.1", ver="connecting")])
 
 def grab_card():
     '''Pick the reward card per priority; True if one was selected.'''
@@ -338,10 +368,17 @@ def grab_card():
 
     win_moveTo(1000, 900)
     now_click.button("Cancel") # in case of misclick
-    wait_still(REG["Card"], timer=1.4)      # the cards are dealt out
+    # The cards are dealt out one by one. The first on the list is taken as
+    # soon as it shows, any other once all of them lie still.
+    wait_while_condition(
+        condition=lambda: not now.button(f"card{p.CARD[0]}", "Card")
+                          and not wait_still(REG["Card"], timer=0.35),
+        interval=0.05, timer=1.4
+    )
     for i in p.CARD:
         if now.button(f"card{i}", "Card"):
             get_card(f"card{i}")
+            # The window with the card's gift takes a click below it, no key.
             wait_while_condition(
                 condition=lambda: now.button("encounterreward"),
                 action=lambda: win_click(1255, 924) if now.button("Confirm") else None,

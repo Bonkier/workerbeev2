@@ -47,6 +47,7 @@ class _Date(datetime.date):
 # --- when it is on -----------------------------------------------------
 
 @pytest.mark.parametrize("day, expected", [
+    (datetime.date(2026, 10, 31), ""),
     (datetime.date(2026, 11, 30), ""),
     (datetime.date(2026, 12, 1), seasonal.JOLLYBEE),
     (datetime.date(2026, 12, 26), seasonal.JOLLYBEE),
@@ -66,7 +67,10 @@ def test_the_environment_can_force_it(monkeypatch):
     monkeypatch.setattr(seasonal.datetime, "date", _Date)
     seasonal.force(None)
     monkeypatch.setenv("WORKERBEE_SEASON", "jollybee")
-    assert seasonal.is_jollybee() and not seasonal.is_halloween()
+    assert seasonal.is_jollybee()
+    _Date._today = datetime.date(2026, 12, 10)
+    monkeypatch.setenv("WORKERBEE_SEASON", "off")
+    assert not seasonal.is_jollybee()
 
 
 def test_the_switch_turns_it_off_and_is_kept(jolly, store):
@@ -76,13 +80,25 @@ def test_the_switch_turns_it_off_and_is_kept(jolly, store):
     assert store["ui"] == {"skin": "voxel", "seasons": {"jollybee": False}}
     seasonal._switches = None               # the next launch reads it back
     assert not seasonal.enabled()
-    assert seasonal.enabled(seasonal.HALLOWEEN)
+    assert seasonal.enabled("another season")
     seasonal.set_enabled(True)
     assert seasonal.is_jollybee()
     assert store["ui"]["seasons"] == {"jollybee": True}
 
 
 # --- names -------------------------------------------------------------
+
+def test_settings_and_gift_names_are_left_alone(jolly):
+    for name in ("Settings", "Help", "RUN COUNT", "Skip EGO fusion",
+                 "Pack search", "Spiderweb Entangled in Red",
+                 "Clear Mirror, Calm Water", "SKILL REPLACEMENT"):
+        assert seasonal.title(name) == name
+
+
+def test_nothing_changes_out_of_season():
+    assert seasonal.title("Mirror Dungeon") == "Mirror Dungeon"
+    assert seasonal.brand() == ("Worker", "Bee")
+
 
 _RED, _WHITE = seasonal.CANDY, seasonal.SNOW
 
@@ -536,7 +552,7 @@ def test_the_overlay_bee_wears_its_hat_and_holds_its_cane(jolly):
     destroy(ov)
 
 
-def test_the_start_overlay_names_the_run_in_candy_letters(jolly):
+def test_the_start_overlay_names_the_run_in_candy_letters(skin):
     from gui_v2 import run_summary
     from gui_v2.overlay import RunOverlay
     assert run_summary.run_title("md") == "Jolly Dungeon"
@@ -550,5 +566,6 @@ def test_the_start_overlay_names_the_run_in_candy_letters(jolly):
     ov.render(img)
     seen = {img.pixelColor(x, y).name()
             for x in range(0, 1280, 2) for y in range(0, 720, 2)}
-    assert {_RED, _WHITE} <= seen
+    letters = {"legacy": {_RED, _WHITE}, "voxel": {"#ff6a5c", "#fff6d8"}}
+    assert letters[skin] <= seen
     destroy(ov)

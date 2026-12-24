@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from wbcore import bot as B
+from wbcore.utils import doctor
 from wbcore.utils import params as p
 from wbcore.utils import utils as U
 
@@ -122,31 +123,33 @@ def test_a_stop_for_good_is_said_with_its_picture(monkeypatch):
     monkeypatch.setattr(B, "wait_while_condition", lambda *a, **k: True)
     monkeypatch.setattr(B.time, "sleep", lambda s: None)
     monkeypatch.setattr(B.gui, "getActiveWindowTitle", lambda: p.LIMBUS_NAME)
-    monkeypatch.setattr(B, "dump_template_diag", lambda *a, **k: "C:/x/diag_stuck_final.png")
+    monkeypatch.setattr(B, "dump_template_diag", lambda *a, **k: None)
+    monkeypatch.setattr(U, "LAST_DUMP", {"raw": "C:/x/diag_stuck_final.png"})
     for name, value in (("STUCK_FORFEIT", False), ("EXTREME", False), ("HARD", False),
                         ("ALTF4", False), ("APP", None), ("LVL", 1), ("MOVE_ANIMATION", False),
                         ("WARNING", said.append)):
         monkeypatch.setattr(p, name, value)
     with pytest.raises(B.StopExecution):
         B.main_loop()
-    assert len(said) == 1 and said[0].startswith("WorkerBee stopped: ")
-    assert "floor 1" in said[0] and "diag_stuck_final.png" in said[0]
+    assert said == ["Trouble: gave_up"]
+    assert doctor.TROUBLE["floor"] == 1
+    assert doctor.TROUBLE["raw"].endswith("diag_stuck_final.png")
 
 
 def test_a_start_click_without_its_dialog_is_not_reclicked(monkeypatch):
     preset, checks = _preset(monkeypatch)
-    with pytest.raises(RuntimeError, match="after 0 retries"):
+    with pytest.raises(U.Missed, match="'enterInvert' did not come up after 1 click$"):
         preset.button("Start", ver="enterInvert", retries=0)
     assert checks == [True]                            # the one click, no retry
     del checks[:]
-    with pytest.raises(RuntimeError, match="after 0 retries"):
+    with pytest.raises(U.Missed, match="after 1 click$"):
         U.Action("Start", ver="enterInvert", retries=0).execute(preset)
     assert checks == [True]
 
 
 def test_the_default_still_reclicks_three_times(monkeypatch):
     preset, checks = _preset(monkeypatch)
-    with pytest.raises(RuntimeError, match="after 3 retries"):
+    with pytest.raises(U.Missed, match="after 4 clicks"):
         preset.button("Start", ver="enterInvert")
     assert checks == [True] * 4
 

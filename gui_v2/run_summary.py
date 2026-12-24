@@ -79,7 +79,7 @@ def _starter_gift(md, strategy=""):
         usual = usual_pick(keyword)
         if usual:
             return "%s: %s (the usual pick)" % (keyword, usual)
-    return "The team keyword's usual pick"
+    return "The usual pick for the team's keyword"
 
 
 def _graces(md, fallback=None):
@@ -97,7 +97,7 @@ def _graces(md, fallback=None):
     if picked:
         return _join(picked, "None", limit=10)
     if fallback:
-        return _join(list(fallback), "None") + " (none picked, so the run's own)"
+        return _join(list(fallback), "None") + " (none picked, so the run's own are used)"
     return "None"
 
 
@@ -138,13 +138,13 @@ def _pack_search(md, strategy=""):
     if strategy == HOLLOW_LABEL or strategy == MAO_LABEL and len(on) == 5:
         return "One pack per floor" + tail
     if not on:
-        return "No floor configured" + tail
+        return "No floor set up" + tail
     names = ["Floor %d" % f for f in on] if len(on) == 1 else [str(f) for f in on]
     listed = names[0] if len(on) == 1 else "Floors " + ", ".join(names[:-1]) + " and " + names[-1]
     return listed + tail
 
 
-_ACTION_WORDS = {"swap": "Swap", "buy": "Buy", "fuse": "Fuse",
+_ACTION_WORDS = {"swap": "Swap", "heal": "Heal", "buy": "Buy", "fuse": "Fuse",
                  "sell": "Sell", "enhance": "Enhance"}
 
 
@@ -153,7 +153,7 @@ def _market(md, strategy=""):
     how many gifts each action has, one without any being left out."""
     actions = market_actions(md)
     if not actions:
-        return "No actions set: the shop is left after the heal"
+        return "Nothing, every shop is left right away"
     slot = RUN_SLOTS.get(strategy, "normal")
     if slot in PLANNED_SLOTS:
         plan = _hollow_market(md) if slot == "hollow" else _mao_market(md)
@@ -164,12 +164,17 @@ def _market(md, strategy=""):
     count = {a: len(tags.get(a) or []) for a in ("buy", "fuse", "sell")}
     count["enhance"] = len(set(tags.get("enhance1") or [])
                            | set(tags.get("enhance2") or []))
-    words = ["%s %d" % (_ACTION_WORDS[a], count[a]) if a in count
-             else _ACTION_WORDS[a] for a in actions if count.get(a, 1)]
-    if not any(count.get(a) for a in actions):
+    words, last = [], None
+    for a in actions:
+        if count.get(a):
+            last = len(words)
+            words.append("%s %d" % (_ACTION_WORDS[a], count[a]))
+        elif a not in count:
+            words.append(_ACTION_WORDS[a])
+    if last is None:
         words.append("no gifts tagged" if words else "No gifts tagged")
     elif slot == "normal" and shares_tags(md):
-        words[-1] += " (each run only its own team's)"
+        words[last] += " (each run only its own team's)"
     return ", ".join(words)
 
 
@@ -185,36 +190,40 @@ def _hollow_market(md):
     starter gift taken."""
     from wbcore.hollow import STARTING_GIFT
     pick = str(md.get("starter_gift") or "")
-    first = ("%s uptied first on floor 1, then the heal and " % STARTING_GIFT
-             if pick in ("", STARTING_GIFT) else "The heal, then ")
-    return first + ("the floor plan (Poise Rock, Clear Mirror ++, Sinking "
-                    "Rock, Artistic Sense ++, in that order; the free shelf "
-                    "refresh on every floor, paid ones for the Poise Rock "
-                    "on any floor and for the rest from floor 4, with tier 1 "
-                    "gifts sold when that cost is short; from the floor 4 "
-                    "shop the unprotected gifts are sold for the upties "
-                    "once all four are crafted)")
+    steps = (["enhances %s on floor 1" % STARTING_GIFT]
+             if pick in ("", STARTING_GIFT) else [])
+    if "heal" in market_actions(md):
+        steps.append("heals")
+    steps.append("goes for Poise Rock, Clear Mirror ++, Sinking Rock and "
+                 "Artistic Sense ++, in that order")
+    text = ", then ".join(steps)
+    return (text[0].upper() + text[1:] + ". Pays for refreshes from floor 4 on, or "
+            "earlier for the Poise Rock. Sells tier 1 gifts when cost runs short. "
+            "With all four there, sells everything that isn't protected to pay for "
+            "enhancing.")
 
 
 def _mao_market(md):
-    """What Hard Mao's tags have its shops do after the heal, in the order
-    the shop itself spends the cost."""
+    """What Hard Mao's tags have its shops do, in the order the shop itself
+    spends the cost."""
     from wbcore.mao import market_plan
     plan = market_plan(planned_tags("mao", md.get("market_gifts_mao")))
     bits = []
+    if "heal" in market_actions(md):
+        bits.append("Heals first.")
     if plan["hunt"]:
-        bits.append("Keyword Refresh for %s" % _join(plan["hunt"], limit=8))
+        bits.append("Uses Keyword Refresh for %s." % _join(plan["hunt"], limit=8))
     if plan["fuse"]:
-        bits.append("tier 2 and 3 gifts bought as fuel for %s"
+        bits.append("Buys tier 2 and 3 gifts as fuel for %s."
                     % _join(plan["fuse"], limit=8))
-    for level, mark in ((2, "++"), (1, "+")):
+    for level, times in ((2, "twice"), (1, "once")):
         names = [n for n, lv in plan["levels"].items() if lv == level]
         if names:
-            bits.append("%s on %s" % (mark, _join(names, limit=8)))
+            bits.append("Enhances %s %s." % (_join(names, limit=8), times))
     if plan["extra"]:
-        bits.append("%s when a shelf shows them, from floor 4 or once the "
-                    "rest is done" % _join(plan["extra"], limit=8))
-    return "The heal, then " + "; ".join(bits or ["the skill offers"])
+        bits.append("Takes %s when they show up, from floor 4 on or once "
+                    "the rest is done." % _join(plan["extra"], limit=8))
+    return " ".join(bits or ["Makes the skill swaps."])
 
 
 def _floor_settings(md, slot):
@@ -261,8 +270,8 @@ def md_summary(md: dict, app: dict | None = None) -> list:
     forfeits = skip_floor_set(md.get("forfeit_floors"))
     if forfeits:
         claimed = (md.get("behaviour") or {}).get("claim_on_defeat")
-        run.append(("Forfeited on", "Floor %d, its rewards %s" % (
-            min(forfeits), "claimed" if claimed else "given up")))
+        run.append(("Give up on", "Floor %d, %s its rewards" % (
+            min(forfeits), "with" if claimed else "without")))
 
     if strategy == HOLLOW_LABEL:
         team = [
@@ -272,8 +281,9 @@ def md_summary(md: dict, app: dict | None = None) -> list:
                 [n for n in (md.get("hollow_order") or []) if n != "Faust"],
                 "None")),
             ("Shop heals", "%s on floor 1, Faust on floors 4 and 5 (twice "
-                           "when one heal leaves her under 45 SP)"
-             % (md.get("hollow_heal") or "Yi Sang")),
+                           "if she's still under 45 SP)"
+             % (md.get("hollow_heal") or "Yi Sang")
+             if "heal" in market_actions(md) else "None"),
         ]
         if (md.get("behaviour") or {}).get("swap_max_energy"):
             team.append(("Swap exclusion", _join(md.get("hollow_exclude"), "None")))
@@ -281,9 +291,9 @@ def md_summary(md: dict, app: dict | None = None) -> list:
         team = [
             ("Team keyword", str(md.get("mao_status") or "Rupture")),
             ("Sinner order", _join(md.get("mao_order"), "Default", limit=12)),
-            ("Fights", "Chained by hand on floors 1 to 3; win rate on the "
-                       "bosses of floors 2 and 3 and from floor 4 on; Lasso "
-                       "on the Hell's Chicken boss"),
+            ("Fights", "Skills get chained one by one on floors 1 to 3. The "
+                       "bosses of floors 2 and 3, and all fights from floor 4 "
+                       "on, use Win Rate. Hell's Chicken gets Lasso."),
         ]
         if (md.get("behaviour") or {}).get("swap_max_energy"):
             team.append(("Swap exclusion", _join(md.get("mao_exclude"), "None",
@@ -316,7 +326,7 @@ def md_summary(md: dict, app: dict | None = None) -> list:
         ("Skill replacement", swaps),
         ("Pack search", _pack_search(md, strategy)),
         ("Packs", _join(run_pack_names(strategy, md)) if planned
-         else "%d prioritised, %d avoided" % (
+         else "%d picked, %d avoided" % (
             _count_states(md.get("packs"), md.get("global_packs"), "priority"),
             _count_states(md.get("packs"), md.get("global_packs"), "avoid"))),
     ]
@@ -416,8 +426,35 @@ def lux_summary(mode: str, lux: dict, app: dict | None = None) -> list:
     return sections
 
 
+def schema_start(options: dict, app: dict | None = None) -> dict:
+    """Everything the start overlay shows for Schema mode. `options` is the
+    settings section "schema"."""
+    from wbcore.schema.options import clean
+    o = clean(options)
+    run = [
+        ("Runs", "Loop forever" if o["loop"] else str(o["runs"])),
+        ("Plays up to", "The end" if o["upto"] == 5
+         else "Schema %d, then the run is given up" % o["upto"]),
+        ("Retries", "%d of 2" % o["retries"] if o["retries"]
+         else "None, a lost fight ends the run"),
+        ("Route", o["route"]),
+    ]
+    limits = [
+        ("Weekly limit", "No new run once it's full" if o["week"] else "Keeps playing past it"),
+        ("No new run after", o["until"] or "Not set"),
+    ]
+    sections = [("RUN", run), ("LIMITS", limits)]
+    if app:
+        sections.append(("INPUT", [("Mouse", "%d%% speed, %s profile" % (
+            int(app.get("mouse_speed", 100) or 100),
+            app.get("macro_profile", "Safe")))]))
+    return {"kind": "schema", "title": run_title("schema"), "subtitle": "",
+            "sections": sections, "gifts": []}
+
+
 def run_title(kind: str) -> str:
     from . import seasonal
     return seasonal.title(
         {"md": "Mirror Dungeon", "exp": "EXP Luxcavation",
-         "thread": "Thread Luxcavation"}.get(kind, "Run"))
+         "thread": "Thread Luxcavation",
+         "schema": "Schemacraft (Beta)"}.get(kind, "Run"))

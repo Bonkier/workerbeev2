@@ -187,8 +187,8 @@ class _RotationPanel(QWidget):
                            if self._mode == "exp" else today[0])
         self._apply_btn.setText(f"Use {self._suggested} team")
         self._apply_btn.setToolTip(
-            f"Switch to {'EXP' if self._mode == 'exp' else 'Thread'} and set "
-            f"the team to {self._suggested}")
+            f"Switches to {'EXP' if self._mode == 'exp' else 'Thread'} and takes "
+            f"the {self._suggested} team.")
 
         self._clear(self._icons)
         for name in today:

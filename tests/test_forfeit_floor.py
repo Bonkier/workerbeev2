@@ -71,7 +71,7 @@ class _Game:
             if click and hit and ver and not self.shows(ver):
                 raise RuntimeError("Verification failed after 3 retries.")
             return hit
-        return types.SimpleNamespace(button=button)
+        return types.SimpleNamespace(button=button, params={"click": click})
 
 
 @pytest.fixture
@@ -156,7 +156,7 @@ def test_the_map_step_forfeits_before_it_moves(monkeypatch):
     monkeypatch.setattr(M, "enter", lambda *a, **k: False)
     monkeypatch.setattr(M, "now", types.SimpleNamespace(
         button=lambda name, *a, **k: name == "Move"))
-    monkeypatch.setattr(M, "time", types.SimpleNamespace(sleep=lambda s: None))
+    monkeypatch.setattr(M, "time", types.SimpleNamespace(sleep=lambda s: None, time=lambda: 0.0))
     monkeypatch.setattr(M, "forfeit_on_map", lambda: True)
     monkeypatch.setattr(p, "HARD", False)
     monkeypatch.setattr(p, "MOVE_ANIMATION", False)
@@ -371,11 +371,11 @@ def test_the_floors_reach_every_kind_of_run(label):
 
 def test_the_start_summary_says_where_the_run_ends():
     def line(md):
-        return dict(sum((rows for _cap, rows in RS.md_summary(md)), [])).get("Forfeited on")
+        return dict(sum((rows for _cap, rows in RS.md_summary(md)), [])).get("Give up on")
     assert line({}) is None and line({"forfeit_floors": []}) is None
-    assert line({"forfeit_floors": [5, 4]}) == "Floor 4, its rewards given up"
+    assert line({"forfeit_floors": [5, 4]}) == "Floor 4, without its rewards"
     assert line({"forfeit_floors": [4], "behaviour": {"claim_on_defeat": True}}) == \
-        "Floor 4, its rewards claimed"
+        "Floor 4, with its rewards"
 
 
 # --- the record --------------------------------------------------------

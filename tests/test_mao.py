@@ -38,7 +38,7 @@ def _hsv(h, s, v):
 
 
 def test_every_template_ships_and_is_in_the_table():
-    for name in ("mao_faust", "mao_lasso", "mao_lasso_tile"):
+    for name in ("mao_faust", "mao_lasso", "mao_lasso_tile", "mao_lasso_name"):
         assert os.path.isfile(os.path.join(ROOT, "ImageAssets", "UI", "mao", name + ".png"))
         assert cv2.imread(U.PTH[name]) is not None, name
 
@@ -76,7 +76,7 @@ def turn(monkeypatch):
     return log
 
 
-PLAIN = ["win rate", "enter"]
+PLAIN = ["win rate", "hold"]
 
 
 def test_the_chicken_boss_opens_with_lasso_once(turn):
@@ -240,19 +240,24 @@ def test_the_boss_is_read_once_the_camera_has_stopped(monkeypatch):
 @pytest.fixture
 def chicken(monkeypatch):
     """The boss as the aim meets it: the pointer, the card lit in Faust's
-    column at x 787, and whether a skill is being aimed."""
-    game = types.SimpleNamespace(lit="top", aiming=False, at=(0, 0), clicks=[], pictures=[],
-                                 refuses=(), answers=True, lights=True, stuck=False, read_from=[])
+    column at x 787, whether a skill is being aimed, and the slot Lasso is
+    `on`: a click there takes it off again. `named`: the slot in the plain
+    view whose clash panel names Lasso."""
+    game = types.SimpleNamespace(lit="top", on=None, aiming=False, at=(0, 0), clicks=[], pictures=[],
+                                 refuses=(), answers=True, lights=True, stuck=False, read_from=[],
+                                 named=None, moves=[])
 
     def move(point, **_kw):
         game.at = tuple(point)
+        game.moves.append(game.at)
 
     def click(point=None, **_kw):
         game.at = tuple(point or game.at)
         game.clicks.append(game.at)
         if game.aiming:
             game.aiming = game.stuck
-            game.lit = None if game.stuck or game.at in game.refuses else "lasso"
+            took = not game.stuck and game.at not in game.refuses and game.at != game.on
+            game.lit, game.on = ("lasso", game.at) if took else (None, None)
         elif game.answers:
             game.aiming, game.lit = True, None
 
@@ -263,8 +268,10 @@ def chicken(monkeypatch):
     _clock(monkeypatch)
     for name, value in (("win_moveTo", move), ("win_click", click), ("_lasso_tile", tile), ("now", seen),
                         ("loc", seen), ("wait_while_condition", lambda still, **k: not still()),
+                        ("_slot_frames", lambda: [(1160, 420), (1450, 288), (1523, 288), (1595, 287)]),
+                        ("LocateGray", types.SimpleNamespace(check=lambda *a, **k: game.at == game.named)),
                         ("_boss_targets", lambda: [(1256, 425), (1169, 425), (1343, 425)]),
-                        ("_start_shown", lambda: game.read_from.append(game.at) or game.lit is not None),
+                        ("_start_shown", lambda wait: game.read_from.append(game.at) or game.lit is not None),
                         ("_drop_lasso", lambda: game.clicks.append("dropped")),
                         ("dump_template_diag", lambda tag, *a, **k: game.pictures.append(tag))):
         monkeypatch.setattr(M, name, value)
@@ -275,10 +282,36 @@ def test_faust_s_bottom_slot_is_clicked_when_win_rate_took_the_skill_above(chick
     assert M._aim_lasso(787) is True
     assert chicken.clicks == [(794, 885), (1256, 425)] and not chicken.pictures
     assert chicken.read_from == [M._PARK]             # the boss's info box covers START
-    chicken.lit, chicken.at = "lasso", (0, 0)         # Lasso taken at once: the card itself
+
+
+def test_lasso_taken_by_win_rate_goes_to_another_slot_than_its_own(chicken):
+    chicken.lit, chicken.on = "lasso", (1256, 425)    # win rate has put it on the middle slot
+    assert M._aim_lasso(787) is True
+    assert chicken.clicks == [(796, 859), (1169, 425)] and not chicken.pictures
+    # That one refused as well: the third, and the middle one only then.
+    chicken.lit, chicken.on, chicken.refuses = "lasso", (1256, 425), ((1169, 425), (1343, 425))
     del chicken.clicks[:]
     assert M._aim_lasso(787) is True
-    assert chicken.clicks == [(796, 859), (1256, 425)]
+    assert chicken.clicks[1::2] == [(1169, 425), (1343, 425), (1256, 425)]
+
+
+@pytest.mark.parametrize("named, looks", [((1523, 288), 1), ((1450, 288), 2), ((1595, 287), 3)])
+def test_a_lasso_that_is_on_the_boss_already_is_left_there(chicken, named, looks):
+    chicken.lit, chicken.named = "lasso", named
+    assert M._aim_lasso(787) is True and chicken.clicks == []
+    assert len(chicken.moves) == looks + 1 and chicken.moves[-1] == M._PARK
+    # Faust's Lasso not lit: win rate did not take it, so nothing to look for.
+    chicken.lit, chicken.on = "top", None
+    del chicken.moves[:]
+    assert M._aim_lasso(787) is True and named not in chicken.moves
+
+
+def test_a_lasso_on_a_chick_is_aimed_at_the_boss(chicken, monkeypatch):
+    chicken.lit = "lasso"
+    assert M._aim_lasso(787) is True and chicken.clicks == [(796, 859), (1169, 425)]
+    monkeypatch.setattr(M, "_slot_frames", lambda: [(1160, 420)])         # the boss does not read
+    chicken.lit, chicken.named = "lasso", (1160, 420)
+    assert M._on_the_boss() is False
 
 
 @pytest.mark.parametrize("badge, slot", [(545, 566), (787, 794), (909, 909), (1273, 1252)])
@@ -335,6 +368,7 @@ def one_turn(monkeypatch):
     monkeypatch.setattr(battle, "wait_while_condition", lambda *a, **k: True)
     monkeypatch.setattr(battle, "loading_halt", lambda: None)
     monkeypatch.setattr(battle, "chain", lambda *a, **k: played("chain"))
+    monkeypatch.setattr(battle, "hold_through_turn", lambda: None)
     monkeypatch.setattr(battle, "gui", types.SimpleNamespace(
         center=lambda box: (box[0], box[1]), press=lambda *a: None,
         ImageNotFoundException=battle.gui.ImageNotFoundException,
@@ -358,6 +392,15 @@ def test_the_fight_loop_chains_or_wins_by_rate_as_the_run_says(one_turn, monkeyp
         monkeypatch.setattr(p, "NODE_KIND", node)
         assert battle.fight() is True
         assert one_turn["turns"] == ["win rate"], floor
+
+
+def test_a_turn_of_an_ordinary_run_is_held_as_well(one_turn, monkeypatch):
+    for name, value in (("RUN_SCRIPT", ""), ("WINRATE", True), ("SKIP_EGO_BATTLE", True)):
+        monkeypatch.setattr(p, name, value)
+    monkeypatch.setattr(battle, "hold_through_turn",
+                        lambda: one_turn["turns"].append("held") or one_turn.update(shown="Move"))
+    assert battle.fight() is True
+    assert one_turn["turns"] == ["held"]
 
 
 def test_a_retried_boss_starts_from_turn_one(one_turn, monkeypatch):
@@ -689,6 +732,16 @@ def test_what_is_left_goes_to_shelves_for_the_open_swaps(shop):
     assert shop["done"] == []                          # nothing left to look for
 
 
+@pytest.mark.parametrize("floor, looks", [(4, 12), (5, 4)])
+def test_the_last_shop_looks_only_a_few_times_for_a_swap(shop, floor, looks):
+    p.LVL, p.SKIP_EGO_FUSION = floor, False
+    p.CUSTOM_ENHANCE_DONE = {n: 2 for n in M.MARKET_ENHANCE_TWICE}
+    shop["owned"] |= set(M.MARKET_KEEP)
+    shop.update(funds=5000, swaps=[75])
+    M.market()
+    assert len(shop["done"]) == looks and all(d.startswith("refresh") for d in shop["done"])
+
+
 def test_the_shop_steps_the_user_switches_off_stay_off(shop):
     p.SKIP_EGO_BUYING, p.SKIP_EGO_ENHANCING = True, True
     shop["shelves"] = [{TALISMAN: 100, "t3a": 200}]
@@ -724,6 +777,8 @@ def test_the_actions_decide_what_a_visit_does_and_when(shop, monkeypatch):
         M.market(actions)
         return shop["done"]
     assert visit([]) == []
+    monkeypatch.setattr(S, "_heal_turn", lambda *a: shop["done"].append("heal"))
+    assert visit(["enhance", "heal"]) == ["uptie " + POWDER, "heal"]
     assert visit(["enhance"]) == ["uptie " + POWDER]
     assert visit(["buy"])[0] == "buy " + TALISMAN and "craft" not in shop["done"]
     assert not [d for d in shop["done"] if d.startswith("uptie")]
@@ -736,16 +791,19 @@ def test_the_actions_decide_what_a_visit_does_and_when(shop, monkeypatch):
     assert swaps == [True]
 
 
-def test_a_keyword_refresh_counts_once_the_cost_dropped(monkeypatch):
-    clicks, screen = [], {"cost": 500, "drops": True, "window": False}
+def test_a_keyword_refresh_counts_once_another_shelf_hangs_there(monkeypatch):
+    clicks, screen = [], {"shelf": 40, "takes": True, "window": False}
 
     def click(x, y, **k):
         clicks.append((x, y))
         screen["window"] = False
-        if screen["drops"]:
-            screen["cost"] -= S._keyword_fee()
+        if screen["takes"]:
+            screen["shelf"] += 60
     monkeypatch.setattr(S, "_keyword_checks", lambda kw: [None, None, None, kw] if kw == "Rupture" else None)
-    monkeypatch.setattr(S, "_settled_cost", lambda *a, **k: screen["cost"])
+    monkeypatch.setattr(S, "screenshot", lambda region=None: np.full(
+        (region[3], region[2], 3), screen["shelf"], np.uint8))
+    monkeypatch.setattr(S, "wait_still", lambda *a, **k: True)
+    monkeypatch.setattr(S, "_settled_cost", lambda *a, **k: pytest.fail("the red cost is slow to read"))
     monkeypatch.setattr(S, "Action", lambda *a, **k: types.SimpleNamespace(
         execute=lambda _c: screen.update(window=True)))
     monkeypatch.setattr(S, "click_rgb", types.SimpleNamespace(button=lambda name, *a, **k: clicks.append(name)))
@@ -757,8 +815,8 @@ def test_a_keyword_refresh_counts_once_the_cost_dropped(monkeypatch):
     assert S._keyword_fee() == 90 and S._refresh_fee() == 0
     assert S._keyword_refresh("Rupture") is True
     assert clicks == ["Rupture", (1194, 841)]
-    assert p.SHELF_REFRESHES == 1 and screen["cost"] == 410
-    screen["drops"] = False
+    assert p.SHELF_REFRESHES == 1
+    screen["takes"] = False
     assert S._keyword_refresh("Rupture") is False and p.SHELF_REFRESHES == 1
     assert S._keyword_refresh("Nothing") is False
     # A plain refresh paid for raises both fees.
@@ -776,7 +834,7 @@ def test_the_builder_sets_the_run_up():
     assert (count, hard) == (3, True)
     assert settings["run_script"] == "mao" and settings["hard_from_floor"] == 1
     assert settings["winrate"] is False and settings["infinity"] is False
-    assert settings["market_actions"] == ["swap", "buy", "enhance", "fuse", "enhance"]
+    assert settings["market_actions"] == ["swap", "heal", "buy", "enhance", "fuse", "enhance"]
     assert settings["buff"] == [1, 0, 1, 1, 0, 0, 0, 0, 0, 0]
     assert settings["starter_gift"] == "Smoking Gunpowder"
     assert settings["pack_search"] is True and settings["pack_search_floors"] == PACKS
@@ -827,16 +885,17 @@ def test_the_start_summary_says_what_the_run_will_do():
     assert rows["Difficulty"] == "Hard on every floor"
     assert rows["Graces"].startswith("Star of the Beginning, Interstellar Travel, Star Shower")
     assert rows["Team keyword"] == "Rupture"
-    assert rows["Fights"].startswith("Chained by hand on floors 1 to 3")
+    assert rows["Fights"].startswith("Skills get chained one by one on floors 1 to 3")
     assert "Lasso" in rows["Fights"]
     market = rows["Market"]
-    assert "Keyword Refresh for Talisman Bundle;" in market
-    assert "%s, %s when a shelf shows them" % (WINE, SEEKER) in market
-    assert "fuel for Thrill, Thunderbranch, Standard-duty Battery;" in market
+    assert "Uses Keyword Refresh for Talisman Bundle." in market
+    assert "Takes %s, %s when they show up" % (WINE, SEEKER) in market
+    assert "fuel for Thrill, Thunderbranch, Standard-duty Battery." in market
     # An order of the user's own is named ahead of the plan.
     own = _rows(RS.md_summary(dict(_MD, market_actions={"mao": ["fuse", "buy"]})))["Market"]
-    assert own == "Fuse, Buy. " + market
-    assert _rows(RS.md_summary(dict(_MD, market_actions={"mao": []})))["Market"].startswith("No actions")
+    assert market.startswith("Heals first. ")
+    assert own == "Fuse, Buy. " + market[len("Heals first. "):]
+    assert _rows(RS.md_summary(dict(_MD, market_actions={"mao": []})))["Market"].startswith("Nothing")
     assert rows["Packs"] == ", ".join(PACKS.values())
     assert "Always pick winrate" not in rows["Switched on"]        # it does not apply here
     text = repr(RS.md_summary(dict(_MD, custom_strategy=RC.HOLLOW_LABEL)))

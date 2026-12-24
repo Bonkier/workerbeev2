@@ -491,8 +491,8 @@ class PresetDetailsDialog(FramelessDialog):
         self.order = []
         self.excluded = []
         run, team = _team(preset)
-        note = ("What Apply config puts on the Custom run teams card for %s. "
-                "Change any of it there." % run)
+        note = ("That's what Apply config sets for %s under Custom run teams. "
+                "You can change all of it there." % run)
         for label, names, numbered in (("SINNER ORDER", team.get("order"), True),
                                        ("SINNER SWAP EXCLUSION", team.get("exclude"), False)):
             if not names:

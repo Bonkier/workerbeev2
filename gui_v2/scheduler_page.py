@@ -3,7 +3,7 @@
 
 The old "fire at HH:MM each day" model is gone. The user instead builds an
 ordered queue of tasks: Mirror Dungeon, EXP Luxcavation, Thread Luxcavation,
-Wait, or Convert Enkephalin. When the user starts the scheduler, the
+Wait, Convert Enkephalin, or Schemacraft. When the user starts the scheduler, the
 executor runs the queue top-to-bottom; each task either calls the existing
 bot entrypoint (the run-type tasks) or executes inline (Wait/Convert).
 
@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from .copy import SCHEDULER_EMPTY_BODY, SCHEDULER_EMPTY_TITLE
+from .run_setup import choices, name_of
 from .settings import load_section, save_section
 from .theme import Sizing
 from .widgets import (
@@ -52,6 +53,7 @@ TASK_TYPES = (
     ("thread",  "Thread Luxcavation"),
     ("wait",    "Wait"),
     ("convert", "Convert Enkephalin"),
+    ("schema",  "Schemacraft"),
 )
 _TYPE_LABEL = dict(TASK_TYPES)
 _LABEL_TYPE = {v: k for k, v in TASK_TYPES}
@@ -61,7 +63,7 @@ def _default_task(kind: str) -> dict:
     """Fresh task dict for a given type. `id` is a stable uuid so the
     drag-reorder layer can match payloads back to the source rows."""
     base = {"id": uuid.uuid4().hex, "type": kind, "enabled": True}
-    if kind in ("md", "exp", "thread"):
+    if kind in ("md", "exp", "thread", "schema"):
         base["runs"] = 1
     if kind in ("exp", "thread"):
         base["skip"] = False
@@ -127,15 +129,16 @@ class _TaskRow(QFrame):
     @staticmethod
     def _describe(task: dict) -> str:
         kind = task["type"]
-        if kind == "md":
+        if kind == "md" and task.get("config"):
+            return f"{task.get('runs', 1)} run(s) - {name_of(task['config'])}"
+        if kind in ("md", "schema"):
             return f"{task.get('runs', 1)} run(s)"
         if kind in ("exp", "thread"):
-            note = "skip" if task.get("skip") else "play"
-            return f"{task.get('runs', 1)} run(s) - {note}"
+            return f"{task.get('runs', 1)} run(s){' with Skip' if task.get('skip') else ''}"
         if kind == "wait":
-            return f"sleep {task.get('duration', '00:00:00')}"
+            return f"take a break for {task.get('duration', '00:00:00')}"
         if kind == "convert":
-            return "convert spare enkephalin to modules"
+            return "turn spare enkephalin into modules"
         return ""
 
     def _on_enable(self, on: bool):
@@ -235,6 +238,8 @@ class SchedulerPage(QWidget):
         for key in ("runs", "skip", "duration"):
             if key in task:
                 out[key] = task[key]
+        if kind == "md" and task.get("config"):
+            out["config"] = str(task["config"])
         return out
 
     # --- build ------------------------------------------------------------
@@ -304,6 +309,15 @@ class SchedulerPage(QWidget):
         self._md_runs.setFixedHeight(_INPUT_HEIGHT)
         md_row.addWidget(self._md_runs)
         md_row.addWidget(QLabel("runs", md_page))
+        self._md_config = QComboBox(md_page)
+        self._md_config.setObjectName("combo")
+        self._md_config.setFixedHeight(_INPUT_HEIGHT)
+        self._md_config.setMinimumWidth(200)
+        self._md_config.setToolTip(
+            "What gets played for this task: what's set on the Mirror Dungeon "
+            "page at that time, a preset, or a saved config.")
+        self._fill_configs()
+        md_row.addWidget(self._md_config)
         md_row.addStretch(1)
         self._inputs.addWidget(md_page)
 
@@ -322,8 +336,8 @@ class SchedulerPage(QWidget):
         exp_row.addWidget(QLabel("runs", exp_page))
         self._exp_skip = QCheckBox("Skip", exp_page)
         self._exp_skip.setToolTip(
-            "Set up the consecutive-battle count and then click the EXP skip "
-            "button instead of playing the fight. Rewards screen still fires.")
+            "Presses the game's own Skip button instead of playing the "
+            "fights.")
         exp_row.addWidget(self._exp_skip)
         exp_row.addStretch(1)
         self._inputs.addWidget(exp_page)
@@ -343,9 +357,8 @@ class SchedulerPage(QWidget):
         thd_row.addWidget(QLabel("runs", thd_page))
         self._thd_skip = QCheckBox("Skip", thd_page)
         self._thd_skip.setToolTip(
-            "Set up the consecutive-battle count and then click the Thread "
-            "skip button instead of playing the fight. Rewards screen still "
-            "fires.")
+            "Presses the game's own Skip button instead of playing the "
+            "fights.")
         thd_row.addWidget(self._thd_skip)
         thd_row.addStretch(1)
         self._inputs.addWidget(thd_page)
@@ -374,6 +387,22 @@ class SchedulerPage(QWidget):
         conv_row.setSpacing(Sizing.SPACE_MD)
         conv_row.addStretch(1)
         self._inputs.addWidget(conv_page)
+
+        # schema
+        schema_page = QWidget()
+        schema_row = QHBoxLayout(schema_page)
+        schema_row.setContentsMargins(0, 0, 0, 0)
+        schema_row.setSpacing(Sizing.SPACE_MD)
+        self._schema_runs = QSpinBox(schema_page)
+        self._schema_runs.setObjectName("runCount")
+        self._schema_runs.setRange(1, 99)
+        self._schema_runs.setValue(1)
+        self._schema_runs.setFixedWidth(120)
+        self._schema_runs.setFixedHeight(_INPUT_HEIGHT)
+        schema_row.addWidget(self._schema_runs)
+        schema_row.addWidget(QLabel("runs", schema_page))
+        schema_row.addStretch(1)
+        self._inputs.addWidget(schema_page)
 
         # Inputs at their natural width so the button sits beside the fields
         # it submits, not pinned to the far edge of the panel.
@@ -428,6 +457,18 @@ class SchedulerPage(QWidget):
         col.addStretch(1)
         return wrap
 
+    def _fill_configs(self):
+        """Offer what there is now: configs come and go on other pages."""
+        held = self._md_config.currentData()
+        self._md_config.clear()
+        for key, name in choices():
+            self._md_config.addItem(name, key)
+        self._md_config.setCurrentIndex(max(0, self._md_config.findData(held or "")))
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._fill_configs()
+
     # --- type switch ------------------------------------------------------
     def _on_type_changed(self, idx: int):
         self._inputs.setCurrentIndex(idx)
@@ -441,6 +482,8 @@ class SchedulerPage(QWidget):
         task = _default_task(kind)
         if kind == "md":
             task["runs"] = self._md_runs.value()
+            if self._md_config.currentData():
+                task["config"] = self._md_config.currentData()
         elif kind == "exp":
             task["runs"] = self._exp_runs.value()
             task["skip"] = self._exp_skip.isChecked()
@@ -449,6 +492,8 @@ class SchedulerPage(QWidget):
             task["skip"] = self._thd_skip.isChecked()
         elif kind == "wait":
             task["duration"] = self._wait_dur.time().toString("HH:mm:ss")
+        elif kind == "schema":
+            task["runs"] = self._schema_runs.value()
         # convert: defaults
         self._tasks.append(task)
         self._rebuild_list()
@@ -500,6 +545,12 @@ class SchedulerPage(QWidget):
         self._stop_btn.setEnabled(running)
 
     # --- persistence ------------------------------------------------------
+    def set_tasks(self, tasks: list):
+        """Take over a whole queue and save it."""
+        self._tasks = [self._coerce(t) for t in tasks if isinstance(t, dict)]
+        self._rebuild_list()
+        self._save_state()
+
     def _save_state(self, *_):
         if self._loading:
             return

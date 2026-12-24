@@ -78,7 +78,7 @@ def test_a_squeezed_window_is_recognised():
     assert "1920 x 1080" in found["detail"]
     # A 1920 x 1080 window cannot fit a 1920 x 1080 display.
     assert "1280 x 720" in found["steps"][0]
-    assert any("does not fit" in s for s in found["steps"])
+    assert any("doesn't fit" in s for s in found["steps"])
 
 
 def test_an_odd_window_size_is_sent_to_the_games_settings():
@@ -177,7 +177,7 @@ def test_fullscreen_is_only_suggested_on_a_16_9_display():
 
 def test_the_steps_use_the_games_own_labels():
     found = R.findings(R.collect(1920, 1200, [display(1, 1920, 1200, True)]))
-    assert "under Resolution, select Windowed" in found["steps"][0]
+    assert "choose Windowed under Resolution" in found["steps"][0]
     assert "screen mode" not in " ".join(found["steps"]).lower()
 
 

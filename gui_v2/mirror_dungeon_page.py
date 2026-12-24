@@ -77,6 +77,14 @@ def _norm(value, key="", ordered=_ORDERED_KEYS):
     return None if value in _EMPTY else value
 
 
+def _pick_order(state) -> dict:
+    """The packs to take in their order, for each floor that has several."""
+    floors = dict(state.get("packs") or {}, all=state.get("global_packs"))
+    picks = {str(f): [str(k) for k, v in (packs or {}).items() if v == "priority"]
+             for f, packs in floors.items()}
+    return {f: names for f, names in picks.items() if len(names) > 1}
+
+
 _VIEW_SECTION = "md_view"
 
 # Width cap on a behaviour row, so every switch lands on the same vertical
@@ -756,8 +764,8 @@ def _draw_tag_glyph(p, x, y, size, key, color, number=0, halo=None):
     """One tag's mark in a `size` square at (x, y), told by shape alone:
     two squares merging into one for a fuse and the cost coin for a sale,
     each struck through for the Keep that forbids it, a price tag for a buy
-    (its place in the order once it has one), + or ++ for the upties and
-    two arrows passing each other for the skill swaps.
+    (its place in the order once it has one), + or ++ for the upties, two
+    arrows passing each other for the skill swaps and a heart for the heal.
     One colour: the gift's own art carries the colour. `halo` is the plate
     the mark sits on, so the stroke of a Keep cuts through its glyph."""
     p.save()
@@ -818,6 +826,14 @@ def _draw_tag_glyph(p, x, y, size, key, color, number=0, halo=None):
             p.drawLine(QPointF(cx - way * reach, tip.y()), tip)
             p.drawLine(tip, QPointF(tip.x() - way * barb, tip.y() - barb))
             p.drawLine(tip, QPointF(tip.x() - way * barb, tip.y() + barb))
+    elif key == "heal":
+        heart = QPainterPath()
+        heart.moveTo(cx, y + s * 0.86)
+        heart.cubicTo(x - s * 0.12, y + s * 0.44, x + s * 0.22, y - s * 0.02,
+                      cx, y + s * 0.32)
+        heart.cubicTo(x + s * 0.78, y - s * 0.02, x + s * 1.12, y + s * 0.44,
+                      cx, y + s * 0.86)
+        p.drawPath(heart)
     if key in ("keep_fuse", "keep_sell"):
         a = QPointF(x + s * 0.14, y + s * 0.86)
         b = QPointF(x + s * 0.86, y + s * 0.14)
@@ -1270,7 +1286,7 @@ class _GiftPickPopup(QFrame):
         lcol = QVBoxLayout(lst)
         lcol.setContentsMargins(0, Sizing.SPACE_XS, 0, Sizing.SPACE_XS)
         lcol.setSpacing(0)
-        self._empty = QLabel("No gift by that name", lst, objectName="inlineHint")
+        self._empty = QLabel("There's no gift by that name.", lst, objectName="inlineHint")
         self._empty.setContentsMargins(Sizing.SPACE_MD, Sizing.SPACE_SM,
                                        Sizing.SPACE_MD, Sizing.SPACE_SM)
         self._empty.hide()
@@ -1477,7 +1493,7 @@ class _MarketGiftGallery(QWidget):
         head.addWidget(self._count)
         head.addStretch(1)
         self._start_btn = LinkButton("Starter tags", self)
-        self._start_btn.setToolTip("Puts the tags this run starts with back")
+        self._start_btn.setToolTip("Brings back the gift tags this run comes with.")
         self._start_btn.clicked.connect(self.to_start)
         head.addWidget(self._start_btn)
         self._reset_btn = GhostButton("Clear all", self)
@@ -2051,8 +2067,8 @@ class _SkillSwapCard(_StackRow):
         self._spin.setRange(0, 99)
         self._spin.setValue(int(repeats or 0))
         self._spin.setFixedSize(*((58, 24) if is_voxel() else (84, 34)))
-        self._spin.setToolTip("How many times to take this swap in a run; "
-                              "at 0 it is never taken")
+        self._spin.setToolTip("How often this swap is made in one run. At 0, it "
+                              "gets skipped.")
         self._spin.valueChanged.connect(
             lambda v: self.repeats_changed.emit(self._swap, int(v)))
         self._row.addWidget(self._spin, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -2224,10 +2240,11 @@ class _SinnerSkillChip(_AnimatedChip):
 _ACTIONS = {
     "buy": ("Buy", "buy", "Buys the gifts tagged Buy priority"),
     "sell": ("Sell", "sell", "Sells the gifts tagged Sell"),
-    "fuse": ("Fuse", "fuse", "Fuses until the gifts tagged Fuse target are crafted"),
+    "fuse": ("Fuse", "fuse", "Fuses until the gifts tagged Fuse target are there"),
     "enhance": ("Enhance", "enhance1",
-                "Enhances the gifts tagged Enhance once and Enhance twice"),
-    "swap": ("Swap", "swap", "Takes the skill swaps set in Skill Replacement"),
+                "Enhances the gifts tagged Enhance once or Enhance twice"),
+    "swap": ("Swap", "swap", "Swaps the skills set under Skill Replacement"),
+    "heal": ("Heal", "heal", "Brings back anyone who went down, and heals the team"),
 }
 _ACTION_MIME = "application/x-workerbee-shop-action"
 
@@ -2297,7 +2314,7 @@ class _ActionRow(_StackRow):
 class _NoActions(QWidget):
     """What the stack shows with nothing in it."""
 
-    TEXT = "No actions: the macro leaves the shop"
+    TEXT = "Nothing to do, so the shop is left right away"
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -2378,7 +2395,7 @@ class _ActionChip(_DragSource, _AnimatedChip):
         super().__init__(name, parent)
         self.action = action
         self._mark = mark
-        self.setToolTip("%s.\nClick to add it last, or drag it in between." % tip)
+        self.setToolTip("%s.\nClick to add it to the end of the list, or drag it in between." % tip)
         self._set(*self._current_colors())
 
     def carries(self) -> str:
@@ -2549,11 +2566,11 @@ class _FloorStrip(_FloorCells):
 
     def _tip(self, floor: int) -> str:
         if self._is_locked(floor):
-            return ("Hard from floor %d; click that floor to run Normal "
-                    "again." % self._hard_from)
+            return ("It's Hard from floor %d on. Click floor %d to go back to "
+                    "Normal." % (self._hard_from, self._hard_from))
         if self._is_hard(floor):
-            return "Hard from floor %d. Click to run Normal throughout." % floor
-        return "Click to run Hard from floor %d." % floor
+            return "It's Hard from here on. Click to go back to Normal."
+        return "Click to play on Hard from floor %d on." % floor
 
     def _clicked(self, floor: int):
         self.floor_clicked.emit(floor)
@@ -2581,7 +2598,7 @@ class _FloorPicks(_FloorCells):
 
     def _tip(self, floor: int) -> str:
         if floor in self._on:
-            return "Skills will be swapped on floor %d. Click to leave them." % floor
+            return "Skills get swapped on floor %d. Click to turn that off." % floor
         return "Click to swap skills on floor %d too." % floor
 
     def _clicked(self, floor: int):
@@ -3070,12 +3087,12 @@ class _ConfigPlate(QWidget):
     _PAD = 10
     _MAX = 24
     _TIPS = {
-        "preset": ("The settings are the %s preset's. Change any of them "
-                   "and the run is Custom."),
-        "saved": ("The settings are your saved config '%s'. Change any of "
-                  "them and the run is Custom."),
-        "custom": ("No preset or saved config matches these settings. Apply "
-                   "a preset or load a config to name the run."),
+        "preset": ("This is the %s preset. Change anything, and it turns "
+                   "into Custom."),
+        "saved": ("This is the config '%s'. Any change turns it into "
+                  "Custom."),
+        "custom": ("This is a custom mix. Save it as a config to give it a "
+                   "name."),
     }
 
     def __init__(self, parent=None):
@@ -3662,9 +3679,9 @@ class MirrorDungeonPage(QWidget):
         self._forfeit_rows[fl] = tog
         row = SettingRow("Forfeit run on this floor", tog, parent=section)
         row.setToolTip(
-            "The run is given up when it reaches floor %d and the next one "
-            "starts.\nIts rewards are claimed only with Claim rewards on "
-            "defeat on (General tab)." % fl)
+            "Gives the run up on floor %d and starts the next one.\nIts "
+            "rewards are only claimed if Claim rewards on defeat is on "
+            "(General tab)." % fl)
         section.body.addWidget(row)
         return section
 
@@ -3716,7 +3733,7 @@ class MirrorDungeonPage(QWidget):
         if on == set(self._PS_FLOORS):
             return "Skills will be swapped on every shop."
         if not on:
-            return "No floor picked: skills will not be swapped."
+            return "No floor is picked, so no skills get swapped."
         return "Skills will be swapped on %s." % floors_phrase(on)
 
     def _on_floor(self, label: str):
@@ -3826,7 +3843,7 @@ class MirrorDungeonPage(QWidget):
         self._difficulty = Segmented(
             ["Normal", "Hard", "Extreme"], default="Hard", parent=section,
         )
-        self._difficulty.set_locked("Extreme", "Extreme is work in progress.")
+        self._difficulty.set_locked("Extreme", "Extreme can't be played yet. It's in the works!")
         self._difficulty.selection_changed.connect(self._on_difficulty)
         # The floor the run flips to Hard on (None: Normal throughout). The
         # Difficulty control mirrors it: Hard is a flip on floor 1.
@@ -3918,8 +3935,8 @@ class MirrorDungeonPage(QWidget):
         for floor, tog in rows.items():
             free = self._hard_from is None or floor <= self._hard_from
             tog.setEnabled(free)
-            tog.setToolTip("" if free else "Hard from floor %d; switch that floor "
-                           "off first." % self._hard_from)
+            tog.setToolTip("" if free else "Floor %d is on Hard, so this one is too. "
+                           "Turn that one off first." % self._hard_from)
         want = "Hard" if self._hard_from == 1 else "Normal"
         if self._difficulty.selected() != want:
             self._syncing_difficulty = True
@@ -4158,6 +4175,7 @@ class MirrorDungeonPage(QWidget):
             "market_gifts_hollow": self._market_slot_cfg("hollow"),
             "market_gifts_mao": self._market_slot_cfg("mao"),
             "market_actions": self._market_actions_state(),
+            "heal_in_actions": True,
             "market_controls": self._market_controls_config(),
             "market_floors": self._market_floors_state(),
             "skill_replace": self._swaps(),
@@ -4242,15 +4260,19 @@ class MirrorDungeonPage(QWidget):
                 return False
         return True
 
-    def _fingerprint(self, state=None, ordered=_ORDERED_KEYS) -> str:
+    def _fingerprint(self, state=None, ordered=_ORDERED_KEYS, picks=True) -> str:
         """The settings as one string, the run count left out: how many
         runs to do is not part of what a config is."""
         import hashlib
         import json
         state = state if state is not None else self.state()
-        trimmed = {k: v for k, v in state.items() if k != "run_count"}
-        return hashlib.sha1(json.dumps(_norm(trimmed, ordered=ordered),
-                                       sort_keys=True,
+        trimmed = {k: v for k, v in state.items()
+                   if k not in ("run_count", "heal_in_actions")}
+        data = _norm(trimmed, ordered=ordered) or {}
+        order = _pick_order(state) if picks else {}
+        if order:
+            data["pick_order"] = order
+        return hashlib.sha1(json.dumps(data, sort_keys=True,
                                        default=str).encode()).hexdigest()
 
     def _save_origin(self):
@@ -4258,17 +4280,27 @@ class MirrorDungeonPage(QWidget):
         save_section(_IDENTITY_SECTION, dict(self._origin))
 
     def _carry_origin(self):
-        """A saved config that was untouched before the shop's actions had
-        an order is untouched still: its fingerprint is taken anew. Written
-        with the next change, since a page does not save while it loads."""
+        """A saved config that was untouched before the shop's actions or
+        the picked packs had an order, or before Heal was an action, is
+        untouched still: its fingerprint is taken anew. Written with the next
+        change, since a page does not save while it loads."""
+        if not self._origin.get("saved"):
+            return
         saved = load_section(_SECTION)
         controls = saved.get("market_controls") or {}
-        if "default_market_workflow" not in controls or not self._origin.get("saved"):
-            return
         state = self.state()
+        before = (state if saved.get("heal_in_actions") else
+                  dict(state, market_actions=saved.get("market_actions") or {}))
+        if self._origin.get("fingerprint") in (
+                self._fingerprint(before), self._fingerprint(before, picks=False)):
+            self._origin["fingerprint"] = self._fingerprint(state)
+            return
+        if "default_market_workflow" not in controls:
+            return
         was = dict(state, market_controls=controls, market_gifts={
             m: v for m, v in (saved.get("market_gifts") or {}).items() if v})
-        if self._origin.get("fingerprint") == self._fingerprint(was, ("buy", "card")):
+        if self._origin.get("fingerprint") == self._fingerprint(
+                was, ("buy", "card"), False):
             self._origin["fingerprint"] = self._fingerprint(state)
 
     def _set_origin(self, name, fingerprint=None):
@@ -4555,7 +4587,7 @@ class MirrorDungeonPage(QWidget):
             return
         self._set_origin(None)
         self._basic_note(
-            "%s is set up. Build the team in game, then start."
+            "%s is set up. Build the team in the game, then press start."
             % preset["title"])
         self.config_loaded.emit()
         run = next(iter(preset.get("teams") or {}), None)
@@ -4659,14 +4691,14 @@ class MirrorDungeonPage(QWidget):
             self._basic_note("Loaded '%s'." % name)
             self.config_loaded.emit()
         else:
-            self._basic_note("'%s' is not there any more." % name)
+            self._basic_note("There's no config called '%s' any more." % name)
             self._refresh_configs()
 
     def _save_basic_config(self):
         from .settings import list_configs, save_config
         name = self._config_name.text().strip()
         if not name:
-            self._basic_note("Type a name for the setup first.")
+            self._basic_note("Give it a name first.")
             return
         existed = name in list_configs()
         save_config(name)
@@ -4714,7 +4746,7 @@ class MirrorDungeonPage(QWidget):
         if avg <= 0 or count >= 9999:
             self._run_estimate.setVisible(False)
             return
-        self._run_estimate.setText("About %s at your average run of %s" % (
+        self._run_estimate.setText("That should take about %s, at %s a run" % (
             stats.fmt_total(avg * count), stats.fmt_duration(avg)))
         self._run_estimate.setVisible(True)
 
@@ -4926,8 +4958,8 @@ class MirrorDungeonPage(QWidget):
         self._own_keywords_row = SettingRow(
             "Skip other teams' gifts", self._own_keywords, parent=card)
         self._own_keywords_row.setToolTip(
-            "With more than one team in the rotation, a run leaves the tagged "
-            "gifts\nof a keyword only another team has.")
+            "With more than one team, every run only goes for its own team's "
+            "gifts.")
         card.body.addWidget(self._own_keywords_row)
         self._sync_market_controls()
         return card
@@ -5379,7 +5411,7 @@ class MirrorDungeonPage(QWidget):
         bar.setSpacing(Sizing.SPACE_SM)
         self._grace_all = GhostButton("Select all graces", controls)
         self._grace_all.setToolTip(
-            "Takes every grace. When all ten are taken, clears them.")
+            "Takes all ten. Click it again to put them back.")
         self._grace_all.clicked.connect(self._select_all_graces)
         bar.addWidget(self._grace_all)
         bar.addSpacing(Sizing.SPACE_SM)
@@ -5390,15 +5422,15 @@ class MirrorDungeonPage(QWidget):
             btn.setCheckable(True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            btn.setToolTip("Every taken grace at %s. Press again for the "
-                           "base level." % text)
+            btn.setToolTip("Makes all graces %s. Click it again to undo "
+                           "that." % text)
             btn.clicked.connect(lambda _c=False, lv=level: self._enhance_all(lv))
             bar.addWidget(btn)
             self._grace_enhance[level] = btn
 
         section = Card("STARTING GRACE", self, trailing=controls)
         self._grace_total = QLabel("", section, objectName="inlineMeta")
-        self._grace_total.setToolTip("Starlight the chosen graces cost on the grace screen.")
+        self._grace_total.setToolTip("That's how much starlight the graces cost at the start of a run.")
         self._grace_total.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
         section.body.addWidget(self._grace_total)
         grid_host = QWidget(section)

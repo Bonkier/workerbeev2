@@ -21,7 +21,7 @@ def menu(monkeypatch):
     `locked` swaps never go, the others go while the cost covers them."""
     state = {"up": False, "taps": [], "clicks": [], "dumps": [], "made": [],
              "cost": 600, "locked": set(), "looks_lit": set(), "dark": False,
-             "picked": None, "confirms": 0,
+             "picked": None, "confirms": 0, "reads": 0, "lost": 0,
              "grey_matches": False, "cancel_art": True}
     for name, value in (("SKILL_REPLACE_ACTIVE", {"Ryōshū"}),
                         ("SKILL_REPLACE_ORDER", {"Ryōshū": ["1>3", "1>2"]}),
@@ -66,6 +66,9 @@ def menu(monkeypatch):
         elif name == "packconfirm":
             if not goes(state["picked"]):
                 return state["grey_matches"]
+            if state["confirms"] and state["lost"]:    # the game did not take it
+                state["lost"] -= 1
+                return True
             state["confirms"] += 1
             if state["confirms"] == 2:                 # the second one commits it
                 state["cost"] -= S._SKILL_REPLACE_COST[state["picked"]]
@@ -77,14 +80,19 @@ def menu(monkeypatch):
     monkeypatch.setattr(S, "_wait_for_skill_replace_menu", lambda **_kw: state["up"])
     monkeypatch.setattr(S, "_swap_lit", lambda key: not state["dark"] and (
         goes(key) or key in state["looks_lit"]))
-    monkeypatch.setattr(S, "_settled_cost", lambda *_a, **_kw: state["cost"])
+    monkeypatch.setattr(S, "_swap_priced", lambda _tpl: not state["confirms"])
+    monkeypatch.setattr(S, "_settled_cost", lambda *_a, **_kw: state.update(
+        reads=state["reads"] + 1) or state["cost"])
+    monkeypatch.setattr(S, "wait_still", lambda *_a, **_kw: True)
     monkeypatch.setattr(S.LocateGray, "check", lambda *_a, **_kw: state["up"])
     monkeypatch.setattr(S.LocateRGB, "check", lambda *_a, **_kw: False)
     monkeypatch.setattr(S, "win_click", click)
     monkeypatch.setattr(S, "tap_center", tap)
     monkeypatch.setattr(S, "dump_template_diag",
                         lambda tag, *names, **_kw: state["dumps"].append((tag, names)))
-    monkeypatch.setattr(S.time, "sleep", lambda *_a: None)
+    clock = {"t": 0.0}
+    monkeypatch.setattr(S.time, "time", lambda: clock["t"])
+    monkeypatch.setattr(S.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
     return state
 
 
@@ -101,8 +109,13 @@ def test_a_swap_short_of_cost_keeps_its_place_on_the_list(menu, caplog):
     with caplog.at_level(logging.INFO):
         assert S.do_skill_replace() == 1
     assert menu["made"] == ["1>2"] and not p.SKILL_REPLACE_REFUSED
-    assert "1>3 is not on offer with 60 cost (it takes 120)" in caplog.text
+    assert "Ryōshū 1>3 is not on offer." in caplog.text
     assert "srep_swap13" not in menu["taps"]           # dimmed: never clicked
+    menu.update(_next_shop(30))                        # not enough for either
+    with caplog.at_level(logging.INFO):
+        assert S.do_skill_replace() == 0
+    assert "1>3 is not on offer with 30 cost (it takes 120)" in caplog.text
+    assert not p.SKILL_REPLACE_REFUSED
     menu.update(_next_shop(600))
     assert S.do_skill_replace() == 1
     assert menu["made"] == ["1>2", "1>3"]
@@ -119,17 +132,19 @@ def test_the_list_is_followed_while_the_cost_is_there(menu):
 
 def test_a_swap_the_identity_cannot_make_gives_way_in_the_same_menu(menu, caplog):
     menu["locked"] = {"1>3"}
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.INFO):
         assert S.do_skill_replace() == 1
     assert menu["made"] == ["1>2"] and not menu["up"]
-    assert "Confirm stays grey for Ryōshū 1>3 with 600 cost" in caplog.text
+    assert "Ryōshū 1>3 is not on offer." in caplog.text
     assert not menu["dumps"] and "Cancel" not in menu["taps"]
     assert p.SKILL_REPLACE_REMAINING["Ryōshū"] == {"1>3": 3, "1>2": 0}
     # The swap changed her skills, so the refused one is looked at again;
     # still refused with nothing else on the list, it is then left alone.
     assert S._swap_candidates("Ryōshū") == ["1>3"]
     menu.update(_next_shop(600))
-    assert S.do_skill_replace() == 0
+    with caplog.at_level(logging.WARNING):
+        assert S.do_skill_replace() == 0
+    assert "Confirm stays grey for Ryōshū 1>3 with 600 cost" in caplog.text
     assert p.SKILL_REPLACE_REFUSED == {("Ryōshū", "1>3")} and not menu["up"]
     menu.update(_next_shop(600), clicks=[])
     assert S.do_skill_replace() == 0 and not menu["clicks"]
@@ -179,6 +194,20 @@ def test_the_cancel_spot_is_clicked_when_its_art_is_not_found(menu):
     menu.update(locked={"1>3", "1>2"}, looks_lit={"1>3"}, cancel_art=False)
     assert S.do_skill_replace() == 0
     assert menu["clicks"][-1] == S._SKILL_REPLACE_CANCEL and not menu["up"]
+
+
+def test_the_cost_is_only_read_when_no_swap_was_made(menu):
+    assert S.do_skill_replace() == 1 and menu["reads"] == 0
+    menu.update(_next_shop(60))
+    p.SKILL_REPLACE_ORDER = {"Ryōshū": ["1>3"]}
+    assert S.do_skill_replace() == 0 and menu["reads"] == 1
+
+
+def test_a_second_question_that_did_not_take_is_answered_again(menu):
+    """It shows no prices any more: the swap is not looked for behind it."""
+    menu["lost"] = 1
+    assert S.do_skill_replace() == 1
+    assert menu["taps"] == ["srep_swap13"] + ["packconfirm"] * 3 and menu["made"] == ["1>3"]
 
 
 def test_a_swap_the_game_takes_is_left_as_it_was(menu):

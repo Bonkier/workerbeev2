@@ -1,216 +1,177 @@
 Getting started:
-WorkerBee plays Limbus Company for you: Mirror Dungeon runs, EXP and Thread
-Luxcavations, and a scheduler that chains them. It reads the game from the
-screen and clicks through the Logitech input driver, so the game has to stay
-visible on the monitor you picked.
-- Game window: 16:9, windowed or borderless. 1920x1080 is the reference and
-  1280x720 works. Any other shape brings up the wrong-resolution notice with
-  the steps to fix it.
-- Input: install Logitech G HUB (the version named on the Input backend card)
-  and press Check connection under Settings. Without the driver WorkerBee
-  cannot click.
-- Monitor: pick the screen the game is on under Settings > Display.
-- Start: set up a run on the Mirror Dungeon page and press Start, or Ctrl+Q
-  anywhere in WorkerBee. F9 pauses and resumes, F2 stops everything.
-- Find anything: Ctrl+K opens the feature search in the title bar. Type what
-  you want in your own words and the matching setting lights up.
+WorkerBee plays Limbus Company by itself. It looks at the game on the screen
+and clicks through Logitech G HUB, so the game has to stay visible during a
+run.
+- Game window: it has to be 16:9, like 1920x1080 or 1280x720. Windowed and
+  fullscreen both work.
+- Language: English, with the game's normal letters. WorkerBee looks for the
+  words on the buttons.
+- Logitech G HUB: needed to move the mouse. The right version is in the
+  WorkerBee Discord. Press Check connection under Settings > Input backend to
+  see if it works.
+- Monitor: pick the screen the game is on, under Settings > Display.
+- Start: set up a run on the Mirror Dungeon page and press start. Ctrl+Q does
+  the same from anywhere. F9 pauses the run, and F2 stops it.
+- Can't find something? Press Ctrl+K and type what to look for.
+- Something wrong? Run the debug tool under Settings > Debug. It looks for the
+  problem and fixes what it can.
 
 Dashboard:
-The landing page. The line under the title sums up your record: runs
-completed, success rate, the average run, the time spent and when the last
-run ended. Recent activity lists the newest runs, each drawn as a bar of its
-floors (see Statistics) with its details, and View all opens Statistics,
-where the full figures are. The page refreshes itself after every run;
-Refresh rereads the record by hand.
+The first page after the start. The honeycomb shows the latest runs. The more
+honey is in a cell, the further that run got. Click a cell to see its packs
+and gifts, or click the one with the bee in it to start a run.
 
 Mirror Dungeon:
-Two views, switched at the top of the page.
-- Basic: pick a preset card, read the run sheet behind it (difficulty, team
-  keyword, graces, gift and pack searches, avoided packs, market plan) and
-  press Start.
-  Apply config first puts every Mirror Dungeon setting back to its default,
-  so nothing from an earlier setup carries over (the run count stays), then
-  writes the preset. The plate beside the title names the preset or saved
-  config in use, or Custom once you change anything.
-- Advanced: every control, on four tabs. General holds the run count, team
-  rotation, difficulty, custom run, behaviour and skill replacement. Build
-  holds the starting gifts and graces, with the starlight each grace costs on
-  its card. Floor Packs/Market holds the market actions and, per floor, the
-  packs to take, Pack Search with the pack's card, the Hard switch, the shop
-  steps, the skill swap and forfeit switches and the market gifts with their
-  Buy, Fuse, Enhance, Sell and Keep tags. EGO Gift Search holds the gifts to
-  hunt.
-- Difficulty: Normal and Hard are five floors. Click a floor on the strip to
-  start Normal and flip to Hard from there; every floor after the flip is Hard
-  too. Extreme is still work in progress.
-- Team rotation: teams take turns across runs. A team is a name and the
-  keywords its sinners are picked by.
-- Behaviour: what the run does on the way (bonus charges, enkephalin to
-  modules, skip dialogue, winrate picks, max-energy swaps, wishmaking, pack
-  refreshes), on a defeat (retries, restart, claim rewards) and when the queue
-  runs out (bank the last run, close Limbus, log out of Windows).
-- Claim rewards on defeat: a lost run's reward is claimed instead of given up,
-  which costs modules like any claim. No weekly bonus is spent on it: a lost
-  run pays by the floors it cleared, so the bonuses wait for a finished one.
-- Bank last run: the last run's reward is left unclaimed, To Window instead of
-  Claim. The next Mirror Dungeon start claims it first and then plays its own
-  runs.
-- Skill replacement: per sinner, which skill slots are swapped, in what order
-  and how many times in each run. The rows are tried from the top; when the
-  shop cannot do the first one at that moment, the next row with a count left
-  is taken. The floor strip under it picks the floors whose shops take the
-  offers; all five lit means every shop. A swap that is only short of cost
-  waits for the next shop; one the game refuses (its Confirm stays grey) is
-  left alone until that sinner's skills change.
-- Market actions: what a shop visit does, from the top down: Buy, Sell, Fuse,
-  Enhance and Swap. Drag the rows into the order you want, add an action with
-  its button or drag it in between (the same one can be there more than
-  once), and take one out with its x. With none left the macro heals and
-  leaves the shop. Gifts are bought, fused and enhanced in the order their
-  tags were put on, which the numbers on them show.
-- Market gifts: a gift's tags say what the shop does with it. The gifts your
-  teams' keywords go for are tagged from the start: what to buy, the tier 4s to
-  fuse and what to enhance twice. These starter tags follow the team rotation;
-  a row you change stays the way you left it, and Starter tags puts them all
-  back. With more than one team, Skip other teams' gifts has each run go for
-  its own team's keywords and leave the others'.
-- Recipe gifts: some gifts come only from fusing the exact gifts of a recipe.
-  Rest the pointer on a gift to see what it is fused from or goes into. Tagged
-  Fuse target, its ingredients are bought when a shelf shows them and kept from
-  being fused away or sold, a missing one is fused for with spare gifts, and
-  the recipe is made once all of them are there. An ingredient tagged Enhance
-  waits for the last shop, in case the recipe takes it first. With an
-  ingredient tagged Keep, no fuse, the recipe is left alone.
-- Forfeit run on this floor: a switch on every floor of Floor Packs/Market.
-  The run is given up when it reaches that floor and the next one starts: with
-  it on for floor 4, a run plays floors 1 to 3. Its reward is claimed only
-  with Claim rewards on defeat on. Statistics lists such a run as forfeited,
-  not as lost.
-- Configs: save the whole page under a name, load it back, import and export
-  files to share. Presets are built in and never change.
+There are two ways to set up a run. Switch between them at the top.
+- Basic: pick a preset, read its run sheet and press start. Apply config sets
+  everything up. All other Mirror Dungeon settings go back to normal first, so
+  nothing old gets in the way. Only the run count stays.
+- Advanced: change everything by hand, on four tabs: General, Build, Floor
+  Packs/Market and EGO Gift Search.
+- The name at the top: the preset or config in use. It says Custom once
+  something is changed.
+- Difficulty: click a floor to play on Hard from there on. Extreme can't be
+  played yet.
+- Teams: the teams take turns, one per run. Their keywords decide which
+  sinners get picked.
+- Skill swaps: choose which skills get swapped for each sinner, how often per
+  run, and on which floors. The top of the list comes first. If the shop can't
+  do that one, the next is tried. If the game says no to a swap, it's left
+  alone until that sinner's skills change.
+- Packs: click a pack to pick it, and click it again to avoid it. Right click
+  to change its place in line. With Pack Search on, the run looks for one pack
+  on that floor.
+- Market actions: what happens in the shop, from top to bottom. Drag them
+  around, add some or take some out. The same one can be there twice. With an
+  empty list, the shop is left right away.
+- Heal: brings back anyone who went down, and heals the team. A Hollow run only
+  heals the chosen sinner, and Faust before the last bosses.
+- Market gifts: tag a gift to say what happens with it: buy, fuse, enhance,
+  sell or keep. The numbers give the order, lowest first. The gifts for each
+  team are tagged from the start, and Starter tags brings those back.
+- Recipe gifts: some gifts only come from a recipe. Point at a gift to see what
+  it's made of. Tag it Fuse target, and the parts get collected and put
+  together. If one of the parts is tagged Keep, no fuse, the recipe is left
+  alone.
+- Forfeit run on this floor: gives the run up on that floor and starts the next
+  one. Only want to play three floors? Turn it on for floor 4.
+- Claim rewards on defeat: claims the rewards of lost runs too. That costs
+  modules like always, but the weekly bonuses are saved for finished runs.
+- Bank last run: leaves the last run's rewards waiting in the game. The next
+  start claims them.
+- Configs: save a setup under a name, load it again, or share it as a file.
+  Desc shows what's inside.
 
 Custom runs:
-Custom run on the General tab replaces the difficulty with a scripted
-strategy.
-- SAIKAI [Ryoshu]: the Ryoshu run. It needs the HoS team. Set the sinner
-  order, the swap exclusion, the team keyword and whether only Skill 3 is
-  picked under Settings > Custom run teams.
-- Hollow: Faust alone with the Hollow E.G.O (Le Trou). Set the sinner to heal,
-  the fallback sinners that field the miniboss and the team keyword under
-  Settings > Custom run teams.
-- Hard Mao: the Rupture team around the three Mao Branch identities, Hard on
-  every floor. Floors 1 to 3 are chained by hand to keep Skill 3 out, except
-  the bosses of floors 2 and 3, which go on win rate like everything from
-  floor 4 on. Lasso Faust is thrown at the Hell's Chicken boss when it is
-  equipped, and of the reward cards the one whose Mounting Trial adds the
-  least Max HP is taken. Set the sinner order, the swap exclusion and the
-  team keyword under Settings > Custom run teams.
-- Each run keeps market tags and market actions of its own, Hollow and Hard
-  Mao graces too, and Hard Mao skill swaps. Leaving the run brings your own
-  back.
-- A run whose card you never touched asks once before it starts: "[run] has
-  not been configured. Default settings will be used." Yes keeps going with
-  the defaults and the question is not asked again.
+These runs follow a plan from start to finish. Turn one on under General, or
+apply its preset under Basic.
+- SAIKAI [Ryoshu]: the Ryoshu run. It needs the House of Spiders team.
+- Hollow: Faust does nearly all of it by herself, with her Hollow E.G.O (Le
+  Trou). Minibosses are too much for one sinner, so pick some fallback
+  sinners too.
+- Hard Mao: a Rupture team around the three Mao Branch identities, with every
+  floor on Hard. On floors 1 to 3 the skills get picked one by one, and Skill 3
+  is saved for later. If Faust has Lasso equipped, she throws it at the Hell's
+  Chicken boss.
+- The team: set who gets picked first, who never gets swapped out, and the
+  team's keyword under Settings > Custom run teams. If that's still empty,
+  WorkerBee asks once before the start.
+- Every custom run has its own gifts and its own shop list. Turn the run off,
+  and the normal ones come back.
 
 Luxcavation:
-EXP and Thread Luxcavations, from the Luxcavation page or the scheduler.
-- EXP: stages 1 to 10, default 6. Thread: difficulties 20 to 60, default 40.
-- Rotation: each mode has its own team rotation, picked by keyword like Mirror
-  Dungeon's.
-- Ctrl+E starts EXP, Ctrl+R starts Thread.
+Farms EXP and threads.
+- EXP: stages 1 to 10.
+- Thread: difficulty 20 to 60.
+- Rotation: the page shows which type is up right now and what comes next. One
+  click picks the right team.
+- Shortcuts: Ctrl+E starts EXP, Ctrl+R starts Thread.
 
 Scheduler:
-Queue tasks to run back to back: Mirror Dungeon, EXP Luxcavation, Thread
-Luxcavation, Wait (for a set time, five minutes unless you change it) and
-Convert Enkephalin. A run task uses its page's current setup. Start the
-scheduler and it works down the list; F2 stops it like any run.
+A list of things to do, played from top to bottom.
+- Tasks: Mirror Dungeon, EXP, Thread, Schemacraft, Convert Enkephalin, and Wait
+  for a break in between.
+- Config: every Mirror Dungeon task can have its own setup: the current one, a
+  preset or a saved config. Playing Hollow, then Hard Mao, then Hollow again
+  saves some starlight, for example.
+- Hollow and Hard Mao in one list: Hard Mao wants Lasso on Faust, and Hollow is
+  better without it. So make two teams in the game, and give each run its own
+  keyword under Settings > Custom run teams.
+- On and off: click a task to skip it without taking it out.
 
 Statistics:
-Every run is recorded with its outcome, team, duration, the pack taken on
-each floor, the gifts it ended with and its log. The gifts are named in the
-background, so on a slow PC they can join the record a few minutes after
-the run ends.
-- Runs: the headline figures, then the history, newest first, 25 runs at a
-  time. Each run is a bar of its floors, every block as long as the floor
-  took and all on one scale down the list, so slow floors and short runs
-  stand out; a lost run's last block is red, where it ended. Point at a
-  block for its floor, pack and time. Details opens to the packs and gifts.
-- Log, on a run, opens the lines that run wrote, kept with its record long
-  after game.log has moved on. Save as writes them to a file for a bug
-  report.
-- Overall stats: per floor, the packs you clear fastest on average.
-- Export CSV writes the history to a file. Clear stats starts the record
-  over, run logs included.
+Every run ends up here.
+- Runs: see how long every floor took. Click a run for its packs and gifts. In
+  a lost run, the floor where it ended is red.
+- Gifts: they get written down while the next run is already on, so they can
+  show up a little later.
+- Log: every run keeps its own log. Save as turns it into a file to send along.
+- Overall stats: the fastest packs, floor by floor.
+- Export CSV: saves the runs as a file for Excel.
+- Clear stats: deletes all runs and their logs, after asking first.
 
 Logs:
-The live log of what WorkerBee sees and does. The level filter starts at
-DEBUG, so every detection line shows; INFO and above is the short version. The
-same lines go to game.log next to your configs (see Where your data lives),
-which is the file to send with a bug report.
+Everything WorkerBee sees and does, written down as it happens. DEBUG shows all
+of it, and INFO is the short version. The same lines go into a file called
+game.log. That's the one to send when something goes wrong.
 
 Settings:
-- Input backend: the Logitech bridge, Check connection and its findings, with
-  a report you can copy.
-- Display: the monitor the game is on.
-- Appearance: the pixel skin or the legacy v2 look, theme presets, and your
-  own accent, background and text colours.
-- Configs: load, save, import, export and delete Mirror Dungeon configs.
-- Sinners: for each team type, the order sinners are picked in and the ones
-  never swapped out.
-- Custom run teams: the SAIKAI, Hollow and Hard Mao setups described under
-  Custom runs.
-- Humanized input: how the cursor moves (Safe, Fast, Chaotic), rhythm pauses
-  and mouse speed. Capture through DXGI reads the screen the way the display
-  shows it; off, WorkerBee reads the desktop copy, which Windows 10 stops
-  refreshing for a game that covers the whole screen.
-- Advanced: skip EGO battles, the good PC timing profile, debug image matches
-  (a green-box report of every match goes to the debug folder), grayscale
-  matching, reconnecting when the game drops online, UI animations.
-- Run overlay: the HUD, vision boxes and path drawn over the game during a
-  run, and their opacity.
-- Keyboard shortcuts: rebind any of the five keys.
-- Integrations: a Discord bot token and channel for run reports, and how often
-  they go out.
-- Application: the update check on launch, and a reset of every setting.
+- Input backend: checks if clicking works. If it doesn't, it shows what to fix.
+- Display: which monitor the game is on.
+- Appearance: letters, themes and custom colours. Miss the old look? Turn on
+  Legacy v2 UI.
+- Configs: load, save, share and delete Mirror Dungeon setups.
+- Sinners: who gets picked first for each team, and who never gets swapped out.
+- Custom run teams: the teams for SAIKAI, Hollow and Hard Mao.
+- Humanized input: how the mouse moves, and how fast. More speed saves time.
+  Leave Capture through DXGI on, it reads the screen best.
+- Advanced: a few extra switches. Not sure about one? Then leave it as it is.
+- Run overlay: what gets drawn over the game during a run.
+- Keyboard shortcuts: change the keys that start, pause and stop a run.
+- Integrations: connect WorkerBee to Discord, and set how loud it is.
+- Application: updates, and a way to put every setting back.
+- Debug: run the debug tool, or open the folder with the pictures of screens
+  where runs got stuck.
 
 Keyboard shortcuts:
-The defaults. All but the search are changeable under Settings > Keyboard
-shortcuts.
+The first five can be changed under Settings > Keyboard shortcuts.
 - Ctrl+Q: start Mirror Dungeon.
 - Ctrl+E: start EXP Luxcavation.
 - Ctrl+R: start Thread Luxcavation.
-- F9: pause or resume the current run.
-- F2: stop everything.
-- Ctrl+K: search features.
+- F9: pause the run, or let it go on.
+- F2: stop the run.
+- Ctrl+K: search for something.
+- Arrow keys and Enter: move around and select.
+- Shift and an arrow key: move something up or down in a list.
 
 Updates:
-WorkerBee checks GitHub on launch (Settings > Application turns that off) and
-the About card below has Update now. An update downloads the new version,
-replaces the install folder and restarts. Your configs, stats and log live
-outside the install folder and survive every update.
+WorkerBee looks for a newer version when it opens, and asks before it installs
+one. Update now under Help > About does the same. Configs, runs and logs stay.
 
 Troubleshooting:
-- Clicks land off target or nothing is found: the game window has to be 16:9
-  and on the monitor picked under Settings > Display. Follow the
-  wrong-resolution notice when it appears.
-- No supported input driver found: install the Logitech G HUB version named
-  on the Input backend card, reboot, and press Check connection again.
-  Logicool-branded installs are accepted too.
-- Blank or stale captures on Windows 10: keep Capture through DXGI on under
-  Settings > Humanized input. Night light is harmless; it never tints a
-  capture.
-- A run stalls on one screen: pause with F9 and read the last lines on the
-  Logs page. Switch on Debug image matches under Settings > Advanced, let it
-  stall again, and send the green-box report from the debug folder with your
-  bug report.
-- Still stuck: Join Discord below and post game.log.
+- Start here: run the debug tool under Settings > Debug. It checks the game,
+  the display, G HUB and the WorkerBee files, and fixes what it can. It needs
+  administrator rights for that, so let it restart when it asks.
+- A window popped up during a run: have a look at it. It shows what WorkerBee
+  was looking for, what the game shows, and what to do about it.
+- Runs don't start: check that the game is in English. Custom languages and
+  font mods change the words on the buttons.
+- Clicks land in the wrong place: the game has to be 16:9, and on the monitor
+  picked under Settings > Display.
+- Nothing gets clicked at all: install the Logitech G HUB version from the
+  WorkerBee Discord, restart the PC and press Check connection.
+- The game loads forever: the PC may be out of memory. The debug tool shows
+  which programs take the most.
+- Runs get stuck: every time that happens, a picture of the screen is saved.
+  Open picture folder under Settings > Debug shows them.
+- The window stays empty: hold Shift while WorkerBee opens. That brings back
+  the old look.
+- Still stuck? Press Copy report in the debug tool, and paste it in the
+  WorkerBee Discord together with game.log.
 
-Where your data lives:
-Everything of yours sits in %LOCALAPPDATA%\WorkerBee, outside the install
-folder.
-- config: your settings, saved configs and the run record, with each run's
-  log in config\run_logs.
-- game.log: the log, the same lines as the Logs page.
-- debug: green-box match reports while Debug image matches is on.
-The updater rebuilds the install folder from scratch, so keep nothing of your
-own in it.
+Where the data lives:
+Everything is in %LOCALAPPDATA%\WorkerBee.
+- config: the settings, the configs and the runs with their logs.
+- game.log: what happened lately.
+- debug: pictures of screens where runs got stuck.
+Don't keep any other files in the install folder. Every update clears it out.

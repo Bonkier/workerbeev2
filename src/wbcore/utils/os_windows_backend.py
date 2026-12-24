@@ -467,13 +467,13 @@ def click(x=None, y=None, button='left', clicks=1, interval=0.15, duration=0.0, 
     delay = randomize_with_profile(delay, profile=profile, key="delay_jitter")
     
     if x is not None and y is not None:
-        moveTo(x, y, duration=duration, delay=delay+0.02, tsize=tsize)
+        moveTo(x, y, duration=duration, delay=0.01, tsize=tsize)
 
     for i in range(clicks):
         _fail_safe_check()
         click_hold = _sample_hold_seconds("click", profile=profile)
         mouseDown(button, delay=click_hold, jitter=0.0)
-        mouseUp(button, delay=delay)
+        mouseUp(button, delay=delay / 3, jitter=0.01)
         
         if interval > 0 and i < clicks - 1:
             time.sleep(randomize_with_profile(interval, profile=profile, key="click_interval_jitter"))
@@ -512,7 +512,7 @@ def scroll(clicks, x=None, y=None):
     _human_delay()
 
 
-def press(keys, presses=1, interval=0.1, delay=0.09):
+def press(keys, presses=1, interval=0.1, delay=0.02):
     profile = get_macro_profile()
     _apply_macro_rhythm(profile)
     time.sleep(randomize_with_profile(delay, profile=profile, key="delay_jitter"))

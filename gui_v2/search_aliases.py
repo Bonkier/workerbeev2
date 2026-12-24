@@ -614,6 +614,11 @@ ALIASES = {
         "fast pc", "strong pc", "high end pc", "less waiting",
         "loading waits", "slow computer", "misclicks after loading",
     ),
+    "settings:run debug tool": (
+        "stuck", "not working", "fix", "repair", "diagnose", "troubleshoot", "help me",
+        "hdr", "resolution", "wrong language", "font mod", "administrator", "error",
+        "broken", "crash", "debug",
+    ),
     "settings:debug image matches": (
         "template matching", "diagnose detection", "not detecting",
         "detection log", "match threshold", "detection confidence",
@@ -788,7 +793,7 @@ ALIASES = {
         "how to update", "auto update", "update guide", "update check",
         "updating",
     ),
-    "help:where your data lives": (
+    "help:where the data lives": (
         "config location", "appdata", "where are configs", "data folder",
         "local appdata", "where is my config", "config folder",
         "debug folder", "install folder",

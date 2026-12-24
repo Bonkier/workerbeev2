@@ -11,20 +11,24 @@ import threading
 from PySide6.QtCore import QObject, QThread, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
-    QFrame, QGridLayout, QHBoxLayout, QLabel, QScrollArea,
+    QFrame, QGridLayout, QHBoxLayout, QLabel, QScrollArea, QSpacerItem,
     QVBoxLayout, QWidget,
 )
 
+from . import pixel_look as px
 from .dialogs import FramelessDialog
 from .theme import Colors, Sizing
 from .widgets import GhostButton, PrimaryButton
 
-_LEVEL_COLOR = {"fail": "ERROR", "warn": "WARNING", "ok": "SUCCESS"}
+_LEVEL_COLOR = {"fail": "ERROR", "warn": "WARNING", "ok": "SUCCESS",
+                "info": "TEXT_PRIMARY"}
 
 RUN_INTRO = (
-    "WorkerBee sends its clicks and key presses through G HUB, and the "
-    "connection failed, so the run could not start.")
+    "Clicks and key presses go through G HUB. The connection to it failed, "
+    "so the run didn't start.")
 STARTUP_INTRO = "G HUB open but not detected. Follow debug steps below."
+_TAIL = ("Still stuck? Press Copy report and paste it in the WorkerBee "
+         "Discord.")
 
 # One notification per session is enough: the launch check and a failed run
 # would otherwise both raise it for the same cause.
@@ -154,22 +158,35 @@ class FindingsView(QWidget):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
+        self._lead = ""
         self._col = QVBoxLayout(self)
         self._col.setContentsMargins(0, 0, 0, 0)
         self._col.setSpacing(Sizing.SPACE_LG)
         self.setVisible(False)
 
-    def set_findings(self, found: list, rows: list | None = None):
+    def set_lead(self, text: str):
+        self._lead = text
+
+    def set_findings(self, found: list, rows: list | None = None,
+                     above=None, button=None):
         while self._col.count():
             item = self._col.takeAt(0)
             w = item.widget()
             if w is not None:
+                w.hide()
                 w.deleteLater()
+        if self._lead:
+            lead = QLabel(self._lead, self)
+            lead.setWordWrap(True)
+            self._col.addWidget(lead)
+        extra = above(self) if above else None
+        if extra is not None:
+            self._col.addWidget(extra)
         for f in found:
-            self._col.addWidget(self._block(f))
-        if found and rows:
+            self._col.addWidget(self._block(f, button and button(f)))
+        if rows and (found or self._lead):
             self._col.addWidget(self._checks(rows))
-        self.setVisible(bool(found))
+        self.setVisible(bool(found or self._lead))
 
     def _checks(self, rows: list) -> QWidget:
         """The facts behind the findings: each thing looked at and what it
@@ -178,7 +195,7 @@ class FindingsView(QWidget):
         col = QVBoxLayout(box)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(Sizing.SPACE_XS)
-        col.addWidget(QLabel("WHAT WORKERBEE CHECKED", box,
+        col.addWidget(QLabel("WHAT WAS CHECKED", box,
                              objectName="sectionLabel"))
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
@@ -199,7 +216,7 @@ class FindingsView(QWidget):
         col.addLayout(grid)
         return box
 
-    def _block(self, f: dict) -> QWidget:
+    def _block(self, f: dict, fix=None) -> QWidget:
         box = QWidget(self)
         col = QVBoxLayout(box)
         col.setContentsMargins(0, 0, 0, 0)
@@ -232,26 +249,155 @@ class FindingsView(QWidget):
             text.setStyleSheet(f"color: {Colors.TEXT_PRIMARY};")
             row.addWidget(text, stretch=1)
             col.addLayout(row)
+        if fix:
+            b = GhostButton(fix[0], box)
+            b.clicked.connect(fix[1])
+            col.addWidget(b, 0, Qt.AlignmentFlag.AlignLeft)
         return box
 
 
-class LghubHelpDialog(FramelessDialog):
-    """Raised when a run cannot reach G Hub: what is wrong, the steps that
-    fix it, and a report to paste into Discord if they do not."""
+class FindingsSheet(QWidget):
+    """The same in two columns, as the pages have it: what is wrong and the
+    steps on the left, what was checked on the right."""
 
-    def __init__(self, report: dict, parent: QWidget | None = None,
-                 intro: str = RUN_INTRO):
-        super().__init__("Cannot reach Logitech G HUB", parent)
+    _TONES = {"fail": "r", "warn": "a", "ok": "w", "info": "w"}
+
+    def __init__(self, lk, parent: QWidget | None = None, lead: str = ""):
+        super().__init__(parent)
+        self._look, self._lead = lk, lead
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(32)
+        self._parts, self._names, self._pad = [], [], None
+        for _ in range(2):
+            part = px.Scroll(self, lk)
+            row.addWidget(part)
+            self._parts.append(part)
+
+    def _column(self):
+        host = QWidget()
+        col = QVBoxLayout(host)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(0)
+        return host, col
+
+    def set_lead(self, text: str):
+        self._lead = text
+
+    def set_findings(self, found: list, rows: list | None = None,
+                     above=None, button=None):
+        """`above` makes a widget for the place under the lead, `button`
+        gives a finding's own button as (its text, what a click calls).
+        With nothing found, both columns hold what was checked."""
+        host, col = self._column()
+        lk = self._look
+        self._names, self._pad = [], None
+        rows = list(rows or [])
+        lead = px.Words(self._lead, host, lk=lk) if self._lead else None
+        if lead is not None:
+            col.addWidget(lead)
+            col.addSpacing(10)
+        extra = above(host) if above else None
+        if extra is not None:
+            col.addWidget(extra)
+            col.addSpacing(12)
+        for n, f in enumerate(found):
+            if n:
+                col.addSpacing(14)
+            col.addWidget(px.Words(f["title"], host, lk=lk, bold=True,
+                                   tone=self._TONES.get(f["level"], "a")))
+            if f.get("detail"):
+                col.addSpacing(4)
+                col.addWidget(px.Words(f["detail"], host, lk=lk))
+            col.addSpacing(10)
+            for i, step in enumerate(f.get("steps") or [], 1):
+                line = QHBoxLayout()
+                line.setSpacing(0)
+                number = px.Words(str(i), host, lk=lk, bold=True, single=True)
+                number.setFixedWidth(22)
+                line.addWidget(number, 0, Qt.AlignmentFlag.AlignTop)
+                line.addWidget(px.Words(step, host, lk=lk, pick=True), 1)
+                col.addLayout(line)
+                col.addSpacing(8)
+            fix = button(f) if button else None
+            if fix:
+                b = px.Button(fix[0], host, False, lk)
+                b.clicked.connect(fix[1])
+                col.addWidget(b, 0, Qt.AlignmentFlag.AlignLeft)
+        both = bool(rows and lead is not None and not found and extra is None)
+        half = (len(rows) + 1) // 2 if both else 0
+        if both:
+            self._add_checks(host, col, rows[:half], True)
+        col.addStretch(1)
+        self._parts[0].set_body(host)
+
+        host, col = self._column()
+        if both:                            # level with the left column
+            self._pad = (lead, QSpacerItem(0, 0))
+            col.addSpacerItem(self._pad[1])
+        self._add_checks(host, col, rows[half:], not both)
+        col.addStretch(1)
+        self._parts[1].set_body(host)
+
+    def _add_checks(self, host, col, rows: list, headed: bool):
+        lk = self._look
+        if rows and headed:
+            col.addWidget(px.Words("What was checked", host, tone="m",
+                                   lk=lk, line=32, single=True))
+        for label, value, ok in rows:
+            bad = ok is False
+            line = QHBoxLayout()
+            line.setSpacing(0)
+            name = px.Words(label, host, tone="m", lk=lk)
+            self._names.append(name)
+            line.addWidget(name, 0, Qt.AlignmentFlag.AlignTop)
+            line.addWidget(px.Sign(
+                "cross" if bad else "check" if ok else "eye", host,
+                "r" if bad else "m", lk), 0, Qt.AlignmentFlag.AlignTop)
+            line.addWidget(px.Words(str(value), host, "r" if bad else "w",
+                                    lk=lk, pick=True), 1)
+            col.addSpacing(2)
+            col.addLayout(line)
+            col.addSpacing(2)
+
+    def fit(self, wide: int, most: int):
+        """Take that width, and the height of the longer column up to
+        `most`."""
+        self.setFixedWidth(wide)
+        for name in self._names:
+            name.setFixedWidth(172 if wide >= 996 else 166)
+        left = 560 if wide >= 996 else wide * 470 // 828
+        if self._pad:
+            left = (wide - 32) // 2
+            lead, pad = self._pad
+            pad.changeSize(0, lead.heightForWidth(left) + 10 + 32)
+        widths = (left, wide - 32 - left)
+        high = 0
+        for part, w in zip(self._parts, widths):
+            part.setFixedWidth(w)
+            col = part.widget().layout()
+            col.setContentsMargins(0, 0, 0, 0)
+            need = part.body_height(w)
+            if need > most:                     # clear of the bar
+                col.setContentsMargins(0, 0, 8, 0)
+            high = max(high, need)
+        self.setFixedHeight(max(24, min(high, most)))
+
+
+class SheetDialog(FramelessDialog):
+    """A dialog around such a sheet, with its buttons (text, what a click
+    calls, whether it is the main one) at the foot."""
+
+    def _build_sheet(self, lead: str, note: str, *buttons) -> list:
+        if not self._look:
+            return self._build_list(lead, note, *buttons)
+        self._sheet = FindingsSheet(self._look, self._frame, lead)
+        self.body.addWidget(self._sheet)
+        return self._foot(*buttons, note=note)
+
+    def _build_list(self, lead: str, note: str, *buttons) -> list:
+        """The same in the legacy skin."""
         self.resize(660, 660)
-        self._report = report
-        self._thread = None
-        self._worker = None
-
-        col = self.body
-        lead = QLabel(intro, self, objectName="inlineHint")
-        lead.setWordWrap(True)
-        col.addWidget(lead)
-
         scroll = QScrollArea(self)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -262,32 +408,79 @@ class LghubHelpDialog(FramelessDialog):
         host.setStyleSheet("background: transparent;")
         host_col = QVBoxLayout(host)
         host_col.setContentsMargins(0, 0, Sizing.SPACE_SM, 0)
-        self._view = FindingsView(host)
-        host_col.addWidget(self._view)
+        self._sheet = FindingsView(host)
+        self._sheet.set_lead(lead)
+        host_col.addWidget(self._sheet)
         host_col.addStretch(1)
         scroll.setWidget(host)
-        col.addWidget(scroll, stretch=1)
+        self.body.addWidget(scroll, stretch=1)
 
-        tail = QLabel(
-            "Still stuck? Press Copy report and paste it in the WorkerBee "
-            "Discord.", self, objectName="inlineHint")
+        tail = QLabel(note, self, objectName="inlineHint")
         tail.setWordWrap(True)
-        col.addWidget(tail)
+        self.body.addWidget(tail)
 
         row = QHBoxLayout()
         row.setSpacing(Sizing.SPACE_SM)
-        self._copy = GhostButton("Copy report", self)
-        self._copy.clicked.connect(self._on_copy)
-        row.addWidget(self._copy)
-        self._again = GhostButton("Check again", self)
-        self._again.clicked.connect(self._check_again)
-        row.addWidget(self._again)
+        made = []
+        for text, call, main in buttons:
+            b = (PrimaryButton if main else GhostButton)(text, self)
+            b.clicked.connect(call)
+            made.append(b)
+        for b in made:
+            if not isinstance(b, PrimaryButton):
+                row.addWidget(b)
         row.addStretch(1)
-        close = PrimaryButton("Close", self)
-        close.clicked.connect(self.accept)
-        row.addWidget(close)
-        col.addLayout(row)
+        for b in made:
+            if isinstance(b, PrimaryButton):
+                row.addWidget(b)
+        self.body.addLayout(row)
+        return made
 
+    def _hold(self, button, other: str):
+        """Keep room in `button` for the text it will show for a moment."""
+        if self._look:
+            button.hold(other)
+
+    def _fit_sheet(self):
+        """1080 wide where the screen has that, 912 below."""
+        if not self._look:
+            return
+        edge = 2 * px.PixelPanel.EDGE
+        room = self._room()
+        wide = min(1080 if room.width() >= 1080 + edge else 912,
+                   room.width() - edge)
+        self._sheet.setFixedSize(wide - 84, 24)
+        rest = self._needs(wide + edge) - 24
+        self._sheet.fit(wide - 84, room.height() - rest)
+        was = self.frameGeometry().center()
+        self._fit(wide + edge)
+        if self.isVisible():
+            self._stay(was)
+
+    def _stay(self, middle):
+        """Another size, the same middle, as far as the screen allows."""
+        box, room = self.frameGeometry(), self.screen().availableGeometry()
+        box.moveCenter(middle)
+        self.move(max(room.left(), min(box.left(), room.right() + 1 - box.width())),
+                  max(room.top(), min(box.top(), room.bottom() + 1 - box.height())))
+
+
+class LghubHelpDialog(SheetDialog):
+    """Raised when a run cannot reach G Hub: what is wrong, the steps that
+    fix it, and a report to paste into Discord if they do not."""
+
+    def __init__(self, report: dict, parent: QWidget | None = None,
+                 intro: str = RUN_INTRO):
+        super().__init__("Logitech G HUB can't be reached", parent)
+        self._report = report
+        self._thread = None
+        self._worker = None
+        self._copy, self._again, _ = self._build_sheet(
+            intro, _TAIL, ("Copy report", self._on_copy, False),
+            ("Check again", self._check_again, False),
+            ("Close", self.accept, True))
+        self._hold(self._copy, "Copied")
+        self._hold(self._again, "Checking...")
         self._render()
 
     def _render(self):
@@ -296,13 +489,14 @@ class LghubHelpDialog(FramelessDialog):
         found = [f for f in found if f["level"] != "ok"] or found
         if not found:
             found = [{
-                "level": "fail", "title": "Could not connect to G HUB",
+                "level": "fail", "title": "The connection to G HUB failed",
                 "detail": "",
-                "steps": ["Quit G HUB from the system tray and start it "
+                "steps": ["Quit G HUB next to the clock and start it "
                           "again.", "Restart the PC."],
             }]
         rows = check.checks(self._report) if self._report else []
-        self._view.set_findings(found, rows)
+        self._sheet.set_findings(found, rows)
+        self._fit_sheet()
 
     def _on_copy(self):
         if not self._report:

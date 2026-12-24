@@ -261,6 +261,29 @@ def keep_old_logs(lines=None) -> int:
     return took
 
 
+def write_csv(path: str) -> None:
+    """The whole run history as a table. Raises OSError."""
+    import csv
+    import datetime
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["timestamp", "result", "duration_seconds",
+                    "team", "mode", "floors", "gifts", "run"])
+        for r in load_runs():
+            ts = r.get("ts", 0)
+            floors = "; ".join(
+                f"F{fl.get('floor')}:{fl.get('pack')}="
+                f"{int(round(fl.get('duration', 0) or 0))}s"
+                for fl in (r.get("floors") or []))
+            gifts = "; ".join(str(g.get("name", "")) + gift_badge(g, sep="")
+                              for g in (r.get("gifts") or []))
+            w.writerow([datetime.datetime.fromtimestamp(ts).isoformat() if ts else "",
+                        result_text(r).lower(),
+                        int(round(r.get("duration", 0) or 0)),
+                        r.get("team", ""), r.get("mode", "mirror"),
+                        floors, gifts, r.get("run", "")])
+
+
 def result_text(run: dict) -> str:
     """How a run ended, in words."""
     if run.get("forfeited"):

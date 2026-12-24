@@ -158,7 +158,7 @@ def test_a_log_that_cannot_be_read_says_so():
     from tests.conftest import destroy
     from gui_v2.logs_page import RunLogDialog
     dlg = RunLogDialog("Burn  ·  Failed", "")
-    assert dlg.view.toPlainText() == "This run's log could not be read."
+    assert dlg.view.toPlainText() == "This run's log can't be read."
     assert not dlg.save.isEnabled()
     destroy(dlg)
 

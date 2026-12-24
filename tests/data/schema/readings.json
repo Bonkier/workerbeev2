@@ -1,0 +1,469 @@
+{
+ "menu": {
+  "screen": null,
+  "menu": [
+   "menu",
+   [
+    1473,
+    982
+   ]
+  ]
+ },
+ "drive": {
+  "screen": null,
+  "menu": [
+   "drive",
+   [
+    662,
+    474
+   ]
+  ]
+ },
+ "lobby": {
+  "screen": "lobby",
+  "paused": null,
+  "standing": {
+   "lv": 5,
+   "have": 20,
+   "need": 100,
+   "week": 520,
+   "of": 1000
+  }
+ },
+ "lobby_open": {
+  "screen": "lobby",
+  "paused": 40,
+  "standing": {
+   "lv": 10,
+   "have": 0,
+   "need": 100,
+   "week": 1000,
+   "of": 1000
+  }
+ },
+ "start_team": {
+  "screen": "start_team",
+  "start": {
+   "costs": [
+    2,
+    1,
+    4,
+    4
+   ],
+   "teams": 3,
+   "egos": 1,
+   "spare": 3
+  }
+ },
+ "map1": {
+  "screen": "map",
+  "board": {
+   "die": null,
+   "rolls": 5,
+   "bonus": 0,
+   "level": 35,
+   "power": 110
+  },
+  "schema": 1,
+  "grid": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    -1
+   ],
+   [
+    1,
+    0
+   ]
+  ]
+ },
+ "map1_die": {
+  "screen": "map",
+  "board": {
+   "die": 1,
+   "rolls": 4,
+   "bonus": 0,
+   "level": 35,
+   "power": 110
+  },
+  "schema": 1,
+  "grid": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    -1
+   ],
+   [
+    1,
+    0
+   ]
+  ]
+ },
+ "map2": {
+  "screen": "map",
+  "board": {
+   "die": null,
+   "rolls": 4,
+   "bonus": 0,
+   "level": 36,
+   "power": 143
+  },
+  "schema": 1,
+  "grid": [
+   [
+    0,
+    0
+   ],
+   [
+    -1,
+    -1
+   ],
+   [
+    -1,
+    0
+   ],
+   [
+    0,
+    -1
+   ]
+  ]
+ },
+ "map2_die": {
+  "screen": "map",
+  "board": {
+   "die": 3,
+   "rolls": 3,
+   "bonus": 0,
+   "level": 36,
+   "power": 143
+  },
+  "schema": 1,
+  "grid": [
+   [
+    0,
+    0
+   ],
+   [
+    -1,
+    -2
+   ],
+   [
+    -1,
+    -1
+   ],
+   [
+    -1,
+    0
+   ],
+   [
+    0,
+    -2
+   ],
+   [
+    0,
+    -1
+   ]
+  ]
+ },
+ "map_schema2": {
+  "screen": "map",
+  "board": {
+   "die": null,
+   "rolls": 5,
+   "bonus": 1,
+   "level": 43,
+   "power": 268
+  },
+  "schema": 2,
+  "grid": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    -1
+   ],
+   [
+    0,
+    1
+   ]
+  ]
+ },
+ "panel": {
+  "screen": "node_panel",
+  "kind": "sword",
+  "advice": [
+   "easy",
+   80
+  ],
+  "enemy": 30
+ },
+ "panel_boss": {
+  "screen": "node_panel",
+  "kind": "boss",
+  "advice": [
+   "hard",
+   1120
+  ],
+  "enemy": 60
+ },
+ "panel_retry": {
+  "screen": "panel_retry"
+ },
+ "team": {
+  "screen": "team",
+  "roster": [
+   null,
+   null,
+   [
+    2,
+    "field"
+   ],
+   null,
+   null,
+   null,
+   [
+    1,
+    "field"
+   ],
+   null,
+   null,
+   [
+    4,
+    "field"
+   ],
+   null,
+   [
+    4,
+    "field"
+   ]
+  ]
+ },
+ "fight": {
+  "screen": "fight",
+  "health": [
+   [
+    718,
+    718
+   ],
+   [
+    528,
+    528
+   ]
+  ],
+  "strip": [
+   4,
+   [
+    [
+     0,
+     3.3,
+     [
+      "short",
+      "short",
+      "none",
+      "none"
+     ]
+    ],
+    [
+     1,
+     1.7,
+     [
+      "short",
+      "none",
+      "none",
+      "none"
+     ]
+    ],
+    [
+     2,
+     2.9,
+     [
+      "short",
+      "none",
+      "none",
+      "none"
+     ]
+    ],
+    [
+     3,
+     3.0,
+     [
+      "short",
+      "none",
+      "none",
+      "none"
+     ]
+    ]
+   ]
+  ]
+ },
+ "success": {
+  "screen": "success"
+ },
+ "report": {
+  "screen": "report",
+  "failed": null
+ },
+ "report_failed": {
+  "screen": "report",
+  "failed": 2
+ },
+ "pack_choice": {
+  "screen": "pack_choice",
+  "packs": [
+   {
+    "tier": 2,
+    "ids": 2,
+    "egos": 0,
+    "mine": 0
+   },
+   {
+    "tier": 1,
+    "ids": 2,
+    "egos": 0,
+    "mine": 3
+   },
+   {
+    "tier": 1,
+    "ids": 1,
+    "egos": 1,
+    "mine": 0
+   }
+  ],
+  "room": [
+   {
+    "tier": 1,
+    "ids": 1,
+    "egos": 1,
+    "mine": 1
+   },
+   {
+    "tier": 2,
+    "ids": 2,
+    "egos": 0,
+    "mine": 1
+   },
+   {
+    "tier": 2,
+    "ids": 2,
+    "egos": 0,
+    "mine": 1
+   }
+  ],
+  "left": null
+ },
+ "cards": {
+  "screen": "cards",
+  "cards": [
+   {
+    "x": 459,
+    "ego": false,
+    "sw": {
+     "left": "team",
+     "own": true,
+     "n": 1,
+     "on": "left"
+    }
+   },
+   {
+    "x": 710,
+    "ego": false,
+    "sw": {
+     "left": "team",
+     "own": true,
+     "n": 1,
+     "on": "left"
+    }
+   },
+   {
+    "x": 960,
+    "ego": false,
+    "sw": {
+     "left": "team",
+     "own": true,
+     "n": 1,
+     "on": "left"
+    }
+   },
+   {
+    "x": 1239,
+    "ego": true,
+    "sw": null
+   },
+   {
+    "x": 1489,
+    "ego": true,
+    "sw": null
+   }
+  ],
+  "picks": {
+   "id": [
+    0,
+    1
+   ],
+   "ego": [
+    0,
+    1
+   ]
+  },
+  "craft": [
+   178,
+   178
+  ],
+  "slivers": 0,
+  "left": [
+   2,
+   3
+  ],
+  "full": [
+   true,
+   true,
+   true,
+   false,
+   false
+  ],
+  "select": []
+ },
+ "popup_menu": {
+  "screen": "popup_menu"
+ },
+ "popup_forfeit": {
+  "screen": "popup_forfeit"
+ },
+ "result_forfeited": {
+  "screen": "result",
+  "result": {
+   "won": false,
+   "progress": [
+    4,
+    5
+   ],
+   "fights": 24,
+   "exp": 0,
+   "week": 1000
+  }
+ },
+ "result_won": {
+  "screen": "result",
+  "result": {
+   "won": true,
+   "progress": [
+    5,
+    5
+   ],
+   "fights": 25,
+   "exp": 362,
+   "week": 882
+  }
+ },
+ "popup_closed": {
+  "screen": "popup_closed"
+ }
+}

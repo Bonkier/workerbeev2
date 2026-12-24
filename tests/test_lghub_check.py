@@ -79,7 +79,7 @@ def test_not_installed_stops_at_the_one_finding():
                 running={n: False for n in L._PROCESSES})
     fs = L.findings(r)
     assert len(fs) == 1
-    assert "not installed" in fs[0]["title"]
+    assert "isn't installed" in fs[0]["title"]
     assert fs[0]["steps"]
 
 
@@ -93,7 +93,7 @@ def test_wrong_version_fails_when_refused_and_warns_when_connected():
 def test_agent_not_running():
     r = _failed(running={"lghub.exe": False, "lghub_agent.exe": False,
                          "lghub_updater.exe": True})
-    assert "not running" in _titles(r)
+    assert "isn't running" in _titles(r)
 
 
 def test_right_app_over_a_newer_driver_is_named_as_the_cause():
@@ -306,7 +306,7 @@ def test_a_name_the_bridge_does_not_recognise_is_named_as_the_cause():
                 hid_devices={"mouse": "ok", "keyboard": "ok"})
     fs = L.findings(r)
     assert [f["level"] for f in fs] == ["fail"]
-    assert 'listed as "Logi G HUB"' in fs[0]["title"]
+    assert 'lists G HUB under another name: "Logi G HUB"' in fs[0]["title"]
     steps = " ".join(fs[0]["steps"])
     folder, _sep, key = _KEY.rpartition("\\")
     assert "regedit" in steps and folder in steps and key in steps
@@ -326,7 +326,7 @@ def test_a_stale_entry_read_first_is_named_as_the_cause():
                            _entry("Logitech G HUB", where="this user")])
     fs = L.findings(r)
     assert fs[0]["level"] == "fail"
-    assert "reading another G HUB entry" in fs[0]["title"]
+    assert "Another G HUB entry is in the way" in fs[0]["title"]
     assert "2025.3.1" in fs[0]["title"]
     assert 'bridge reads  : "Logitech G HUB" v2025.3.1 -> fail' in (
         L.format_report(r))
@@ -336,19 +336,19 @@ def test_a_really_newer_g_hub_is_still_reported_as_the_wrong_version():
     r = _failed(version="2025.3.1", exe_version="2025.3.1",
                 uninstall=[_entry("Logitech G HUB", "2025.3.1")])
     titles = _titles(r)
-    assert "G HUB is v2025.3.1, but WorkerBee needs" in titles
-    assert "reading another" not in titles
+    assert "G HUB is v2025.3.1, but it has to be v" in titles
+    assert "Another G HUB entry" not in titles
 
 
 def test_no_installed_programs_entry_is_named_as_the_cause():
     r = _failed(uninstall=[_entry("Logitech Options+", "1.80.0")])
-    assert "not in the Windows list of installed programs" in _titles(r)
+    assert "isn't in the Windows list of installed programs" in _titles(r)
 
 
 def test_a_refusal_the_list_does_not_explain_says_so():
     r = _failed(uninstall=[_entry("Logitech G HUB")])
     fs = L.findings(r)
-    assert "its entry looks right" in fs[0]["title"]
+    assert "the reason is unclear" in fs[0]["title"]
     assert any("Copy report" in s for s in fs[0]["steps"])
 
 
@@ -373,7 +373,7 @@ def test_a_disabled_hid_child_is_found():
                  uninstall=[_entry("Logitech G HUB")])
     fs = L.findings(r)
     assert fs[0]["level"] == "fail"
-    assert "HID mouse is not active" in fs[0]["title"]
+    assert "HID mouse isn't active" in fs[0]["title"]
     assert any("Enable device" in s for s in fs[0]["steps"])
     assert "hid devices   : mouse stopped, keyboard ok" in L.format_report(r)
 
@@ -385,7 +385,7 @@ def test_a_driver_that_does_not_answer_with_all_devices_active():
                  hid_devices={"mouse": "ok", "keyboard": "ok"},
                  uninstall=[_entry("Logitech G HUB")])
     fs = L.findings(r)
-    assert "driver did not answer" in fs[0]["title"]
+    assert "driver didn't answer" in fs[0]["title"]
     assert any("another" in s.lower() or "other tool" in s.lower()
                for s in fs[0]["steps"])
 
@@ -428,7 +428,7 @@ def test_the_bridges_own_reading_outranks_the_plain_one():
              "where": "this user", "key": "old", "ok": False}
     r = _failed(uninstall=plain, bridge_view=stale)
     assert L.bridge_reads(r) is stale
-    assert "reading another G HUB entry" in _titles(r)
+    assert "Another G HUB entry is in the way" in _titles(r)
     text = L.format_report(r)
     assert 'bridge reads  : "Logitech G HUB" v2025.3.1 -> fail' in text
     assert "plain Python" not in text

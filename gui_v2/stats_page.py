@@ -8,13 +8,12 @@ of its floors, expandable to the packs chosen and each floor's clear time,
 and with its own log a click away) and "Overall stats" (per floor, the packs
 ranked by fastest average clear time)."""
 
-import csv
 import datetime as _dt
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt
 from PySide6.QtWidgets import (
-    QFileDialog, QHBoxLayout, QLabel, QMessageBox, QScrollArea, QSizePolicy,
-    QToolButton, QToolTip, QVBoxLayout, QWidget,
+    QHBoxLayout, QLabel, QMessageBox, QScrollArea, QSizePolicy, QToolButton,
+    QToolTip, QVBoxLayout, QWidget,
 )
 
 
@@ -110,6 +109,7 @@ def _gift_icon_path(name: str) -> str:
     except Exception:
         return ""
 from .copy import STATS_HISTORY_EMPTY, STATS_PACKS_EMPTY
+from .file_windows import save_as
 from .theme import Colors, Sizing
 from .widgets import (
     AnimatedStack, Card, ElidedLabel, GhostButton, HRule, IconlessTabBar,
@@ -329,40 +329,14 @@ class StatsPage(QWidget):
 
     # --- export ----------------------------------------------------
     def _export_csv(self):
-        runs = stats.load_runs()
-        if not runs:
+        if not stats.load_runs():
             return
         default = f"workerbee_runs_{_dt.date.today().isoformat()}.csv"
-        path, _ = QFileDialog.getSaveFileName(
-            self, "Export run history", default, "CSV files (*.csv)")
+        path = save_as(self, "Export run history", default, "CSV files (*.csv)")
         if not path:
             return
         try:
-            with open(path, "w", newline="", encoding="utf-8") as f:
-                w = csv.writer(f)
-                w.writerow(["timestamp", "result", "duration_seconds",
-                            "team", "mode", "floors", "gifts", "run"])
-                for r in runs:
-                    ts = r.get("ts", 0)
-                    when = (_dt.datetime.fromtimestamp(ts).isoformat()
-                            if ts else "")
-                    floors = "; ".join(
-                        f"F{f.get('floor')}:{f.get('pack')}="
-                        f"{int(round(f.get('duration', 0) or 0))}s"
-                        for f in (r.get("floors") or []))
-                    gifts = "; ".join(
-                        str(g.get("name", "")) + stats.gift_badge(g, sep="")
-                        for g in (r.get("gifts") or []))
-                    w.writerow([
-                        when,
-                        stats.result_text(r).lower(),
-                        int(round(r.get("duration", 0) or 0)),
-                        r.get("team", ""),
-                        r.get("mode", "mirror"),
-                        floors,
-                        gifts,
-                        r.get("run", ""),
-                    ])
+            stats.write_csv(path)
         except OSError:
             pass
 
@@ -370,8 +344,8 @@ class StatsPage(QWidget):
     def _clear_stats(self):
         resp = QMessageBox.question(
             self, "Clear stats",
-            "Delete all recorded run history, stats and run logs? "
-            "This cannot be undone.",
+            "Forget all runs, with their stats and logs? There's no way to "
+            "bring them back.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -713,7 +687,7 @@ class _HistoryRow(QWidget):
             self._log_btn = QToolButton(top)
             self._log_btn.setObjectName("expander")
             self._log_btn.setText("log")
-            self._log_btn.setToolTip("This run's own log")
+            self._log_btn.setToolTip("Everything that happened in this run, step by step.")
             self._log_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             self._log_btn.setStyleSheet("QToolButton { border: none; }")
             self._log_btn.clicked.connect(self._open_log)

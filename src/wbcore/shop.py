@@ -562,9 +562,10 @@ def _close_gift_window() -> bool:
     did not come up."""
     if not loc.button("Confirm", wait=1.0):
         return False
+    time.sleep(0.2)                         # it takes no key while it swings in
 
     def gone():
-        if wait_while_condition(lambda: now.button("Confirm"), interval=0.1, timer=0.5):
+        if wait_while_condition(lambda: now.button("Confirm"), interval=0.1, timer=0.25):
             return True
         gui.press("space")
         return wait_while_condition(lambda: now.button("Confirm"), interval=0.1, timer=1.5)
@@ -573,8 +574,11 @@ def _close_gift_window() -> bool:
 
 
 def fuse_selected():
-    """Fuse the gifts chosen in the menu and take what they become."""
+    """Fuse the gifts chosen in the menu and take what they become. By the
+    button and not by its key: the info box of a gift that is fused away
+    under the pointer stays up and covers others."""
     wait_while_condition(lambda: not now.button("Confirm.2"), lambda: win_click(1197, 876) if now.button("fuse") else None, timer=1.5)
+    time.sleep(0.1)                         # the question takes no key at once
     wait_while_condition(lambda: now.button("Confirm.2") and not now.button("connecting"),
                          lambda: gui.press("space"), interval=0.4, timer=3)
     connection()
@@ -825,33 +829,61 @@ def late_gift_scan():
         tele.late_gifts(items, job["at"])
 
 
-def _sell_chosen():
-    """Sell the gift just clicked in the sell menu and close the menu."""
+def _sell_chosen(close=True):
+    """Sell the gift just clicked in the sell menu and close the menu. The
+    question takes no key while it swings in, the menu none before it has
+    swung out."""
     time.sleep(0.2)
-    wait_while_condition(lambda: not now.button("Confirm_retry.0"), lambda: gui.press("space"), timer=1.5)
-    wait_while_condition(lambda: not now.button("connecting"), lambda: gui.press("space"), timer=1.5)
+    if wait_while_condition(lambda: not now.button("Confirm_retry.0"), lambda: gui.press("space"), timer=1.5):
+        time.sleep(0.2)
+    wait_while_condition(lambda: not now.button("connecting"), lambda: gui.press("space"),
+                         interval=0.35, timer=1.5)
     connection()
-    close_panel()
+    wait_while_condition(lambda: now.button("Confirm_retry.0"), timer=0.6)
+    if close:
+        time.sleep(0.2)
+        close_panel()
 
 
-def search_sell(reg, tiers=(2, 1, 3, 4)):
-    coords = inventory_check(reg, 0, market_mode="sell")[0]
-    # T4 last: it is premium fusion fuel (15 points). T2 leads so each sell
-    # pass (a full shelf rescan) recovers decent value without burning the
-    # cheap T1 fusion fuel or the mid fuel first.
-    for i in tiers:
-        if coords[i] != []:
-            win_click(coords[i][0][:2])
-            _sell_chosen()
-            return True
-    return False
+# What a gift brings at most when it is sold, by tier (80 to 136 seen).
+_SALE_MOST = {1: 110, 2: 140, 3: 180, 4: 260}
+
+
+def search_sell(reg, tiers=(2, 1, 3, 4), more=None):
+    """Sell the first gift of `tiers` in `reg` and close the menu. While
+    more(tier) holds for the gift just taken, the next one goes in the same
+    visit. How many went, and whether the menu is still open: nothing (more)
+    to sell in `reg`."""
+    sold = 0
+    while True:
+        coords = inventory_check(reg, 0, market_mode="sell")[0]
+        # T4 last: it is premium fusion fuel (15 points). T2 leads so each sell
+        # pass (a full shelf rescan) recovers decent value without burning the
+        # cheap T1 fusion fuel or the mid fuel first.
+        tier = next((i for i in tiers if coords[i] != []), None)
+        if tier is None:
+            return sold, True
+        sold += 1
+        again = more is not None and more(tier)
+        win_click(coords[tier][0][:2])
+        _sell_chosen(close=not again)
+        if not again:
+            return sold, False
+        _shelf_ready()
 
 def sell(gifts, tiers=(2, 1, 3, 4), limit=None):
-    """Sell a gift per pass until the cost reaches the sum of `gifts`:
-    of `tiers` only, in that order, and `limit` gifts at most. True when
-    the cost got there."""
+    """Sell gifts until the cost reaches the sum of `gifts`: of `tiers`
+    only, in that order, and `limit` gifts at most. True when the cost got
+    there. A visit of the menu goes on while the cost cannot be there yet."""
     money = None
     sold = 0
+    most = {}
+
+    def more(tier):
+        most["cost"] += _SALE_MOST[tier]
+        most["sold"] += 1
+        return most["cost"] < sum(gifts.values()) and (limit is None or most["sold"] < limit)
+
     while True:
         update_money = balance()
         if money is not None and update_money == money:
@@ -863,23 +895,23 @@ def sell(gifts, tiers=(2, 1, 3, 4), limit=None):
                 return False
             Action(p.SUPER, click=(600, 585), ver="sell").execute(click)
             _shelf_ready()
-            found_flag = False
-            if search_sell((920, 295, 790, 345), tiers):
-                found_flag = True
-            elif now_rgb.button("scroll", "scroll_full"):
+            most.update(cost=money, sold=sold)
+            found, still_open = search_sell((920, 295, 790, 345), tiers, more)
+            if still_open and now_rgb.button("scroll", "scroll_full"):
                 _scroll_shelf()
                 adj = 0
                 hook_x = random.choice([1088, 1226, 1364, 1501])
                 while not now_rgb.button("scroll") and now_rgb.button("scroll", "scroll_full"):
-                    if search_sell((920, 585, 790, 165), tiers):
-                        found_flag = True
+                    more_found, still_open = search_sell((920, 585, 790, 165), tiers)
+                    if not still_open:
+                        found += more_found
                         break
                     browse(hook_x, step=-165, adj=adj)
                     ck = LocateRGB.locate(PTH["height_ck"], region=(920, 585, 790, 165))
                     adj = 618 - gui.center(ck)[1] if ck else 0
-            
-            if found_flag:
-                sold += 1
+
+            if not still_open:
+                sold += found
                 continue
 
             close_panel()
@@ -1009,6 +1041,7 @@ def conf_gift() -> bool:
     """Buy the gift just clicked on the buy shelf and take it. False when
     no purchase window came up."""
     try:
+        # By the button: Space closes this window without buying.
         if not Action("purchase", ver="connecting").execute(click(wait=3)):
             return False
         connection()
@@ -1114,6 +1147,7 @@ def revive_idiots():
         Action("no_hp", ver="select").execute(click_rgb)
         Action("select", ver="connecting").execute(click)
         connection()
+        p.DEAD -= 1
         ClickAction((1545, 500), ver="return").execute(click)
         time.sleep(0.2)
     Action("return", ver=p.SUPER).execute(click)
@@ -1138,10 +1172,11 @@ def heal_all():
 def leave():
     """Out of the shop through its Leave window."""
     ClickAction((1705, 967), ver="ConfirmInvert").execute(click)
+    wait_still(REG["ConfirmInvert"], timer=0.7, looks=1)    # it takes no key while it swings in
     for _ in range(3):
         wait_while_condition(lambda: now.button("ConfirmInvert"),
                              lambda: gui.press("space"), interval=0.5, timer=5)
-        if wait_while_condition(lambda: now.button(p.SUPER), interval=0.1, timer=2):
+        if wait_while_condition(lambda: now.button(p.SUPER), interval=0.05, timer=2):
             return
 
 
@@ -1189,6 +1224,7 @@ _SKILL_REPLACE_CANCEL = (784, 813)
 # What each swap costs, and where the menu draws the arrow between its two
 # skills.
 _SKILL_REPLACE_COST = {"1>2": 45, "2>3": 75, "1>3": 120}
+_SKILL_REPLACE_HEADS = (250, 255, 1400, 95)
 _SKILL_REPLACE_ARROWS = {"1>2": (447, 520, 40, 30),
                          "2>3": (937, 520, 40, 30),
                          "1>3": (1425, 520, 40, 30)}
@@ -1323,11 +1359,8 @@ def _wait_for_skill_replace_menu(timeout_s: float = 5.0) -> bool:
     """Block until the swap menu is visible or `timeout_s` elapses."""
     if _SKILL_REPLACE_MENU not in PTH:
         return False
-    for _ in range(max(1, int(timeout_s / 0.1))):
-        if _skill_replace_menu_up():
-            return True
-        time.sleep(0.1)
-    return False
+    return wait_while_condition(lambda: not _skill_replace_menu_up(), interval=0.05,
+                                timer=timeout_s)
 
 
 def _skill_replace_menu_up() -> bool:
@@ -1338,11 +1371,7 @@ def _skill_replace_menu_up() -> bool:
 
 
 def _skill_replace_menu_closed(timeout_s: float) -> bool:
-    for _ in range(max(1, int(timeout_s / 0.1))):
-        if not _skill_replace_menu_up():
-            return True
-        time.sleep(0.1)
-    return False
+    return wait_while_condition(_skill_replace_menu_up, interval=0.05, timer=timeout_s)
 
 
 def _swap_lit(key: str) -> bool:
@@ -1360,14 +1389,19 @@ def _swaps_offered() -> set:
     the menu is still fading in when its title matches. Empty when none
     ever lights."""
     last = set()
-    for turn in range(7):
+    for turn in range(15):
         if turn:
-            time.sleep(0.2)
+            time.sleep(0.08)
         seen = {key for key in _SKILL_REPLACE_ARROWS if _swap_lit(key)}
         if seen and seen == last:
             break
         last = seen
     return last
+
+
+def _swap_priced(swap_tpl) -> bool:
+    """Whether the menu shows its first page, a price above every swap."""
+    return bool(LocateGray.check(PTH[swap_tpl], region=_SKILL_REPLACE_HEADS, wait=False))
 
 
 def _press_swap(sinner_name, key):
@@ -1383,13 +1417,17 @@ def _press_swap(sinner_name, key):
                 break
             logging.info("Skill replace: %s %s menu still visible; retry %d/2.",
                          sinner_name, key, attempt)
-        if swap_tpl not in PTH or not tap_center(
-                swap_tpl, tsize=(46, 22), wait=2 if attempt else 3):
+        # The second question has no price headings any more.
+        asked = bool(confirms) and not _swap_priced(swap_tpl)
+        if not asked and (swap_tpl not in PTH or not tap_center(
+                swap_tpl, tsize=(46, 22), wait=2 if attempt else 3)):
             logging.warning("Skill replace: %s %s button not visible inside "
                             "the menu.", sinner_name, key)
             break
-        for n in range(2):
-            time.sleep(0.4 if n else 0.3)
+        for n in range(int(asked), 2):
+            if n and not asked:
+                wait_while_condition(lambda: _swap_priced(swap_tpl), interval=0.05,
+                                     timer=0.6)
             if not tap_center("packconfirm", tsize=(60, 22), wait=3):
                 if not attempt:
                     logging.warning("Skill replace: confirm %d/2 not found "
@@ -1401,12 +1439,11 @@ def _press_swap(sinner_name, key):
     return True if confirms else None
 
 
-def _swap_not_made(sinner_name, key, funds, pressed=False):
+def _swap_not_made(sinner_name, key, funds):
     """A swap on the list the game would not make. With its price in hand
     it is the identity (no Skill 3 yet, or no copy of the skill left): it
     is not tried again until another swap changes the skills. Short of the
-    price it stays on the list for the next shop. A swap that was `pressed`
-    and still would not go is pictured."""
+    price it stays on the list for the next shop."""
     price = _SKILL_REPLACE_COST[key]
     if funds is None or funds < price:
         logging.info("Skill replace: %s %s is not on offer with %s cost (it "
@@ -1417,10 +1454,6 @@ def _swap_not_made(sinner_name, key, funds, pressed=False):
         logging.warning("Skill replace: Confirm stays grey for %s %s with %d "
                         "cost, so the game refuses it for this identity; not "
                         "tried again this run.", sinner_name, key, funds)
-    if pressed:
-        dump_template_diag("skill_swap", "packconfirm", "Cancel",
-                           _SKILL_REPLACE_MENU, _SKILL_REPLACE_SWAPS_PTH[key],
-                           note="%s %s: Confirm never took" % (sinner_name, key))
 
 
 def _cancel_swap_menu(sinner_name) -> bool:
@@ -1438,30 +1471,33 @@ def _cancel_swap_menu(sinner_name) -> bool:
     return False
 
 
-def _swap_from_menu(sinner_name, keys, funds):
+def _swap_from_menu(sinner_name, keys):
     """With the menu open: make the first swap of the list the game offers,
     and close the menu when it offers none of them. Returns the swap made,
-    or None."""
-    offered = _swaps_offered()
+    or None, and the ones before it the game would not make."""
+    offered, refused = _swaps_offered(), []
     if not offered:
         # Nothing reads as lit: the cost covers none, or the colours are
         # off on this display. The first pick is put to the test.
         keys = keys[:1]
     for i, key in enumerate(keys):
         if offered and key not in offered:
-            _swap_not_made(sinner_name, key, funds)
+            refused.append(key)
             continue
         if i:
             logging.info("Skill replace: %s takes %s, the next on the list.",
                          sinner_name, key)
         made = _press_swap(sinner_name, key)
         if made:
-            return key
+            return key, refused
         if made is None:
-            return None
-        _swap_not_made(sinner_name, key, funds, pressed=True)
+            return None, refused
+        refused.append(key)
+        dump_template_diag("skill_swap", "packconfirm", "Cancel",
+                           _SKILL_REPLACE_MENU, _SKILL_REPLACE_SWAPS_PTH[key],
+                           note="%s %s: Confirm never took" % (sinner_name, key))
     _cancel_swap_menu(sinner_name)
-    return None
+    return None, refused
 
 
 def do_skill_replace():
@@ -1501,10 +1537,6 @@ def do_skill_replace():
                 "Skill replace: nothing left on %s's list this run (counts "
                 "used up, 0 or refused); the offer is not opened.", sinner_name)
             continue
-        try:
-            funds = _settled_cost()
-        except RuntimeError:
-            funds = None
 
         # Detected template is the LABEL strip; the button sits ~110px above.
         center_x, center_y = gui.center(box)
@@ -1521,9 +1553,20 @@ def do_skill_replace():
                 sinner_name)
             continue
 
-        chosen = _swap_from_menu(sinner_name, keys, funds)
+        chosen, refused = _swap_from_menu(sinner_name, keys)
         if chosen is None:
+            if refused:
+                try:
+                    funds = _settled_cost()
+                except RuntimeError:
+                    funds = None
+                for key in refused:
+                    _swap_not_made(sinner_name, key, funds)
             continue
+        if refused:
+            logging.info("Skill replace: %s %s is not on offer.", sinner_name,
+                         ", ".join(refused))
+        wait_still(REG["buy_shelf"], timer=0.6, looks=1)    # dark behind the menu
 
         # Commit the swap. It changed the identity's skills, so what the
         # game refused before may be on offer the next time.
@@ -1565,13 +1608,13 @@ def _keyword_checks(keyword):
 
 
 def _open_fuse_menu() -> bool:
-    """Open the fuse menu from the shop screen. A fresh menu lays its
-    keyword dialog over itself within a second."""
+    """Open the fuse menu from the shop screen."""
+    up = lambda: now.button("keywordSel") or now.button("fuse")
     for _ in range(3):
         if loc.button(p.SUPER, wait=1):
             win_click(410, 580)
-            wait_while_condition(lambda: not now.button("keywordSel"), interval=0.1, timer=2.5)
-        if now.button("keywordSel") or now.button("fuse"):
+            wait_while_condition(lambda: not up(), interval=0.05, timer=2.5)
+        if up():
             return True
     return False
 
@@ -1600,18 +1643,26 @@ def _select_fuse_keyword(checks) -> bool:
     """Inside the open fuse menu: pick the `checks` keyword through the
     selector in the middle (confirm_affinity pattern, bounded). True only
     once the dialog has gone and the shelf shows a keyword."""
-    if not now.button("keywordSel"):
-        ClickAction((469, 602), ver="keywordSel").execute(shop_click)
-    win_moveTo(605, 612)
+    _open_keyword_window()
+    if not wait_while_condition(lambda: not now_rgb.button(checks[3], "affinity!"),
+                                interval=0.05, timer=0.3):
+        win_moveTo(605, 612)        # it lights up the keyword it lies on
     for _ in range(8):
         click_rgb.button(checks[3], "affinity!", wait=1.5)
         win_click(1194, 841, tsize=(100, 30))
         wait_while_condition(lambda: now.button("keywordSel"), interval=0.1, timer=1.5)
         if not now.button("keywordSel") and not now.button("notSelected"):
             return True
-        if not now.button("keywordSel"):
-            ClickAction((469, 602), ver="keywordSel").execute(shop_click)
+        _open_keyword_window()
     return False
+
+
+def _open_keyword_window() -> None:
+    """The fuse menu's keyword button. A menu still coming up drops the click,
+    so it is made again after a second."""
+    shut = lambda: not now.button("keywordSel")
+    if shut() and not wait_while_condition(shut, lambda: win_click(469, 602), interval=1, timer=3):
+        ClickAction((469, 602), ver="keywordSel").execute(shop_click)
 
 
 def _open_fuse_keyword(checks):
@@ -1718,9 +1769,16 @@ def _search_fee() -> int:
 
 
 def _refresh_shelf():
-    """Click the shelf refresh and count it for the visit."""
-    win_click(1489, 177, tsize=(180, 53))
-    connection()
+    """Click the shelf refresh and count it for the visit. The new shelf is
+    there as soon as the game has answered; one that looks the same means the
+    click was lost."""
+    for _ in range(2):
+        old = screenshot(region=REG["buy_shelf"])
+        win_click(1489, 177, tsize=(180, 53))
+        connection()
+        if wait_while_condition(lambda: block_change(
+                screenshot(region=REG["buy_shelf"]), old) < 3, interval=0.05, timer=0.6):
+            break
     p.SHELF_REFRESHES = int(getattr(p, "SHELF_REFRESHES", 0) or 0) + 1
 
 
@@ -1732,12 +1790,12 @@ def _keyword_fee() -> int:
 
 def _keyword_refresh(keyword) -> bool:
     """A Keyword Refresh of the shelf set to `keyword`, counted for the
-    visit like a plain one, whose fee it raises. True once the cost has
-    dropped for it."""
+    visit like a plain one, whose fee it raises. True once another shelf
+    hangs there."""
     checks = _keyword_checks(keyword)
     if checks is None:
         return False
-    funds = _settled_cost()
+    old, fee = screenshot(region=REG["buy_shelf"]), _keyword_fee()
     try:
         Action(p.SUPER, click=(1715, 176), ver="keywordRef").execute(shop_click)
     except RuntimeError as exc:
@@ -1755,13 +1813,12 @@ def _keyword_refresh(keyword) -> bool:
         close_panel()
         return False
     connection()
-    left = _settled_cost()
-    if left >= funds:
-        logging.warning("Keyword Refresh: the cost did not drop (%d).", left)
+    wait_still(REG["buy_shelf"], timer=1, looks=1)
+    if block_change(screenshot(region=REG["buy_shelf"]), old) < 3:
+        logging.warning("Keyword Refresh: the shelf is still the same.")
         return False
     p.SHELF_REFRESHES = int(getattr(p, "SHELF_REFRESHES", 0) or 0) + 1
-    logging.info("Keyword Refresh: %s for %d cost, %d left.", keyword,
-                 funds - left, left)
+    logging.info("Keyword Refresh: %s for %d cost.", keyword, fee)
     return True
 
 
@@ -1777,6 +1834,13 @@ def new_shelf(keyword=None) -> bool:
     if p.SWAPS_OPEN and getattr(p, "SKILL_REPLACE_ACTIVE", None):
         do_skill_replace()
     return True
+
+
+def _new_shelf_only() -> bool:
+    """A plain refresh. Whether its fee is all that was spent: a skill swap
+    may have been taken from the new shelf."""
+    swaps = int(getattr(p, "RUN_SKILL_REPLACES", 0) or 0)
+    return new_shelf() and int(getattr(p, "RUN_SKILL_REPLACES", 0) or 0) == swaps
 
 
 def _shelf_gifts(shelf, names) -> dict:
@@ -1977,6 +2041,7 @@ def _buy_fuel(have, names, tier_of, keep=0, paid_for=None, stock=None,
             have[1] = int(have.get(1, 0) or 0) - spare
     got, dud, fails, refreshes, dry, blind = [], [], 0, 0, 0, 0
     late_sale = raise_cost is not None
+    funds = None                    # the cost, while this trip knows it
     while True:
         owed = [n for n in names if n not in got]
         tiers = [tier_of[n] for n in owed]
@@ -1988,7 +2053,7 @@ def _buy_fuel(have, names, tier_of, keep=0, paid_for=None, stock=None,
         if fails >= _BUY_FAILS_CAP:
             return short, got
         try:
-            funds = _settled_cost()
+            funds = _settled_cost() if funds is None else funds
         except RuntimeError:
             return short, got
         shelf = update_shelf()
@@ -2031,6 +2096,7 @@ def _buy_fuel(have, names, tier_of, keep=0, paid_for=None, stock=None,
                 dry = 0
                 logging.info("Market: bought '%s' off the shelf "
                              "(%d cost left).", name, left)
+            funds = left
             continue
         if short is None:
             if (stock is None or not on_sale.get(3)
@@ -2056,6 +2122,7 @@ def _buy_fuel(have, names, tier_of, keep=0, paid_for=None, stock=None,
                 dry = 0
                 logging.info("Market: bought a tier %d %s (%d cost "
                              "left).", tier, why, left)
+            funds = left
             continue
         # Nothing on this shelf for the craft: another shelf, when one is
         # free or the cost may be spent on it.
@@ -2090,6 +2157,7 @@ def _buy_fuel(have, names, tier_of, keep=0, paid_for=None, stock=None,
                 raise_cost(kept(short[0]) + _fuel_cost(deficit) + _search_fee()
                            + _PRICE_MARGIN, spare)
                 have[1] = int(have.get(1, 0) or 0) - spare
+                funds = None
                 continue
             logging.info("Market: '%s' is short %s with %d cost left "
                          "(%d kept back); no more fuel.", short[0], deficit,
@@ -2101,7 +2169,7 @@ def _buy_fuel(have, names, tier_of, keep=0, paid_for=None, stock=None,
         logging.info("Market: nothing for '%s' on the shelf (short "
                      "%s); refresh %d%s.", short[0], deficit, refreshes,
                      " for %d cost" % fee if fee else ", free")
-        new_shelf()
+        funds = funds - fee if _new_shelf_only() else None
 
 
 def _unseen_kept(seen, loose=()) -> list:
@@ -2133,6 +2201,7 @@ def _fuel_pool(loose=()):
     unseen = []
     for look in range(2):
         if look:
+            win_moveTo(605, 612)            # an info box may cover the shelf
             time.sleep(0.5)
         try:
             coords, coords_agg, have = get_inventory()
@@ -2178,9 +2247,9 @@ def _report_unseen(names):
         from .market_catalog import load_market_catalog
         cat = load_market_catalog()
         _diag_once("kept_unseen",
-                   advise="%s was not recognised on the owned gifts shelf, so "
-                          "nothing was fused: it could have gone as fusion "
-                          "fuel." % ", ".join(names),
+                   advise="%s wasn't recognised among the owned gifts, so "
+                          "nothing was fused. It could have been used up by "
+                          "mistake." % ", ".join(names),
                    extra=[(n, (cat.get(n) or {}).get("path"), REG["fuse_shelf"])
                           for n in names],
                    region=REG["fuse_shelf"], gate=_MARKET_CONF,
@@ -2736,8 +2805,20 @@ def _enhance_dialog(levels):
         win_click(733, 876, tsize=(80, 20))
         _enhance_menu_back("esc")
         return 0
-    win_click(1183, 876, tsize=(80, 20))
+    gui.press("space")
+    if not wait_while_condition(lambda: now.button("Confirm.2") and not now.button("connecting"), timer=0.4):
+        win_click(1183, 876, tsize=(80, 20))
     return want if _enhance_menu_back("space") else 0
+
+
+def _uptie_short(name, tier, level, cost) -> bool:
+    """Whether the cost cannot allow the next uptie of a gift at `level`: it
+    is far under the price (a shop's buffs may take some off), or no more
+    than it was when the button was greyed."""
+    if cost is None:
+        return False
+    short = (getattr(p, "UPTIE_SHORT", None) or {}).get((name, level), -1)
+    return cost <= short or cost < 0.8 * uptie_owed(tier, level, level + 1)
 
 
 def _enhance_catalog(targets, sure=False):
@@ -2759,6 +2840,18 @@ def _enhance_catalog(targets, sure=False):
         due = [(n, lv) for n, lv in due if n not in blind]
     if not due:
         return
+    try:
+        cost = _settled_cost()
+    except RuntimeError:
+        cost = None
+    short = [n for n, _lv in due if _uptie_short(
+        n, (cat.get(n) or {}).get("tier"), int(done.get(n, 0)), cost)]
+    if short:
+        logging.info("Market: %d cost is not enough to uptie %s; next shop.",
+                     cost, ", ".join(short))
+        due = [(n, lv) for n, lv in due if n not in short]
+    if not due:
+        return
     ClickAction((250, 581), ver="power").execute(click)
     greyed = None
     try:
@@ -2773,8 +2866,9 @@ def _enhance_catalog(targets, sure=False):
                 level = int(done.get(name, 0))
                 if level >= levels:
                     break
-                price = uptie_owed((cat.get(name) or {}).get("tier"), level, level + 1)
-                if greyed is not None and price >= greyed:
+                tier = (cat.get(name) or {}).get("tier")
+                price = uptie_owed(tier, level, level + 1)
+                if greyed is not None and price >= greyed or _uptie_short(name, tier, level, cost):
                     logging.info("Market: '%s' waits for the next shop, its uptie "
                                  "takes %d.", name, price)
                     break
@@ -2783,14 +2877,21 @@ def _enhance_catalog(targets, sure=False):
                     logging.info("Market: '%s' not on the enhance shelf.", name)
                     break
                 win_click(pos)
-                got = _enhance_dialog(levels - level)
+                want = levels - level
+                if cost is not None and cost < 0.8 * uptie_owed(tier, level, levels):
+                    want = 1
+                got = _enhance_dialog(want)
                 if not got:
                     if got == 0:
                         greyed = price
+                        if cost is not None:
+                            p.UPTIE_SHORT[name, level] = cost
                     logging.info("Market: '%s' uptie did not go through - will "
                                  "retry at the next shop.", name)
                     break
                 done[name] = level + got
+                if cost is not None:
+                    cost -= uptie_owed(tier, level, level + got)
                 logging.info("Market: uptied '%s' by %d (level %d of %d).",
                              name, got, done[name], levels)
                 time.sleep(0.1)
@@ -3002,8 +3103,23 @@ def _swap_turn(_actions=(), _later=()):
     do_skill_replace()
 
 
-_TURNS = {"swap": _swap_turn, "buy": _buy_turn, "fuse": _fuse_turn,
-          "sell": _sell_turn, "enhance": _enhance_turn}
+def _heal_turn(_actions=(), _later=()):
+    """Hollow heals its one sinner of the floor. Any other run revives who is
+    down and heals everybody then; above floor 11 it heals up to three times
+    more."""
+    if p.RUN_SCRIPT == "hollow":
+        from .hollow import shop_visit
+        shop_visit()
+        return
+    if p.DEAD > 0:
+        revive_idiots()
+        heal_all()
+    for _ in range(max(0, min(p.LVL - 11, 3))):
+        heal_all()
+
+
+_TURNS = {"swap": _swap_turn, "heal": _heal_turn, "buy": _buy_turn,
+          "fuse": _fuse_turn, "sell": _sell_turn, "enhance": _enhance_turn}
 
 
 def _take_turn(action, actions, later):
@@ -3022,14 +3138,14 @@ def visit_actions() -> list:
     ones it starts from when none were ever set."""
     actions = p.MARKET_ACTIONS
     if actions is None:
-        actions = RUN_ACTIONS.get(p.RUN_SCRIPT, MARKET_ACTIONS)
+        run = str(p.RUN_SCRIPT or "").partition("_")[0]
+        actions = RUN_ACTIONS.get(run, MARKET_ACTIONS)
     return [a for a in actions if a in _TURNS]
 
 
 def run_market(actions=None):
     """The market of a shop visit, one action after the other; the gifts'
-    tags say what each of them does. shop() heals before it and leaves
-    after it."""
+    tags say what each of them does."""
     actions = visit_actions() if actions is None else list(actions)
     if not isinstance(p.MARKET_GIFTS, dict):
         p.MARKET_GIFTS = {}
@@ -3142,9 +3258,10 @@ def shop():
     p.RUN_SHOP_VISITS = int(getattr(p, "RUN_SHOP_VISITS", 0) or 0) + 1
     logging.info("shop: entry (%s, run shop-count now %d)",
                  p.SUPER, p.RUN_SHOP_VISITS)
-    # A Swap at the head of the list is made before the heal, everything else
-    # after it.
     actions = visit_actions()
+    if not actions:
+        logging.info("Market: no action is set; leaving the shop.")
+    # The swaps and the heal at the head of the list come before the rest.
     swaps = next((i for i, a in enumerate(actions) if a != "swap"), len(actions))
     if swaps:
         _take_turn("swap", actions, actions[swaps:])
@@ -3159,43 +3276,26 @@ def shop():
             )
         ): return False
 
-    # HOLLOW upties its starter gift first on floor 1, heals its own way
-    # (one sinner on floor 1, Faust on floors 4 and 5) and then shops from
-    # its own floor plan.
-    if p.RUN_SCRIPT == "hollow":
-        from .hollow import shop_visit
-        if p.LVL == 1 and "enhance" in actions:
-            _hollow_first_uptie()
-        shop_visit()
-    # Revive/heal on any difficulty - a dead sinner costs every later battle.
-    elif p.DEAD > 0:
-        # SAIKAI runs solo Ryoshu and depends on the other six being down;
-        # both revive and heal are banned.
-        if p.RUN_SCRIPT == "saikai_ryoshu":
-            logging.info("SAIKAI: %d sinner(s) down - skipping revive AND heal "
-                         "(both banned for this run).", p.DEAD)
-        else:
-            revive_idiots()
-            heal_all()
+    # HOLLOW upties its starter gift on floor 1 before anything else costs.
+    if p.RUN_SCRIPT == "hollow" and p.LVL == 1 and "enhance" in actions:
+        _hollow_first_uptie()
+    left = actions[swaps:]
+    # A floor whose market is skipped still heals.
+    market = p.LVL <= 5 + p.EXTREME*11 or not p.SKIP
+    if left[:1] == ["heal"] or (not market and "heal" in left):
+        _take_turn("heal", actions, left[1:])
+        left = left[1:] if left[0] == "heal" else left
 
-    # High-floor extra heals: skip for SAIKAI for the same reason.
-    if p.LVL > 11 and p.RUN_SCRIPT != "saikai_ryoshu":
-        for _ in range(min(p.LVL - 11, 3)):
-            heal_all()
-
-    if p.EXTREME:
+    if p.EXTREME and actions:
         for _ in range(1 + int(p.SUPER == "supershop")):
             buy_skill3()
 
     # Range includes the boss-prep floor (F5 Normal, F16 Extreme). Using `>`
     # excluded those, so SKIP=on would waste the last gear-up chance.
-    if p.LVL <= 5 + p.EXTREME*11 or not p.SKIP:
-        if actions[swaps:]:
-            run_market(actions[swaps:])
-        elif not actions:
-            logging.info("Market: no action is set; leaving the shop.")
+    if market and left:
+        run_market(left)
 
-    if p.EXTREME:
+    if p.EXTREME and actions:
         _refresh_shelf()
         time.sleep(0.1)
         for _ in range(1 + int(p.SUPER == "supershop")):
@@ -3204,7 +3304,8 @@ def shop():
     # End-of-run gift inventory: scan at the run's LAST shop floor (5, 16 on
     # Extreme), once per attempt.
     _last_shop = 5 + p.EXTREME * 11
-    if p.LVL == _last_shop and not getattr(p, "RUN_GIFTS_SCANNED", False):
+    if (actions and p.LVL == _last_shop
+            and not getattr(p, "RUN_GIFTS_SCANNED", False)):
         p.RUN_GIFTS_SCANNED = True
         try:
             scan_run_gifts()

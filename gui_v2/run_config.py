@@ -409,12 +409,13 @@ def _page_flip(md_state):
 
 def _scripted_priority_with_user(scripted_priority, md_state):
     """The user's Packs-tab priority picks ahead of the script's own: a
-    per-floor pick is pinned to its floors and comes first there, a Global
-    pick joins unpinned; the script's packs follow as before."""
+    per-floor pick is pinned to its floors and comes first there, in the
+    floor's order, a Global pick joins unpinned; the script's packs follow
+    as before."""
     user_pri, _avoid = _build_packs(md_state.get("packs", {}),
                                     md_state.get("global_packs", {}))
     packs = list(user_pri[0])
-    pins = {pk: list(fl) for pk, fl in user_pri[1].items()}
+    pins = {pk: dict(fl) for pk, fl in user_pri[1].items()}
     for pk in scripted_priority[0]:
         if pk not in packs:
             packs.append(pk)
@@ -445,8 +446,8 @@ def _scripted_avoid_with_user(scripted_avoid, scripted_priority, md_state):
 
 def _build_packs(packs: dict, global_packs: dict | None = None):
     """Convert the UI's per-floor + Global pack picks into generate_packs_* shapes:
-        priority -> (priority_packs, {pack: floor})
-        avoid    -> (avoid_packs, {pack: floor} (priority), {pack: floor} (avoid))
+        priority -> (priority_packs, {pack: {floor: place in the floor's order}})
+        avoid    -> (avoid_packs, the same places, {pack: [floors]} (avoid))
 
     Per-floor picks pin to their floor; Global picks carry no floor entry, so
     the bot applies them on every eligible floor. A per-floor pick overrides
@@ -462,14 +463,14 @@ def _build_packs(packs: dict, global_packs: dict | None = None):
             continue
         if floor <= 0 or not isinstance(floor_packs, dict):
             continue
-        for pack, state in floor_packs.items():
+        for place, (pack, state) in enumerate(floor_packs.items()):
             if state == "priority":
                 if pack not in pri_packs:
                     pri_packs.append(pack)
                 # Every floor it is set on: a plain pack -> floor map kept
                 # only the last, so a pack avoided on floors 4 and 5 was
                 # still offered (and taken) on floor 4.
-                pri_floor.setdefault(pack, []).append(floor)
+                pri_floor.setdefault(pack, {})[floor] = place
             elif state == "avoid":
                 if pack not in avo_packs:
                     avo_packs.append(pack)
@@ -675,11 +676,26 @@ def slot_start_actions(slot: str) -> list:
 
 def market_actions(md_state: dict) -> list:
     """What this run's shops do, in order: its slot's own list, or the one
-    it starts with while that was never changed. An empty one leaves the
-    shop after the heal."""
+    it starts with while that was never changed. An empty one just leaves
+    the shop."""
     slot = _market_slot_name(md_state)
     saved = _dict(md_state.get("market_actions")).get(slot)
     return clean_actions(saved) if isinstance(saved, list) else slot_start_actions(slot)
+
+
+def _with_heals(saved: dict) -> dict:
+    """Action lists from when every shop healed by itself, after the swaps at
+    the head of the list: Heal goes in there. SAIKAI never healed."""
+    lists = saved.get("market_actions")
+    if saved.get("heal_in_actions") or not isinstance(lists, dict) or not lists:
+        return saved
+    own = {}
+    for slot, actions in lists.items():
+        if slot != "saikai" and isinstance(actions, list) and "heal" not in actions:
+            at = next((i for i, a in enumerate(actions) if a != "swap"), len(actions))
+            actions = [*actions[:at], "heal", *actions[at:]]
+        own[slot] = actions
+    return {**saved, "market_actions": own, "heal_in_actions": True}
 
 
 def upgraded_market(saved: dict) -> dict:
@@ -692,6 +708,7 @@ def upgraded_market(saved: dict) -> dict:
     stay as they are, an empty list too. Every tag but Buy was saved by the
     alphabet and a run with a sheet worked them in the sheet's order, which
     its slot now holds itself."""
+    saved = _with_heals(saved)
     was = _dict(saved.get("market_controls"))
     if "own_keywords" in was:
         return saved

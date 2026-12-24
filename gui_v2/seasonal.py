@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Seasonal dress for the UI.
 
-Halloween runs for the whole of October: WorkerBee becomes EvilBee, the bee
-grows bat wings, the palette goes darker and red, page titles turn EVIL and
-the loading screen gets a graveyard.
-
 JollyBee runs from 1 to 26 December: page titles turn Jolly, its letters
 candy red and white in turn, snow falls behind the pages and builds up along
 the window's edges (snow.py), the bee wears a santa hat and carries a candy
@@ -16,25 +12,17 @@ Only names shown as TITLES change (the brand, page and nav titles, the run
 names); the names of individual settings and of EGO gifts are left alone.
 
 The season comes from the date, so when it ends the app is itself again.
-WORKERBEE_SEASON=halloween or jollybee forces a season on outside its dates
-(for looking at it), and WORKERBEE_SEASON=off forces it off."""
+WORKERBEE_SEASON=jollybee forces it on outside its dates (for looking at it),
+and WORKERBEE_SEASON=off forces it off."""
 
 import datetime
 import html
 import os
 import re
 
-HALLOWEEN = "halloween"
 JOLLYBEE = "jollybee"
 # Each season's first and last day, as (month, day).
-_DATES = ((HALLOWEEN, (10, 1), (10, 31)),
-          (JOLLYBEE, (12, 1), (12, 26)))
-
-# The two fixed colours of the season. The accent swaps to RED; BONE is the
-# white the "Bee" half of the wordmark keeps.
-RED = "#e01e2f"
-BONE = "#f2f2f4"
-BACKGROUND = "#050406"
+_DATES = ((JOLLYBEE, (12, 1), (12, 26)),)
 
 # December: candy-cane red and snow white for the wordmark, the cane and the
 # snow, over a winter night. The accent is left as the user set it.
@@ -62,7 +50,7 @@ def season() -> str:
     env = os.environ.get("WORKERBEE_SEASON", "").strip().lower()
     if env in ("off", "none"):
         return ""
-    if env in (HALLOWEEN, JOLLYBEE):
+    if env == JOLLYBEE:
         return env
     today = datetime.date.today()
     for key, first, last in _DATES:
@@ -112,18 +100,13 @@ def active() -> str:
     return key if key and enabled(key) else ""
 
 
-def is_halloween() -> bool:
-    return active() == HALLOWEEN
-
-
 def is_jollybee() -> bool:
     return active() == JOLLYBEE
 
 
 def brand() -> tuple:
     """The wordmark as (first half, second half)."""
-    return {HALLOWEEN: ("Evil", "Bee"),
-            JOLLYBEE: ("Jolly", "Bee")}.get(active(), ("Worker", "Bee"))
+    return ("Jolly" if is_jollybee() else "Worker", "Bee")
 
 
 def brand_name() -> str:
@@ -131,30 +114,21 @@ def brand_name() -> str:
 
 
 # Longest names first, so "Statistics" is not half-matched as "Stats".
-_EVIL = (
-    ("Mirror Dungeon", "EVIL Dungeon"),
-    ("Luxcavation", "EVILuxcavation"),
-    ("Statistics", "EVIL Statistics"),
-    ("Dashboard", "EVIL Dashboard"),
-    ("Scheduler", "EVIL Scheduler"),
-    ("Stats", "EVIL Statistics"),
-    ("Logs", "EVIL Logs"),
-)
-_JOLLY = (
+_NAMES = {JOLLYBEE: (
     ("Mirror Dungeon", "Jolly Dungeon"),
     ("Luxcavation", "Jolluxcavation"),
+    ("Schemacraft", "Jolly Schemacraft"),
     ("Statistics", "Jolly Statistics"),
     ("Scheduler", "Jolly Scheduler"),
     ("Stats", "Jolly Statistics"),
     ("Ready to grind", "Ready to jolly"),
-)
-_NAMES = {HALLOWEEN: _EVIL, JOLLYBEE: _JOLLY}
+)}
 
 
 def title(text):
-    """A title in its seasonal form: "Mirror Dungeon" -> "EVIL Dungeon" or
-    "Jolly Dungeon", "Start Mirror Dungeon" -> "Start EVIL Dungeon". Text
-    with none of the renamed words in it, and everything out of season, is
+    """A title in its seasonal form: "Mirror Dungeon" -> "Jolly
+    Dungeon", "Start Mirror Dungeon" -> "Start Jolly Dungeon". Text with
+    none of the renamed words in it, and everything out of season, is
     returned unchanged. An all-caps title stays all caps."""
     if not text:
         return text
@@ -169,7 +143,7 @@ def title(text):
 
 
 def plain(text):
-    """title() undone: "Start EVIL Dungeon" -> "Start Mirror Dungeon". The
+    """title() undone: "Start Jolly Dungeon" -> "Start Mirror Dungeon". The
     search bar uses it so a feature is found under its everyday name too."""
     if not text:
         return text
@@ -208,29 +182,9 @@ def markup(text) -> str:
         else html.escape(ch) for i, ch in enumerate(str(text)))
 
 
-# Shown in place of the bee facts on the loading screen. Each is true, and
-# short enough for the subtitle slot (about 32 characters).
-SPOOKY_TIPS = (
-    "Vulture bees feed on dead flesh",
-    "Zombie flies hijack bee brains",
-    "Intruders are entombed in wax",
-    "Undertaker bees haul out corpses",
-    "Honey once embalmed the dead",
-    "Queens are born killing rivals",
-    "Hornets behead bees one by one",
-    "Bees cook hornets alive",
-    "Mad honey brings hallucinations",
-    "A torn-out sting keeps pumping",
-    "Drones are thrown out to die",
-    "Robber bees loot dying hives",
-    "Death's-head moths raid hives",
-    "New queens pipe a war cry",
-    "Starving hives eat their young",
-    "The hive never sleeps",
-)
-
-# December's lines: how a hive gets through the winter. As true and as short
-# as the spooky ones.
+# Shown in place of the bee facts on December's loading screen: how a hive
+# gets through the winter. Each is true, and short enough for the subtitle
+# slot (about 32 characters).
 JOLLY_TIPS = (
     "Bees huddle in a winter cluster",
     "Bees shiver their muscles for heat",
@@ -250,5 +204,4 @@ JOLLY_TIPS = (
 
 def tips(default):
     """The loading screen's lines for the season in effect."""
-    return {HALLOWEEN: SPOOKY_TIPS, JOLLYBEE: JOLLY_TIPS}.get(active(),
-                                                             default)
+    return JOLLY_TIPS if is_jollybee() else default

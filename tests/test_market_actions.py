@@ -77,7 +77,7 @@ def visit(monkeypatch):
 # --- the list ------------------------------------------------------------------
 
 def test_the_usual_order_stands_until_one_is_set(visit):
-    assert S.visit_actions() == ["swap", "buy", "fuse", "sell", "enhance"]
+    assert S.visit_actions() == ["swap", "heal", "buy", "fuse", "sell", "enhance"]
     p.MARKET_ACTIONS = ["enhance", "buy", "dance", "enhance"]
     assert S.visit_actions() == ["enhance", "buy", "enhance"]       # one may stand twice
     p.MARKET_ACTIONS = []
@@ -313,24 +313,104 @@ def shop_door(visit, monkeypatch):
     return log
 
 
-def test_a_swap_that_leads_comes_before_the_heal(shop_door):
+def test_the_swaps_and_the_heal_that_lead_come_first(shop_door):
+    rest = ["buy", "fuse", "sell", "enhance"]
     S.shop()
-    assert shop_door == [("swap", ["buy", "fuse", "sell", "enhance"]), "revive", "heal",
-                         ["buy", "fuse", "sell", "enhance"], "leave"]
+    assert shop_door == [("swap", ["heal"] + rest), ("heal", rest), rest, "leave"]
     shop_door.clear()
     p.MARKET_ACTIONS = ["buy", "swap"]
     p.SWAPS_OPEN = True
     S.shop()
-    assert shop_door == ["revive", "heal", ["buy", "swap"], "leave"]
+    assert shop_door == [["buy", "swap"], "leave"]                   # no heal in it, no heal
     assert p.SWAPS_OPEN is False                                     # until its turn
+    shop_door.clear()
+    p.MARKET_ACTIONS = ["sell", "heal", "buy"]                       # paid by what was sold
+    S.shop()
+    assert shop_door == [["sell", "heal", "buy"], "leave"]
 
 
-def test_no_action_heals_and_leaves(shop_door, caplog):
+def test_no_action_just_leaves(shop_door, caplog, monkeypatch):
+    monkeypatch.setattr(S, "buy_skill3", lambda: shop_door.append("skill 3"))
+    monkeypatch.setattr(S, "_refresh_shelf", lambda: shop_door.append("refresh"))
     p.MARKET_ACTIONS = []
-    with caplog.at_level("INFO"):
-        S.shop()
-    assert shop_door == ["revive", "heal", "leave"]
+    for p.LVL, p.EXTREME in ((1, 0), (5, 0), (12, 1)):               # floor 5 lists the gifts else
+        monkeypatch.setattr(p, "RUN_GIFTS_SCANNED", False, raising=False)
+        shop_door.clear()
+        with caplog.at_level("INFO"):
+            S.shop()
+        assert shop_door == ["leave"], p.LVL
     assert "no action is set; leaving the shop" in caplog.text
+
+
+def test_a_floor_whose_market_is_skipped_still_heals(shop_door, monkeypatch):
+    monkeypatch.setattr(p, "SKIP", True)
+    p.LVL = 7
+    for actions, want in ((None, ("heal", ["buy", "fuse", "sell", "enhance"])),
+                          (["buy", "heal", "sell"], ("heal", ["heal", "sell"]))):
+        shop_door.clear()
+        p.MARKET_ACTIONS = actions
+        S.shop()
+        assert want in shop_door and shop_door[-1] == "leave"
+        assert not [d for d in shop_door if isinstance(d, list)]
+
+
+def test_what_a_heal_does(visit, monkeypatch):
+    import wbcore.hollow as H
+    log = []
+
+    def revive():
+        log.append("revive")
+        p.DEAD = 0
+    monkeypatch.setattr(S, "revive_idiots", revive)
+    monkeypatch.setattr(S, "heal_all", lambda: log.append("heal"))
+    monkeypatch.setattr(H, "shop_visit", lambda: log.append("hollow"))
+
+    def heal(dead, floor=1, run=""):
+        log.clear()
+        p.DEAD, p.LVL, p.RUN_SCRIPT = dead, floor, run
+        S.run_market(["heal"])
+        return list(log)
+    assert heal(2) == ["revive", "heal"]
+    p.LVL = 1
+    log.clear()
+    S.run_market(["heal"])                                           # everybody is up again
+    assert log == [] == heal(0)
+    assert heal(0, 13) == ["heal", "heal"]
+    assert heal(1, 20) == ["revive"] + ["heal"] * 4
+    assert heal(1, run="hollow") == ["hollow"]
+
+
+def test_the_runs_that_start_without_a_heal(monkeypatch):
+    monkeypatch.setattr(p, "MARKET_ACTIONS", None)
+    for run, heals in (("", True), ("hollow", True), ("mao", True), ("saikai_ryoshu", False)):
+        monkeypatch.setattr(p, "RUN_SCRIPT", run)
+        assert ("heal" in S.visit_actions()) is heals, run
+    monkeypatch.setattr(p, "MARKET_ACTIONS", ["heal"])               # but it can be put in
+    assert S.visit_actions() == ["heal"]
+
+
+def test_a_sinner_is_revived_once(visit, monkeypatch):
+    done = []
+
+    def act(what, *a, **k):
+        return types.SimpleNamespace(execute=lambda *_a, **_k: done.append(what))
+    monkeypatch.setattr(S, "ClickAction", act)
+    monkeypatch.setattr(S, "Action", act)
+    monkeypatch.setattr(S, "connection", lambda: None)
+    monkeypatch.setattr(S, "wait_while_condition", lambda *a, **k: True)
+    monkeypatch.setattr(S.time, "sleep", lambda s: None)
+    monkeypatch.setattr(p, "SKIP_SINNER_HEALING", False)
+    monkeypatch.setattr(p, "SUPER", "shop")
+    monkeypatch.setattr(p, "DEAD", 3)
+    visit["funds"] = 250
+    S.revive_idiots()
+    assert done.count("no_hp") == 2 and p.DEAD == 1                  # money for two
+    visit["funds"] = 400
+    S.revive_idiots()
+    assert done.count("no_hp") == 3 and p.DEAD == 0
+    done.clear()
+    S.revive_idiots()
+    assert done == []
 
 
 def test_every_floors_shop_runs_the_list(shop_door):

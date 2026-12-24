@@ -39,6 +39,7 @@ class AutomationController(QObject):
         self._worker: "BotWorker | None" = None
         self._params = None  # wbcore.utils.params, once a run starts
         self._finishing = False  # guards stop_execution against double-fire
+        self._held = False  # paused by its hotkey (Schema mode only)
         # Re-sets pause_event once Limbus regains focus, so the run resumes.
         self._focus_timer = QTimer(self)
         self._focus_timer.setInterval(600)
@@ -102,9 +103,11 @@ class AutomationController(QObject):
             return
         try:
             if self._params.pause_event.is_set():
+                self._held = isinstance(self._worker, SchemaWorker)
                 self._params.pause_event.clear()
                 self.bot_paused.emit()
             else:
+                self._held = False
                 self._params.pause_event.set()
         except Exception:
             pass
@@ -113,6 +116,7 @@ class AutomationController(QObject):
         """Install the threading events the bot's pause/stop logic uses."""
         import wbcore.utils.params as params
         self._params = params
+        self._held = False
         params.pause_event = threading.Event()
         params.pause_event.set()
         params.stop_event = threading.Event()
@@ -130,7 +134,7 @@ class AutomationController(QObject):
             return ""
 
     def _resume_if_focused(self):
-        if self._params is None:
+        if self._params is None or self._held:
             return
         if self._LIMBUS in self._active_window_title():
             try:
@@ -142,7 +146,7 @@ class AutomationController(QObject):
                   count_exp: int = 0, count_thd: int = 0):
         """Spawn the bot worker on a background thread."""
         if self._thread is not None:
-            raise RuntimeError("Bot is already running")
+            raise RuntimeError("A run is on already")
         _ensure_paths()
         self._finishing = False
         self._setup_run_state()
@@ -169,7 +173,7 @@ class AutomationController(QObject):
     def start_convert(self):
         """One-shot Convert Enkephalin worker for the scheduler."""
         if self._thread is not None:
-            raise RuntimeError("Bot is already running")
+            raise RuntimeError("A run is on already")
         _ensure_paths()
         self._finishing = False
         self._setup_run_state()
@@ -177,6 +181,25 @@ class AutomationController(QObject):
 
         self._thread = QThread()
         self._worker = ConvertWorker(controller=self)
+        self._worker.moveToThread(self._thread)
+        self._thread.started.connect(self._worker.run)
+        self._thread.finished.connect(self._cleanup_thread)
+        self.bot_started.emit()
+        self._thread.start()
+
+    def start_schema(self, options: dict, settings: dict):
+        """Schema mode: `options` is the settings section "schema",
+        `settings` the ones every run shares (mouse, movement profile)."""
+        if self._thread is not None:
+            raise RuntimeError("A run is on already")
+        _ensure_paths()
+        self._finishing = False
+        self._setup_run_state()
+        self._focus_timer.start()
+
+        self._thread = QThread()
+        self._worker = SchemaWorker(controller=self, options=options,
+                                    settings=settings)
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._thread.finished.connect(self._cleanup_thread)
@@ -222,8 +245,8 @@ class BotWorker(QObject):
                 warning=self._emit_warning,
             )
         except Exception as exc:
-            import traceback
-            self._emit_warning(f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}")
+            from wbcore.utils.doctor import crashed
+            self._emit_warning(crashed(exc))
         finally:
             # User-stop returns without calling stop_execution; always
             # notify here. The controller's guard handles duplicates.
@@ -252,9 +275,37 @@ class ConvertWorker(QObject):
                 warning=self._emit_warning,
             )
         except Exception as exc:
-            import traceback
-            self._emit_warning(
-                f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}")
+            from wbcore.utils.doctor import crashed
+            self._emit_warning(crashed(exc))
+        finally:
+            QMetaObject.invokeMethod(
+                self._controller, "stop_execution",
+                Qt.ConnectionType.QueuedConnection)
+
+    def _emit_warning(self, msg: str):
+        self._controller.bot_warning.emit(str(msg))
+
+
+class SchemaWorker(QObject):
+    """Plays Schemacraft runs (wbcore.schema.session)."""
+
+    def __init__(self, *, controller: AutomationController, options: dict,
+                 settings: dict):
+        super().__init__()
+        self._controller = controller
+        self._options = options
+        self._settings = settings
+
+    @Slot()
+    def run(self):
+        _ensure_paths()
+        try:
+            from wbcore.schema.session import play_schema
+            play_schema(self._options, self._settings,
+                        app=self._controller, warning=self._emit_warning)
+        except Exception as exc:
+            from wbcore.utils.doctor import crashed
+            self._emit_warning(crashed(exc))
         finally:
             QMetaObject.invokeMethod(
                 self._controller, "stop_execution",

@@ -1,0 +1,12 @@
+Fonts of the WorkerBee window
+
+Jacquard 12, Jacquard 24, Jersey 15, Jersey 25
+Copyright 2023 The Soft Type Project Authors
+https://github.com/scfried/soft-type-jacquard
+https://github.com/scfried/soft-type-jersey
+
+WorkerBee Pixel, WorkerBee Roman, WorkerBee Street, WorkerBee Figures
+Drawn for WorkerBee
+
+All of them are licensed under the SIL Open Font License, Version 1.1:
+https://openfontlicense.org

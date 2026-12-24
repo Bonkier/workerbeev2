@@ -1,4 +1,5 @@
 from .utils.utils import *
+from .utils.utils import _on_known_screen
 import cv2
 from itertools import cycle
 
@@ -13,7 +14,7 @@ from .lux import grind_lux, check_enkephalin
 from .teams import TEAMS, HARD
 from . import starter_gifts
 from .utils import params as p
-from .utils import envcheck
+from .utils import doctor, envcheck
 from .utils import telemetry as tele
 
 
@@ -218,8 +219,8 @@ def _click_keyword_tab(kw, fixed=False):
     shown = "%.2f" % best if best is not None else "unreadable"
     logging.warning("gift search: tab '%s' template best %s (gate 0.85).", kw, shown)
     _diag_once("gifttab_" + kw,
-               advise="the '%s' keyword tab was not recognised (best %s against "
-                      "0.85), so its fixed spot (%d, %d) was clicked instead." % (
+               advise="The '%s' tab in the gift search wasn't recognised (best %s, "
+                      "needed 0.85), so the click went where it should be (%d, %d)." % (
                           kw, shown, x, _GIFT_TAB_Y),
                extra=[(k, gift_catalog.tab_path(k)) for k in _GIFT_TAB_X
                       if gift_catalog.tab_path(k)],
@@ -340,8 +341,8 @@ def gift_search(targets):
     if not _wait_gift_menu(timer=12.0):
         logging.warning("gift search: EGO Gift Search menu not detected; skipping.")
         _diag_once("giftmenu",
-                   advise="the EGO Gift Search menu was not recognised after the "
-                          "starter picks, so the searched gifts were skipped.",
+                   advise="The E.G.O Gift Search didn't show up after the starter "
+                          "gifts, so the run goes on without the searched gifts.",
                    extra=[(n, PTH[n], r) for n, r in (
                        ("giftsearch", _FULL_SCREEN), ("startGift", REG.get("startGift")),
                        ("Confirm", REG.get("Confirm")), ("packconfirm", _FULL_SCREEN))
@@ -382,7 +383,7 @@ def gift_search(targets):
         elif found is False:
             logging.warning("gift search: '%s' not found in the '%s' grid.", name, kw)
             _diag_once("gift_" + "".join(c for c in name if c.isalnum())[:24],
-                       advise="the gift '%s' was not found on the '%s' tab." % (name, kw),
+                       advise="The gift '%s' wasn't found on the '%s' tab." % (name, kw),
                        extra=[(name, info["path"])], region=_GIFT_GRID_REGION,
                        gate=_GIFT_CONF,
                        note="gift '%s' not found on the '%s' tab" % (name, kw))
@@ -531,6 +532,9 @@ def _leave_gift_menu(timer=8.0) -> bool:
             elif now.button("Confirm") or now.button("packconfirm", _FULL_SCREEN):
                 gui.press("enter")
                 pressed = time.time()
+        if pressed and time.time() - pressed >= 1.2:
+            win_moveTo(960, 480)            # a button under the pointer looks different
+            pressed = 0.0
         time.sleep(0.05)
     return False
 
@@ -597,6 +601,17 @@ def select_starting_gift():
     gift_search(targets)
 
 
+def _nothing_known(timer=4.0) -> bool:
+    """The game is in front, and no screen that belongs to a run comes up
+    within `timer` seconds."""
+    if p.LIMBUS_NAME not in gui.getActiveWindowTitle():
+        return False
+    marks = ("loading", "connecting", *start_locations, *end_locations)
+    return not wait_while_condition(
+        lambda: not (_on_known_screen() or any(now.button(k) for k in marks)),
+        interval=0.2, timer=timer)
+
+
 def dungeon_start() -> bool:
     """Walk the start sequence. True on entering the MD, False on permanent
     failure (so main_loop can count it and exit instead of spinning)."""
@@ -609,7 +624,9 @@ def dungeon_start() -> bool:
         Action("enterInvert", ver="connecting"),
         # The dungeon connects before the team screen comes up.
         lambda: wait_while_condition(lambda: now.button("connecting"), interval=0.2, timer=20),
-        lambda: wait_while_condition(lambda: not now.button("ConfirmTeam"), interval=0.2, timer=10),
+        # A click ends the scene of its door.
+        lambda: wait_while_condition(lambda: not now.button("ConfirmTeam"),
+                                     lambda: win_click(700, 1010), interval=0.3, timer=10),
         select_team,
         squad_swap,   # swap 0-energy IDs for +5 before confirming (opt-in)
         lambda: try_click.button("ConfirmTeam"),
@@ -646,6 +663,7 @@ def dungeon_start() -> bool:
     failed = 0
     last_failed_key = None
     last_failed_exc = ""
+    missed = ""
     while True:
         try:
             if now_click.button("resume"):
@@ -679,6 +697,7 @@ def dungeon_start() -> bool:
                 failed += 1
                 last_failed_key = matched_key
                 last_failed_exc = str(exc)
+                missed = getattr(exc, "button", "")
                 logging.warning(
                     "dungeon_start: chain failed (retry %d/5) entry=%r "
                     "starting at action index %d: %s",
@@ -698,7 +717,10 @@ def dungeon_start() -> bool:
                 "key=%r, last error=%s. Macro cannot start a run from the "
                 "current screen.",
                 last_failed_key or "?", last_failed_exc or "?")
+            doctor.raise_once("start", missed)
             return False
+    if missed and _nothing_known():
+        doctor.raise_once("start", missed)
     logging.info("dungeon_start: entered Mirror Dungeon")
     return True
 
@@ -706,7 +728,7 @@ def dungeon_start() -> bool:
 # END RUN
 def collect_rewards():
     wait_while_condition(
-        condition=lambda: not now.button("loading"),
+        condition=lambda: not (now.button("loading") or now.button("Drive")),
         action=lambda: gui.press("space") if now.button("Confirm.0") else None,
         interval=0.1
     )
@@ -892,6 +914,7 @@ def _walk_end(chain, locations):
             pause(e.window)
         if now.button("out_of_fuel"):
             logging.error("We are out of enkephalin!")
+            doctor.raise_trouble("fuel", dump=False)
             if p.ALTF4: close_limbus()
             if p.APP: QMetaObject.invokeMethod(p.APP, "stop_execution", Qt.ConnectionType.QueuedConnection)
             raise StopExecution
@@ -1039,6 +1062,7 @@ def main_loop():
             time.sleep(10)
             if now_click.button("ServerError"):
                 logging.error('Server error happened')
+                doctor.raise_once("server", dump=False)
 
         if now.button("EventEffect"):
             win_click(773, 521)
@@ -1151,6 +1175,9 @@ def main_loop():
                             dump_template_diag(
                                 "stuck", "PackChoice", "packconfirm", "forfeit",
                                 extra=missed, note="stuck >30s on floor %d" % p.LVL)
+                        else:
+                            doctor.raise_once(
+                                "loading" if seen == ["loading"] else "stuck")
                         handle_fuckup()
                         error += 1
                         # Restart the clock: without this the window stays
@@ -1162,22 +1189,20 @@ def main_loop():
         else:
             last_error = 0
             stuck_dumped = False
+            doctor.over()
 
         if error > 20:
             logging.error('We are stuck')
-            path = dump_template_diag(
+            dump_template_diag(
                 "stuck_final", "PackChoice", "packconfirm", "forfeit",
                 extra=recent_misses(), note="stuck, giving up on floor %d" % p.LVL)
-            if callable(p.WARNING):
-                p.WARNING("WorkerBee stopped: it could not get past the screen "
-                          "the game is on (floor %d)." % p.LVL
-                          + ("\nA picture of it: %s" % path if path else ""))
+            doctor.raise_trouble("gave_up")
             if p.ALTF4: close_limbus()
             if p.APP: QMetaObject.invokeMethod(p.APP, "stop_execution", Qt.ConnectionType.QueuedConnection)
             raise StopExecution
 
         if not ck:
-            time.sleep(0.2)
+            time.sleep(0.05)
 
 
 def set_team(team, teams, keywordless):
@@ -1364,7 +1389,7 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
         # wrong is reported again instead of only once per session.
         gui._advised_window_size = None
         gui.set_window()
-        p.DIAG_DONE = set()
+        doctor.begin_run()
         envcheck.run_start_check()
         lux_keys = [key for key in teams.keys() if key >= 7]
         team_keys = [key for key in teams.keys() if key < 7]
@@ -1411,6 +1436,7 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
                     p.FROM_LOBBY = False
                     p.EARLIER_CLAIMS = 0
                     p.CUSTOM_ENHANCE_DONE = {}
+                    p.UPTIE_SHORT = {}
                     p.CUSTOM_FUSE_DONE = set()
                     p.RUN_BOUGHT = set()
                     p.RUN_SPENT = set()

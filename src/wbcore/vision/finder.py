@@ -42,6 +42,9 @@ _FHD_SCALE_EPS = 0.999
 # stuck report can show what the bot was waiting on.
 RECENT_MISSES: deque = deque(maxlen=12)
 
+# The best score each template was found with in this run, by name.
+RECENT_HITS: dict = {}
+
 
 class Finder:
     """Finds templates in the game window. All matches are in FHD coords.
@@ -178,6 +181,8 @@ class Finder:
                                       (region.x, region.y, region.w, region.h)))
             return None
         hit = self._lift(raw, region, lift_window)
+        if captured and conf > 0 and hit.confidence > RECENT_HITS.get(name, 0.0):
+            RECENT_HITS[name] = float(hit.confidence)
         self._emit(name, hit)
         return hit
 

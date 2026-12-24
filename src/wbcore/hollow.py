@@ -104,20 +104,19 @@ _SHOP_CONFIRM = (1705, 967)       # Select, then Leave, same place
 _HEAL_BUTTON_REGION = (1500, 900, 400, 140)   # Select, Leave or Return
 _SP_BADGE_BOX = (-2, 20, 50, 36)   # SP number box, relative to a portrait
 
-_HOLD_PARK = (960, 160)           # harmless place to hold the mouse down
 _X_BIAS = 4                       # the cursor lands a touch left of the mark
 _PLATES = ("hollow_letrou", "hollow_boucher")   # the card's two names
-_SP_CONF = 0.975                  # -45 against -42 is one digit: exact only
+_SP_CONF = 0.965                  # -45 against -42 is one digit: exact only
 _MAP_SP_REGION = (425, 1005, 80, 60)   # Faust's SP badge in the map strip
+_MAP_PORTRAIT = (389, 940, 100, 71)    # her portrait there, frame and all
+_FACE = (23, 71, 23, 77)               # the picture inside it: rows, columns
+_FACE_MIN = 0.85                       # hers reads 0.94 and up, the others' 0.79
 _RETRY_COG = (1850, 60)
+_RETRY_STAGE = (960, 557)
 _SQUAD_CARD_Y = 986 - 118         # a sinner's skill card above the hex row
 _SQUAD_SLOT_XS = (548, 670, 792, 914, 1036, 1158, 1280)
-_TURN_HOLD_MAX = 90.0
 _OVERCLOCK_MAX = 4.5
 _MENU_OPEN_MAX = 2.5
-
-_EXIT = ("loading", "Move", "EGObin", "encounterreward", "victory", "defeat",
-         "PackChoice")
 
 # The portrait row in the shop and in the deploy screen is the roster order.
 ROSTER = ("YISANG", "FAUST", "DONQUIXOTE", "RYOSHU", "MEURSAULT", "HONGLU",
@@ -130,12 +129,21 @@ def active() -> bool:
 
 # --- squad ---------------------------------------------------------------
 
+# The focused floor bosses Faust fights alone (owner). Floor 1 has none, and
+# the one of floor 3 is hers in every pack.
+SOLO_BOSSES = ("HellsChicken", "HatredandDespair", "Line2")
+SOLO_FLOORS = (1, 3)
+
+
 def squad_for(node: str) -> list:
-    """Who to deploy: Faust alone, plus the fallback sinners on a miniboss.
-    Focused fights (the floor bosses) are hers alone: the E.G.O is aimed by
-    hand there, which the script only does for one slot."""
+    """Who to deploy: Faust alone, plus the fallback sinners on a miniboss
+    and, on floors 2, 4 and 5, at the boss of a pack that is not in the
+    plan. Risky nodes are plain fights and hers alone."""
     squad = [FAUST]
-    if str(node) in ("Miniboss", "Risky"):
+    pack = str(getattr(p, "FLOOR_PACK", "") or "")
+    boss = (str(node) == "Boss" and pack != "" and pack not in SOLO_BOSSES
+            and int(getattr(p, "LVL", 1) or 1) not in SOLO_FLOORS)
+    if str(node) == "Miniboss" or boss:
         for name in getattr(p, "HOLLOW_FALLBACK", None) or []:
             if name in ROSTER and name not in squad:
                 squad.append(name)
@@ -252,35 +260,28 @@ def read_map_sp() -> bool:
     looks almost the same."""
     if "hollow_map_sp45" not in PTH:
         return False
+    _remember_face()
     corroded = bool(LocateRGB.locate(PTH["hollow_map_sp45"],
                                      region=_MAP_SP_REGION, conf=_SP_CONF))
-    was = bool(getattr(p, "HOLLOW_CORRODED", False))
-    p.HOLLOW_CORRODED = corroded
-    p.HOLLOW_CORRODED_FLOOR = int(getattr(p, "LVL", 1) or 1)
-    if corroded != was:
+    if corroded != p.HOLLOW_CORRODED:
         logging.info("HOLLOW: map reads Faust %s.",
                      "at -45 SP (corroded)" if corroded else "not at -45 SP")
+    p.HOLLOW_CORRODED = corroded
     return corroded
-
-
-def _corroded_now() -> bool:
-    """The shop's -45 SP reading holds for the rest of its floor only."""
-    return (bool(getattr(p, "HOLLOW_CORRODED", False))
-            and int(getattr(p, "HOLLOW_CORRODED_FLOOR", 0) or 0)
-            == int(getattr(p, "LVL", 1) or 1))
 
 
 def begin_run():
     p.HOLLOW_FIRST_UPTIE_DONE = False
     p.HOLLOW_AIM_CHECKED = False
     p.HOLLOW_CORRODED = False
-    p.HOLLOW_CORRODED_FLOOR = 0
     p.HOLLOW_NODE = ""
+    p.HOLLOW_FACE = None
     p.SELECTED = [FAUST]
 
 
 def begin_battle():
     p.HOLLOW_TURN = 0
+    p.HOLLOW_EGO_IN = False
     p.HOLLOW_RETRIES = 0
     p.HOLLOW_MENU_DUMPED = False
 
@@ -374,6 +375,57 @@ def _portrait_xs() -> list:
     return _spaced(blobs + xs, gap=20)
 
 
+def _colour(view) -> float:
+    """How much colour a portrait holds. Drawn in grey, for a sinner who
+    cannot act, it holds next to none."""
+    hsv = cv2.cvtColor(view, cv2.COLOR_BGR2HSV).astype(np.float32)
+    return float(np.percentile(hsv[..., 1] * hsv[..., 2] / 255, 95))
+
+
+def _remember_face():
+    """Keep Faust's portrait from the map strip. The slots of a fight stand
+    in the order of speed, and only the portrait tells hers from the others'."""
+    if getattr(p, "HOLLOW_FACE", None) is not None:
+        return
+    view = _frame(_MAP_PORTRAIT)
+    top = cv2.cvtColor(view[:24], cv2.COLOR_BGR2HSV)
+    frame = cv2.inRange(top, np.array([0, 150, 150]), np.array([22, 255, 255]))
+    if cv2.countNonZero(frame) < 350:
+        return                            # the strip is not up
+    r0, r1, c0, c1 = _FACE
+    face = view[r0:r1, c0:c1]
+    p.HOLLOW_FACE = (cv2.cvtColor(face, cv2.COLOR_BGR2GRAY), _colour(face))
+
+
+def _face_slot(slots):
+    """The one of `slots` that shows Faust's portrait, and whether she can
+    act this turn. (None, False) when none does."""
+    kept = getattr(p, "HOLLOW_FACE", None)
+    if kept is None:
+        return None, False
+    face, colour = kept
+    best, at, view = 0.0, None, None
+    for x in slots:
+        zone = _frame((int(x) - 50, 925, 134, 140))
+        gray = cv2.cvtColor(zone, cv2.COLOR_BGR2GRAY)
+        for scale in (1.0, 1.03, 1.06):
+            tpl = cv2.resize(face, None, fx=scale, fy=scale,
+                             interpolation=cv2.INTER_LINEAR)
+            _lo, score, _l, (mx, my) = cv2.minMaxLoc(
+                cv2.matchTemplate(gray, tpl, cv2.TM_CCOEFF_NORMED))
+            if score > best:
+                th, tw = tpl.shape
+                best, at, view = score, int(x), zone[my:my + th, mx:mx + tw]
+    if best < _FACE_MIN:
+        logging.info("HOLLOW: Faust's portrait is in none of the slots %s "
+                     "(best %.2f).", list(slots), best)
+        return None, False
+    free = _colour(view) >= 0.5 * colour
+    logging.info("HOLLOW: Faust is at x=%d (%.2f)%s.", at, best,
+                 "" if free else " and cannot act this turn")
+    return at, free
+
+
 def _spaced(xs, gap=30) -> list:
     """The candidates in order, without near duplicates."""
     out = []
@@ -384,13 +436,9 @@ def _spaced(xs, gap=30) -> list:
     return out
 
 
-_soft_gears = {"gears": None}     # the last soft gear match, for the drag
-
-
 def _gear_slots() -> list:
     """Slot x positions from the chain gears, found with a softer match
     than the fight loop uses (busy boss arenas hide them from it)."""
-    _soft_gears["gears"] = None
     try:
         g1 = LocateEdges.locate(PTH["gear"], region=(0, 761, 900, 179), conf=0.55)
         g2 = LocateEdges.locate(PTH["gear2"], region=(350, 730, 1570, 232),
@@ -403,7 +451,6 @@ def _gear_slots() -> list:
     gs, ge = gui.center(g1), gui.center(g2)
     if ge[0] - gs[0] < 250:
         return []
-    _soft_gears["gears"] = (gs, ge)
     return _slot_xs(gs, ge)
 
 
@@ -438,28 +485,29 @@ def _find_plate(conf=0.86):
     return None
 
 
-def open_ego_menu(x: int):
+def open_ego_menu(x: int, alone: bool = True):
     """Hold the badge at `x` until the E.G.O menu shows the card. Returns
     its name plate box, or None (no menu, or not Faust's). A menu that opens
-    without a readable plate is matched again at a softer floor and
-    captured once per battle for the log."""
+    without a readable plate is matched again at a softer floor when Faust
+    is `alone` (it can only be hers) and captured once per battle for the
+    log."""
     if not _tpl("hollow_letrou"):
         return None
     win_moveTo(x, _PORTRAIT_Y)
-    time.sleep(0.1)
+    time.sleep(0.03)
     gui.mouseDown()
     box = None
     start = time.time()
     try:
         while time.time() - start < _MENU_OPEN_MAX:
-            time.sleep(0.15)
+            time.sleep(0.05)
             box = _find_plate()
             if box:
                 break
     finally:
         gui.mouseUp()
-    time.sleep(0.3)
     if not box:
+        time.sleep(0.3)
         box = _find_plate()
     if not box and _menu_open():
         best = 0.0
@@ -475,7 +523,7 @@ def open_ego_menu(x: int):
         if not getattr(p, "HOLLOW_MENU_DUMPED", False):
             p.HOLLOW_MENU_DUMPED = True
             dump_template_diag("hollow_menu", *_PLATES)
-        if best >= 0.72:
+        if alone and best >= 0.72:
             box = _find_plate(conf=0.72)
     elif not box:
         logging.info("HOLLOW: no menu opened from x=%d.", x)
@@ -517,13 +565,13 @@ def overclock(name_box) -> bool:
         return False
     cx, cy = _card_centre(name_box)
     win_moveTo(cx, cy)
-    time.sleep(0.1)
+    time.sleep(0.03)
     gui.mouseDown()
     seen = False
     start = time.time()
     try:
         while time.time() - start < _OVERCLOCK_MAX:
-            time.sleep(0.15)
+            time.sleep(0.05)
             if LocateRGB.locate(PTH["hollow_overclock"],
                                 region=(cx - 170, cy - 170, 340, 340),
                                 conf=0.8):
@@ -533,8 +581,26 @@ def overclock(name_box) -> bool:
         gui.mouseUp()
     logging.info("HOLLOW: overclock %s after %.1fs.",
                  "shown" if seen else "NOT shown", time.time() - start)
-    time.sleep(0.3)
+    time.sleep(0.1)
     return seen
+
+
+def _slotted() -> bool:
+    """The overclocked E.G.O is in her slot. After an overclock the game puts
+    it there by itself on the turns that follow, and it cannot be taken out."""
+    return ("hollow_overclock_slot" in PTH
+            and bool(LocateRGB.locate(PTH["hollow_overclock_slot"],
+                                      region=(600, 760, 720, 200), conf=0.8)))
+
+
+def _affordable(name_box, timer: float = 0.3) -> bool:
+    """Whether the card can be used. One that lacks its resources stays dark."""
+    start = time.time()
+    while np.percentile(_frame(name_box).max(axis=2), 97) < 150:
+        if time.time() - start > timer:
+            return False
+        time.sleep(0.03)
+    return True
 
 
 def slot_card(name_box, overclocked: bool) -> bool:
@@ -547,8 +613,9 @@ def slot_card(name_box, overclocked: bool) -> bool:
         if not overclocked:
             time.sleep(0.08)
             win_click(cx, cy, tsize=(20, 20), delay=0)
-        time.sleep(0.6)
-        if loc.button("winrate", wait=1.5):
+        if wait_while_condition(lambda: not now.button("winrate"),
+                                interval=0.05, timer=2):
+            time.sleep(0.1)
             break
         logging.info("HOLLOW: the E.G.O menu is still open after click %d; "
                      "clicking the card again.", attempt + 1)
@@ -557,8 +624,7 @@ def slot_card(name_box, overclocked: bool) -> bool:
         _close_menu()
         return False
     if overclocked and "hollow_overclock_slot" in PTH:
-        ok = bool(LocateRGB.locate(PTH["hollow_overclock_slot"],
-                                   region=(600, 760, 720, 200), conf=0.8))
+        ok = wait_while_condition(lambda: not _slotted(), interval=0.05, timer=0.4)
         logging.info("HOLLOW: overclocked E.G.O %s in the slot.",
                      "is" if ok else "not seen")
         return ok
@@ -567,28 +633,75 @@ def slot_card(name_box, overclocked: bool) -> bool:
 
 # --- executing a turn ----------------------------------------------------
 
-def win_rate():
-    """Toggle win rate on, by key first, the mouse if the key is ignored."""
-    gui.press("p", 1, 0.1)
-    time.sleep(0.5)
-    if loc.button("winrate_on", "winrate", wait=1.5,
-                  method=cv2.TM_SQDIFF_NORMED):
-        return True
-    gui.hotkey("ctrl", "p")
-    time.sleep(0.5)
-    if loc.button("winrate_on", "winrate", wait=1.5,
-                  method=cv2.TM_SQDIFF_NORMED):
-        return True
-    win_click(1385, 930)
-    time.sleep(0.4)
-    return bool(loc.button("winrate_on", "winrate", wait=1,
-                           method=cv2.TM_SQDIFF_NORMED))
+_BY_WIN_RATE, _BY_DAMAGE = "winrate_on", "damage_on"
 
 
-def _turn_over() -> bool:
-    if now.button("winrate"):
-        return True
-    return any(now.button(k) for k in _EXIT)
+def _choosing() -> str:
+    """The lit one of the two buttons that have the game choose the skills."""
+    for sign in (_BY_WIN_RATE, _BY_DAMAGE):
+        if now.button(sign, "winrate", method=cv2.TM_SQDIFF_NORMED):
+            return sign
+    return ""
+
+
+def choose_by(sign: str) -> bool:
+    """P goes round win rate, damage and neither. It is pressed until `sign`
+    is lit; the mouse takes over when the key does nothing."""
+    lit = _choosing()
+    for tries in range(5):
+        if lit == sign:
+            return True
+        before = lit
+        box = tries > 2 and LocateGray.locate(PTH["winrate"], region=REG["winrate"])
+        if box:
+            x, y = gui.center(box)          # the Damage button, win rate above it
+            win_click(x, y - (59 if sign == _BY_WIN_RATE else 0), tsize=(30, 10))
+        else:
+            gui.press("p", 1, 0.1)
+        changed = wait_while_condition(lambda: _choosing() == before,
+                                       interval=0.05, timer=1.2)
+        if not changed and _start_shown(0.2):
+            return True                     # chosen, the lit button just looks different
+        lit = _choosing()
+    return lit == sign
+
+
+def win_rate() -> bool:
+    return choose_by(_BY_WIN_RATE)
+
+
+def _ordinary_taken(timer: float = 0.25) -> bool:
+    """A focused fight of hers alone, first turn: whether the game took the
+    ordinary skill and left the overclocked E.G.O below it. A bright word
+    ("Favored" and the like) stands beside the card that was taken."""
+    sign = "hollow_overclock_slot" in PTH and LocateRGB.locate(
+        PTH["hollow_overclock_slot"], region=(600, 760, 720, 200), conf=0.8)
+    if not sign:
+        return False
+    box = (int(sign[0]) + 66, int(sign[1]) + 8, 24, 66)
+    start = time.time()
+    while True:
+        bright = _frame(box).max(axis=2) > 170
+        upper, lower = bright[:20].mean(), bright[46:].mean()
+        if upper > 0.14 or lower > 0.3 or time.time() - start > timer:
+            return bool(upper > 0.14 and upper > lower)
+        time.sleep(0.03)
+
+
+def _choose_her_ego(slot_x: int):
+    """Win rate now and then takes the ordinary skill although the E.G.O lies
+    in her slot. Damage is asked next, and the hand aims it at last."""
+    for sign in (_BY_WIN_RATE, _BY_DAMAGE):
+        if choose_by(sign) and not _ordinary_taken():
+            return
+        logging.info("HOLLOW: the game took the ordinary skill over the E.G.O "
+                     "(%s).", "win rate" if sign == _BY_WIN_RATE else "damage")
+    choose_by("")
+    for attempt in range(3):
+        if _aim(slot_x, attempt) and _start_shown(1):
+            logging.info("HOLLOW: the E.G.O aimed by hand instead.")
+            return
+    win_rate()
 
 
 def execute_and_hold(enter=True):
@@ -596,32 +709,15 @@ def execute_and_hold(enter=True):
     it once more if nothing started, then keep the mouse held so the E.G.O
     animation runs at full speed, until the next turn or the end of the
     battle."""
+    from .battle import hold_through_turn, turn_started
     if enter:
         gui.press("enter", 1, 0.1)
-    time.sleep(1.2)
-    if now.button("winrate"):
+    if not turn_started(1.5):
         logging.info("%s: the turn did not start; pressing Enter.",
                      p.RUN_SCRIPT.upper())
         gui.press("enter", 1, 0.1)
-        time.sleep(1.2)
-    win_moveTo(*_HOLD_PARK)
-    gui.mouseDown()
-    start = time.time()
-    try:
-        while time.time() - start < _TURN_HOLD_MAX:
-            if _turn_over():
-                break
-            if p.LIMBUS_NAME not in gui.getActiveWindowTitle():
-                break
-            stop = getattr(p, "stop_event", None)
-            if stop is not None and stop.is_set():
-                break
-            time.sleep(0.3)
-    finally:
-        gui.mouseUp()
-    logging.info("%s: turn executed, held %.0fs.", p.RUN_SCRIPT.upper(),
-                 time.time() - start)
-    time.sleep(0.5)
+        turn_started(1.5)
+    hold_through_turn()
 
 
 # --- the two kinds of turn -------------------------------------------------
@@ -668,14 +764,14 @@ def _drag_in_the_ego(gear_start, gear_end) -> bool:
     gear through every column, each taken at its BOTTOM card (where the
     E.G.O always sits), out past the end gear, which starts the turn. True
     when the turn started."""
-    from .battle import chain, _skill_count, _SAIKAI_S3_BOTTOM_OFF
+    from .battle import (chain, chain_started, _skill_count,
+                         _SAIKAI_S3_BOTTOM_OFF)
     columns = max(1, _skill_count(gear_start, gear_end))
     width = max(1, int(round(gear_end[0] - gear_start[0] - 200)))
     band = screenshot(region=(int(round(gear_start[0] + 100)), 775, width, 10))
     chain(gear_start, gear_end, band, execute=True,
           force_offsets={col: _SAIKAI_S3_BOTTOM_OFF for col in range(columns)})
-    time.sleep(1.0)
-    started = not now.button("winrate")
+    started = chain_started()
     logging.info("HOLLOW: chained %d column%s through the bottom card; the "
                  "turn %s.", columns, "" if columns == 1 else "s",
                  "started" if started else "did not start, win rate then")
@@ -686,8 +782,8 @@ def chain_turn(gear_start, gear_end):
     """A non-focused turn: overclock Le Trou, slot it, then chain the turn by
     the bottom-card drag, with win rate (and the swap click if a Skill 3 was
     chained instead) as the fallback. A corroded Faust has the E.G.O chosen
-    already and is win rated. The gears may be None when they were not seen
-    (floors 1 to 3 run this turn regardless)."""
+    already and is win rated. A focused fight has no gears to drag from
+    (None, None) and goes by win rate alone."""
     p.HOLLOW_TURN = int(getattr(p, "HOLLOW_TURN", 0) or 0) + 1
     check_attack_position()
     if _retry_if_due():
@@ -697,30 +793,40 @@ def chain_turn(gear_start, gear_end):
         win_rate()
         execute_and_hold()
         return
-    slot, menu = None, False
-    if _corroded_now():
-        logging.info("HOLLOW: Faust corroded (shop read -45 SP this floor); "
-                     "E.G.O is already chosen.")
+    slot, menu, poor = None, False, False
+    # A corroded Faust is so for the first turn: the E.G.O brings her SP back.
+    if p.HOLLOW_TURN == 1 and p.HOLLOW_CORRODED:
+        logging.info("HOLLOW: Faust corroded (the map read -45 SP); E.G.O is "
+                     "already chosen.")
+    elif p.HOLLOW_TURN > 1 and _slotted():
+        logging.info("HOLLOW: turn %d, the E.G.O is in the slot already.",
+                     p.HOLLOW_TURN)
     else:
         slot, box = find_faust(gear_start, gear_end)
         if box is None:
             logging.info("HOLLOW: no E.G.O menu for Faust; taking her as "
                          "corroded with the E.G.O already chosen.")
+        elif not _affordable(box):
+            logging.info("HOLLOW: the E.G.O lacks its resources; win rate.")
+            _close_menu()
+            poor = True
         else:
             menu = True
-            if p.HOLLOW_TURN == 1:
+            if p.HOLLOW_EGO_IN:
+                slot_card(box, overclocked=False)
+            else:
                 overclock(box)
-            slot_card(box, overclocked=(p.HOLLOW_TURN == 1))
-    if menu and (gear_start is None or gear_end is None):
-        # The fight loop missed the gears; find_faust's softer match may
-        # have them.
-        gear_start, gear_end = _soft_gears["gears"] or (None, None)
+                p.HOLLOW_EGO_IN = slot_card(box, overclocked=True)
     if (menu and gear_start is not None and gear_end is not None
             and _drag_in_the_ego(gear_start, gear_end)):
         execute_and_hold(enter=False)
         return
-    win_rate()
-    _swap_in_the_ego(gear_start, gear_end, slot or _SOLO_SLOT_X)
+    if gear_start is None and p.HOLLOW_TURN == 1:
+        _choose_her_ego(slot or _SOLO_SLOT_X)
+    else:
+        win_rate()
+        if not poor:
+            _swap_in_the_ego(gear_start, gear_end, slot or _SOLO_SLOT_X)
     execute_and_hold()
 
 
@@ -884,10 +990,10 @@ def _aim(slot_x: int, attempt: int):
     return (tx, ty)
 
 
-def _start_shown() -> bool:
+def _start_shown(wait=2) -> bool:
     if "hollow_start" not in PTH:
         return True
-    return bool(loc.button("hollow_start", (0, 0, 1920, 1080), wait=2))
+    return bool(loc.button("hollow_start", (960, 680, 920, 190), wait=wait))
 
 
 def _retry_stage() -> bool:
@@ -895,25 +1001,26 @@ def _retry_stage() -> bool:
     the cog, take Retry Stage, confirm, and start the fight over."""
     if "hollow_retry" not in PTH:
         return False
+    time.sleep(0.35)        # the menu takes a second longer while the turn comes in
     win_click(*_RETRY_COG, tsize=(20, 20))
-    box = None
-    for _ in range(15):
-        time.sleep(0.2)
-        box = LocateRGB.locate(PTH["hollow_retry"], region=(700, 480, 520, 110),
-                               conf=0.85)
-        if box:
-            break
-    if not box:
+
+    def retry():
+        return LocateRGB.locate(PTH["hollow_retry"], region=(700, 480, 520, 110),
+                                conf=0.85)
+
+    def asked():
+        return now.button("Confirm_retry", method=cv2.TM_SQDIFF_NORMED)
+    if not wait_while_condition(lambda: not retry(), interval=0.05, timer=3):
         logging.warning("HOLLOW: the pause menu did not show Retry Stage.")
         gui.press("esc")
         return False
-    win_click(*gui.center(box), tsize=(120, 20))
-    wait_while_condition(lambda: not now.button("Confirm_retry",
-                                                method=cv2.TM_SQDIFF_NORMED),
-                         interval=0.3, timer=4)
-    gui.press("space")
+    wait_still((700, 480, 520, 110), timer=0.6, looks=1)
+    wait_while_condition(lambda: not asked(),
+                         lambda: win_click(*_RETRY_STAGE, tsize=(120, 20)),
+                         interval=1, timer=4)
+    wait_while_condition(asked, lambda: gui.press("space"), interval=0.4, timer=4)
     loading_halt()
-    p.HOLLOW_TURN = 0
+    p.HOLLOW_TURN, p.HOLLOW_EGO_IN = 0, False
     p.HOLLOW_RETRIES = int(getattr(p, "HOLLOW_RETRIES", 0) or 0) + 1
     logging.info("HOLLOW: boss not down by turn 2; stage retried (%d).",
                  p.HOLLOW_RETRIES)
@@ -932,8 +1039,8 @@ def _retry_if_due() -> bool:
 
 
 def squad_focused_turn():
-    """The fallback squad in a fight with per-skill targeting (the floor 3
-    Skin Prophet: win rate would hit its endless candles). Each sinner's
+    """The fallback squad in a miniboss fight with per-skill targeting,
+    where win rate may hit parts with endless HP. Each sinner's
     skill card is picked up and put on the main body's middle slot; all of
     them on one part is fine. The first pick moves the camera, so the slots
     are scanned once, after it, and that body part serves every card."""
@@ -965,6 +1072,24 @@ def squad_focused_turn():
     execute_and_hold()
 
 
+def squad_boss_turn():
+    """A focused floor boss with the fallback squad beside Faust: her E.G.O
+    on the first turn she can act, as when she is alone, and win rate for
+    the others."""
+    p.HOLLOW_TURN = int(getattr(p, "HOLLOW_TURN", 0) or 0) + 1
+    check_attack_position()
+    if not getattr(p, "HOLLOW_EGO_IN", False):
+        slot, free = _face_slot(_gear_slots() or _SQUAD_SLOT_XS)
+        box = open_ego_menu(slot, alone=False) if free else None
+        if box is not None and _affordable(box):
+            overclock(box)
+            p.HOLLOW_EGO_IN = slot_card(box, overclocked=True)
+        elif free and _menu_open():
+            _close_menu()
+    win_rate()
+    execute_and_hold()
+
+
 def focused_turn():
     """A focused boss turn. Turn 1: Le Trou into the slot (no overclock) and
     aimed at an enemy slot until START shows. Later turns: win rate. On
@@ -978,10 +1103,21 @@ def focused_turn():
         win_rate()
         execute_and_hold()
         return
+    if turn > 1 and _slotted():
+        logging.info("HOLLOW: turn %d, the E.G.O is in the slot already.", turn)
+        win_rate()
+        execute_and_hold()
+        return
     slot, box = find_faust()
     if box is None and turn >= 2:
         logging.info("HOLLOW: no E.G.O menu on focused turn %d; win rate.",
                      turn)
+        win_rate()
+        execute_and_hold()
+        return
+    if box is not None and not _affordable(box):
+        logging.info("HOLLOW: the E.G.O lacks its resources; win rate.")
+        _close_menu()
         win_rate()
         execute_and_hold()
         return
@@ -1072,14 +1208,14 @@ def _heal_button(name: str):
     return LocateGray.locate(PTH[name], region=_HEAL_BUTTON_REGION, conf=0.9)
 
 
-def _badge_reads(index: int, name: str, tries: int = 3) -> bool:
-    """A badge read repeated over a second: reading it once is proof, a
-    single miss on a settling screen is not."""
-    for i in range(tries):
+def _badge_reads(index: int, name: str) -> bool:
+    """A badge read once the strip stands still, and again after a miss."""
+    dx, dy, w, h = _SP_BADGE_BOX
+    box = (_SHOP_PORTRAIT_X[index] + dx, _SHOP_PORTRAIT_Y + dy, w, h)
+    for _ in range(2):
+        wait_still(box, timer=0.6, looks=2)
         if _sp_badge(index, name, conf=0.9):
             return True
-        if i < tries - 1:
-            time.sleep(0.3)
     return False
 
 
@@ -1104,26 +1240,19 @@ def _leave_heal_menu() -> bool:
             logging.warning("HOLLOW: the heal screen has no way back; healing "
                             "%s (100 cost) to get out of it.", ROSTER[lit])
             win_click(_SHOP_PORTRAIT_X[lit], _SHOP_PORTRAIT_Y, tsize=(20, 20))
-        wait_while_condition(lambda: not (_at_shop() or now.button("return")
-                                          or _heal_button("hollow_heal_select")
-                                          or _heal_button("hollow_heal_leave")),
-                             interval=0.3, timer=2.5)
-        time.sleep(0.3)
+        # The shop's own Leave sits where this one did: no second click
+        # before the shop had its time to come up.
+        wait_while_condition(lambda: not _at_shop(), interval=0.05, timer=1.5)
     return _at_shop()
 
 
 def shop_visit() -> bool:
-    """The heal part of the shop for this run: read Faust's SP, heal one
-    sinner when the floor calls for it (Faust a second time while her
-    badge does not read 45 SP), and come back to the shop screen for the
-    market plan. True when handled."""
+    """The heal part of the shop for this run: heal one sinner when the
+    floor calls for it (Faust a second time while her badge does not read
+    45 SP), and come back to the shop screen for the market plan. True when
+    handled."""
     faust = ROSTER.index(FAUST)
     floor = int(getattr(p, "LVL", 1) or 1)
-    if "hollow_sp_corroded" in PTH:
-        p.HOLLOW_CORRODED = _sp_badge(faust, "hollow_sp_corroded", conf=_SP_CONF)
-        p.HOLLOW_CORRODED_FLOOR = floor
-        logging.info("HOLLOW: shop reads Faust %s.",
-                     "at -45 SP (corroded)" if p.HOLLOW_CORRODED else "not corroded")
     if getattr(p, "SKIP_SINNER_HEALING", False):
         logging.info("HOLLOW: no heal (Behaviour: Skip sinner healing).")
         return True
@@ -1164,7 +1293,6 @@ def _heal(target: int, floor: int, funds: int, again: bool = False):
             p.HOLLOW_CORRODED = False
         return False, funds
     ClickAction(_SHOP_HEAL_BUTTON, ver="return").execute(click)
-    time.sleep(0.4)
     # The type list still has Return and shows every badge; the sinner
     # stage past it cannot be left without healing someone, so the 45 SP
     # question is settled here.
@@ -1178,7 +1306,9 @@ def _heal(target: int, floor: int, funds: int, again: bool = False):
     logging.info("HOLLOW: healing %s%s (floor %d).", ROSTER[target],
                  " once more, not at 45 SP yet" if again else "", floor)
     win_click(*_SHOP_HEAL_SINGLE, tsize=(60, 20))
-    time.sleep(0.8)
+    wait_while_condition(lambda: now.button("return"), interval=0.05, timer=1.2)
+    wait_still((_SHOP_PORTRAIT_X[target] - 52, _SHOP_PORTRAIT_Y - 52, 104, 92),
+               timer=0.8, looks=2)
     if not _heal_row_lit(target):
         # Greyed out: full already, so no Select would ever come for the
         # pick, and this stage has no way back.
@@ -1190,7 +1320,7 @@ def _heal(target: int, floor: int, funds: int, again: bool = False):
         return False, funds
     win_click(_SHOP_PORTRAIT_X[target], _SHOP_PORTRAIT_Y, tsize=(20, 20))
     wait_while_condition(lambda: not _heal_button("hollow_heal_select"),
-                         interval=0.2, timer=2.5)
+                         interval=0.05, timer=2.5)
     if not _heal_button("hollow_heal_select"):
         logging.warning("HOLLOW: Select did not come up for %s; leaving the "
                         "heal screen.", ROSTER[target])
@@ -1199,24 +1329,23 @@ def _heal(target: int, floor: int, funds: int, again: bool = False):
     # One Select. Clicking that spot again would press Leave on the result
     # screen and then the shop's own Leave.
     win_click(*_SHOP_CONFIRM, tsize=(80, 20))
-    if not wait_while_condition(lambda: not now.button("connecting")
-                                and not _at_shop(), interval=0.3, timer=4):
-        logging.debug("HOLLOW: no connecting flash seen after Select.")
-    connection()
-    time.sleep(0.6)
-    confirmed = False
+    healed = wait_while_condition(
+        lambda: not _heal_button("hollow_heal_leave") and not _at_shop(),
+        interval=0.05, timer=4)
+    back = bool(_leave_heal_menu())
     if target == faust:
         p.HOLLOW_CORRODED = False
-        if "hollow_sp45" in PTH:
+        if "hollow_sp45" in PTH and back:
             # The 45 badge is close to the 0 and 20 ones; only a tight
             # match means anything. Reading it is proof enough; not reading
             # it is not proof of failure (an event may have cost her SP).
-            confirmed = _sp_badge(faust, "hollow_sp45", conf=0.9)
-            logging.info("HOLLOW: Faust's badge %s 45 SP after the heal.",
-                         "reads" if confirmed else "does not read")
-    back = bool(_leave_heal_menu())
-    if confirmed:
-        return False, funds - 100
+            if _badge_reads(faust, "hollow_sp45"):
+                logging.info("HOLLOW: Faust's badge reads 45 SP after the heal.")
+                return False, funds - 100
+            logging.info("HOLLOW: Faust's badge does not read 45 SP after the "
+                         "heal.")
+    if healed:
+        return back, funds - 100
     from .shop import balance
     try:
         after = balance()

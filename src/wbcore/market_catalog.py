@@ -172,9 +172,11 @@ def recipe_parts(names) -> list:
 
 
 # What a shop visit can do, in the order it goes by itself, and the runs
-# that start from an order of their own, by market slot.
-MARKET_ACTIONS = ("swap", "buy", "fuse", "sell", "enhance")
-RUN_ACTIONS = {"mao": ("swap", "buy", "enhance", "fuse", "enhance")}
+# that start from an order of their own, by market slot. SAIKAI heals no one:
+# it counts on the sinners who fell staying down.
+MARKET_ACTIONS = ("swap", "heal", "buy", "fuse", "sell", "enhance")
+RUN_ACTIONS = {"mao": ("swap", "heal", "buy", "enhance", "fuse", "enhance"),
+               "saikai": ("swap", "buy", "fuse", "sell", "enhance")}
 
 
 # Starter tags by team keyword (display names): what an ordinary run buys,

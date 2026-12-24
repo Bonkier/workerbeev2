@@ -56,10 +56,13 @@ class RunCoordinator(QObject):
     _hk_md = Signal()
     _hk_exp = Signal()
     _hk_thread = Signal()
+    _hk_schema = Signal()
     _hk_stop = Signal()
     _hk_pause = Signal()
     # Bot-thread telemetry, marshalled to the GUI thread for the overlay.
     _tele_event = Signal(dict)
+    # Something run_state() reports has changed.
+    state_changed = Signal()
 
     def __init__(self, main_ui, parent: QObject | None = None):
         super().__init__(parent)
@@ -70,6 +73,8 @@ class RunCoordinator(QObject):
         # Initialised here so attribute access before the first bot start
         # never blows up (`_discord_stats` may be polled while idle).
         self._reset_live_state()
+        self._run_on = False
+        self._run_kind = ""         # md, exp, thread, schema or convert
         # Each run keeps its own log with its stats record; runs recorded
         # before that take what game.log still holds for them, once.
         from . import runlog, stats
@@ -81,6 +86,12 @@ class RunCoordinator(QObject):
 
         self._md = main_ui.page("mirror_dungeon")
         self._lux = main_ui.page("luxcavation")
+        # Schema mode's page, or a model of its own when there is none: the
+        # hotkey, the scheduler and the record need no page.
+        self._schema = main_ui.page("schema")
+        if self._schema is None:
+            from .schema_model import SchemaModel
+            self._schema = SchemaModel(self)
         self._settings = main_ui.page("settings")
         self._scheduler = main_ui.page("scheduler")
 
@@ -125,9 +136,16 @@ class RunCoordinator(QObject):
                     lambda: self._start_lux("thread"), self._lux,
                     "thread"))
             self._lux.stop_requested.connect(self._stop)
+        self._schema.start_requested.connect(
+            lambda: self._arm_button_start(
+                self._start_schema, self._schema, "schema"))
+        self._schema.stop_requested.connect(self._stop)
+        self._tele_event.connect(self._schema.on_event)
         if self._scheduler is not None:
             self._scheduler.run_requested.connect(self._scheduler_start)
             self._scheduler.stop_requested.connect(self._scheduler_stop)
+        if self._settings is not None:
+            self._settings.debug_requested.connect(lambda: self.debug_tool())
 
         # Controller -> UI.
         self._controller.bot_started.connect(self._on_started)
@@ -140,6 +158,7 @@ class RunCoordinator(QObject):
         self._hk_md.connect(self._toggle_md)
         self._hk_exp.connect(lambda: self._toggle_lux("exp"))
         self._hk_thread.connect(lambda: self._toggle_lux("thread"))
+        self._hk_schema.connect(self._toggle_schema)
         self._hk_stop.connect(self._stop)
         self._hk_pause.connect(self._toggle_pause)
         self._install_hotkeys()
@@ -158,12 +177,14 @@ class RunCoordinator(QObject):
         self._wire_discord()
 
     # --- starting ---------------------------------------------------
-    def _inject_global_settings(self, settings: dict) -> None:
+    def _inject_global_settings(self, settings: dict, app: dict | None = None) -> None:
         """Fold Settings-page globals (mouse speed, movement profile, rhythm,
         skip-EGO-in-battle) into the run's settings dict so the bot applies
         them via execute_me. These live on the Settings page (section
-        'app_settings'), not the per-run MD/Lux pages."""
-        app = load_section("app_settings") or {}
+        'app_settings'), not the per-run MD/Lux pages; `app` stands in for
+        them when a scheduled config brings its own."""
+        if app is None:
+            app = load_section("app_settings") or {}
         settings["mouse_speed"] = int(app.get("mouse_speed", 100) or 100)
         settings["dxgi_capture"] = bool(app.get("dxgi_capture", True))
         # The capture path is chosen before the worker's first capture.
@@ -202,9 +223,10 @@ class RunCoordinator(QObject):
             self._on_warning(str(exc))
             return
         except Exception as exc:  # never let a config bug crash the click
-            self._on_warning(f"Could not build run: {exc}")
+            self._on_warning(f"That run couldn't be set up: {exc}")
             return
         self._inject_global_settings(settings)
+        self._run_kind = "md"
         # The custom run's name goes on the run record; a standard run is
         # known by its team.
         self._run_label = (str(md.get("custom_strategy") or "")
@@ -222,13 +244,31 @@ class RunCoordinator(QObject):
             ce, ct, teams, settings, hard = build_lux_run(
                 mode, self._lux.state(), self._md.state(), sinners)
         except Exception as exc:
-            self._on_warning(f"Could not build Lux run: {exc}")
+            self._on_warning(f"That Luxcavation run couldn't be set up: {exc}")
             return
         self._inject_global_settings(settings)
+        self._run_kind = mode
         self._run_label = ""
         logging.info("Luxcavation %s run requested", mode)
         self._controller.start_run(teams=teams, settings=settings, hard=hard,
                                    count=0, count_exp=ce, count_thd=ct)
+
+    def _start_schema(self, runs: int | None = None):
+        """Starts Schema mode with its options as saved; `runs` replaces
+        their run count (a scheduler task has its own)."""
+        if self._controller.is_running():
+            return
+        options = self._schema.state()
+        if runs is not None:
+            options.update(runs=max(1, int(runs)), loop=False)
+        settings: dict = {}
+        self._inject_global_settings(settings)
+        self._run_kind = "schema"
+        self._run_label = ""
+        logging.info("Schemacraft requested (%s)",
+                     "endless" if options["loop"] else "%d run(s)" % options["runs"])
+        self._schema.expect(options["runs"], options["loop"])
+        self._controller.start_schema(options, settings)
 
     def _stop(self):
         if self._countdown_timer.isActive():
@@ -259,6 +299,16 @@ class RunCoordinator(QObject):
             self._arm_button_start(lambda: self._start_lux(mode),
                                    self._lux, mode)
 
+    def _toggle_schema(self):
+        """Hotkey: start Schema mode, or stop if a run is active."""
+        if self._countdown_timer.isActive():
+            self._cancel_countdown()
+            return
+        if self._controller.is_running():
+            self._stop()
+        else:
+            self._arm_button_start(self._start_schema, self._schema, "schema")
+
     # --- button-start countdown ------------------------------------------
     def _arm_button_start(self, start_callable, page, kind=None):
         """Arm a delayed start (a Start button or a start hotkey): show what
@@ -266,6 +316,7 @@ class RunCoordinator(QObject):
         first. Pressing the hotkey again, or Stop, cancels it."""
         if self._controller.is_running() or self._countdown_timer.isActive():
             return
+        self._settle()
         if kind == "md" and not self._custom_run_ok():
             return
         summary = self._pending_summary(kind) if kind else None
@@ -285,6 +336,8 @@ class RunCoordinator(QObject):
         setup that cannot start says so now, not after the countdown."""
         from . import run_summary
         app = load_section("app_settings") or {}
+        if kind == "schema":
+            return run_summary.schema_start(self._schema.state(), app)
         try:
             sinners = (self._settings.sinner_selection()
                        if self._settings else {})
@@ -302,9 +355,9 @@ class RunCoordinator(QObject):
             self._on_warning(str(exc))
             return None
         except Exception as exc:
-            self._on_warning(f"Could not build run: {exc}")
+            self._on_warning(f"That run couldn't be set up: {exc}")
             return None
-        return summary
+        return {**summary, "kind": kind}
 
     def _custom_run_ok(self) -> bool:
         """Before a custom run arms: a team card that was never touched
@@ -376,10 +429,20 @@ class RunCoordinator(QObject):
                 reveal("Hollow")
         return False
 
+    def _settle(self):
+        """Have the window hand over what was changed a moment ago."""
+        settle = getattr(self._ui, "settle", None)
+        if callable(settle):
+            settle()
+
     def _open_start_overlay(self, summary):
         if self._start_overlay is None:
-            from .start_overlay import StartOverlay
-            self._start_overlay = StartOverlay(self._ui)
+            own = getattr(self._ui, "start_overlay", None)
+            if callable(own):
+                self._start_overlay = own()
+            else:
+                from .start_overlay import StartOverlay
+                self._start_overlay = StartOverlay(self._ui)
             self._start_overlay.start_now.connect(self._fire_pending_start)
             self._start_overlay.cancelled.connect(self._cancel_countdown)
         self._start_overlay.open(summary, self._countdown_remaining)
@@ -405,6 +468,7 @@ class RunCoordinator(QObject):
         self._countdown_action = None
         self._countdown_page = None
         if action:
+            self._settle()
             action()
 
     def _cancel_countdown(self):
@@ -443,19 +507,21 @@ class RunCoordinator(QObject):
     _SCHED_LABELS = {
         "md": "Mirror Dungeon", "exp": "EXP Luxcavation",
         "thread": "Thread Luxcavation", "wait": "Wait",
-        "convert": "Convert Enkephalin",
+        "convert": "Convert Enkephalin", "schema": "Schemacraft",
     }
 
     def _scheduler_start(self, tasks: list):
         if self._sched_active:
             return
         if self._controller.is_running():
-            self._on_warning("Cannot start scheduler: a run is already active.")
+            show_notice(self._ui, "A run is on already. Stop it first, then start the queue.",
+                        title="Scheduler")
             return
         runnable = [t for t in tasks
                     if isinstance(t, dict) and t.get("enabled", True)]
         if not runnable:
-            self._on_warning("Scheduler has no enabled tasks.")
+            show_notice(self._ui, "There's nothing to do in the queue. Add a task, or switch "
+                        "one on.", title="Scheduler")
             return
         self._sched_queue = runnable
         self._sched_idx = 0
@@ -464,6 +530,7 @@ class RunCoordinator(QObject):
         if self._scheduler is not None:
             self._scheduler.set_running(True)
         self._sched_run_current()
+        self.state_changed.emit()
 
     def _scheduler_stop(self):
         """User-requested halt. Stops the active task (if any), aborts the
@@ -479,6 +546,7 @@ class RunCoordinator(QObject):
             self._controller.stop()
         if self._scheduler is not None:
             self._scheduler.set_running(False)
+        self.state_changed.emit()
 
     def _sched_run_current(self):
         """Dispatch the task at `self._sched_idx`. For run-type tasks we
@@ -490,9 +558,13 @@ class RunCoordinator(QObject):
         task = self._sched_queue[self._sched_idx]
         kind = task.get("type", "")
         label = self._SCHED_LABELS.get(kind, kind)
+        if kind == "md" and task.get("config"):
+            from .run_setup import name_of
+            label += " (%s)" % name_of(task["config"])
         logging.info(
             "Scheduler: task %d/%d - %s",
             self._sched_idx + 1, len(self._sched_queue), label)
+        self._settle()
 
         try:
             if kind == "md":
@@ -501,6 +573,8 @@ class RunCoordinator(QObject):
                 self._sched_run_lux(task, mode="exp")
             elif kind == "thread":
                 self._sched_run_lux(task, mode="thread")
+            elif kind == "schema":
+                self._start_schema(runs=int(task.get("runs", 1) or 1))
             elif kind == "wait":
                 self._sched_run_wait(task)
             elif kind == "convert":
@@ -510,23 +584,62 @@ class RunCoordinator(QObject):
                     "Scheduler: unknown task type %r - skipping", kind)
                 self._sched_advance()
         except Exception as exc:
-            self._on_warning(f"Scheduler task '{label}' failed: {exc}")
+            self._on_warning(f"The {label} task in the queue didn't work: {exc}")
             self._scheduler_done()
+
+    def _task_setup(self, task: dict):
+        """The settings a Mirror Dungeon task plays: those of the pages, or
+        of the preset or saved config it names. None when that is gone."""
+        key = str(task.get("config") or "")
+        if key:
+            from . import run_setup
+            return run_setup.find(key, self._md._defaults, self._settings.state())
+        own = self._settings
+        return {"md": self._md_state(), "app": None,
+                "sinners": own.sinner_selection() if own else {},
+                "exclude": own.sinner_exclusion() if own else {}}
+
+    def _teams_of_other_tasks(self, task: dict) -> list:
+        """The teams the queue's other Mirror Dungeon tasks play."""
+        out = []
+        for other in self._sched_queue:
+            if other is task or other.get("type") != "md":
+                continue
+            try:
+                own = self._task_setup(other)
+                if own:
+                    out.append(build_md_run(own["md"], own["sinners"], own["exclude"])[1])
+            except Exception:
+                pass                    # said when that task's turn comes
+        return out
 
     def _sched_run_md(self, task: dict):
         try:
-            sinners = self._settings.sinner_selection() if self._settings else {}
-            excl = self._settings.sinner_exclusion() if self._settings else {}
+            own = self._task_setup(task)
+            if own is None:
+                from .run_setup import name_of
+                self._on_warning(
+                    "Scheduler: the config \"%s\" doesn't exist any more, so its "
+                    "task was skipped. Pick another one for it on the "
+                    "Scheduler page." % name_of(task["config"]))
+                self._sched_advance()
+                return
+            md = own["md"]
             count, teams, settings, hard = build_md_run(
-                self._md_state(), sinners, excl)
+                md, own["sinners"], own["exclude"])
+            from .run_setup import keep_for_others
+            keep_for_others(teams, self._teams_of_other_tasks(task))
         except Exception as exc:
-            self._on_warning(f"Scheduler MD config error: {exc}")
+            self._on_warning(f"The Mirror Dungeon task in the queue couldn't be set up: {exc}")
             self._scheduler_done()
             return
         # Scheduler-task run count overrides the MD page's value so each
         # task fires its own configured number of runs.
         count = int(task.get("runs", count) or count)
-        self._inject_global_settings(settings)
+        self._inject_global_settings(settings, own["app"])
+        self._run_kind = "md"
+        self._run_label = (str(md.get("custom_strategy") or "")
+                           if md.get("custom_run") else "")
         self._controller.start_run(
             teams=teams, settings=settings, hard=hard, count=count)
 
@@ -536,7 +649,7 @@ class RunCoordinator(QObject):
             ce, ct, teams, settings, hard = build_lux_run(
                 mode, self._lux.state(), self._md.state(), sinners)
         except Exception as exc:
-            self._on_warning(f"Scheduler Lux config error: {exc}")
+            self._on_warning(f"The Luxcavation task in the queue couldn't be set up: {exc}")
             self._scheduler_done()
             return
         runs = int(task.get("runs", 1) or 1)
@@ -549,6 +662,8 @@ class RunCoordinator(QObject):
         settings["lux_skip_exp"] = bool(task.get("skip", False)) if mode == "exp" else False
         settings["lux_skip_thd"] = bool(task.get("skip", False)) if mode == "thread" else False
         self._inject_global_settings(settings)
+        self._run_kind = mode
+        self._run_label = ""
         self._controller.start_run(
             teams=teams, settings=settings, hard=hard,
             count=0, count_exp=ce, count_thd=ct)
@@ -560,8 +675,10 @@ class RunCoordinator(QObject):
         secs = max(1, secs)   # guard against accidental 0-length waits
         logging.info("Scheduler: waiting %d seconds", secs)
         self._wait_timer.start(secs * 1000)
+        self.state_changed.emit()
 
     def _sched_run_convert(self, task: dict):
+        self._run_kind = "convert"
         # Convert uses the same controller pipeline, but a one-shot worker.
         # Inject global settings so the mouse-speed / rhythm profile is
         # applied to the conversion clicks too.
@@ -616,6 +733,7 @@ class RunCoordinator(QObject):
         self._sched_idx = 0
         if self._scheduler is not None:
             self._scheduler.set_running(False)
+        self.state_changed.emit()
 
     # --- live run state (for Discord + dashboard mid-run reporting) -
     def _reset_live_state(self):
@@ -627,31 +745,47 @@ class RunCoordinator(QObject):
         self._last_action = ""           # last "action" event
         self._run_index = 0              # last "run" event's iteration index
         self._run_total = 0              # last "run" event's total count
+        self._cur_schema = {}            # last "schema" event
+
+    def run_state(self) -> dict:
+        """What is going on, for the window. `running` is the kind of the run
+        that is on, "" for none; `scheduler` says whether a queue is walked,
+        which without a run waits for its next task."""
+        return {"running": self._run_kind if self._run_on else "",
+                "scheduler": self._sched_active,
+                "run": max(1, self._run_index) if self._run_total else 0,
+                "of": self._run_total, "floor": self._cur_floor,
+                "pack": self._cur_pack, "phase": self._cur_phase}
 
     # --- controller feedback ---------------------------------------
     def _on_started(self):
+        self._close_popup()
         self._runlog.begin()
         logging.info("Automation started")
         self._reset_live_state()
+        self._run_on = True
         self._run_start_ts = time.time()
         self._play_alert("on")
         self._overlay_run(True)
-        for page in (self._md, self._lux):
+        for page in (self._md, self._lux, self._schema):
             if page is not None and hasattr(page, "set_running"):
                 page.set_running(True)
+        self.state_changed.emit()
 
     def _on_stopped(self):
         logging.info("Automation stopped")
         self._runlog.end()
         self._play_alert("off")
         self._overlay_run(False)
-        for page in (self._md, self._lux):
+        for page in (self._md, self._lux, self._schema):
             if page is not None and hasattr(page, "set_running"):
                 page.set_running(False)
         # Snapshot final live state for the post-stop Discord ping, then
         # clear so a fresh start doesn't inherit stale fields.
         self._reset_live_state()
+        self._run_on = False
         self._refresh_stats()
+        self.state_changed.emit()
         # If a scheduler queue is active, advance to the next task. The
         # current task was a run-type one (MD / EXP / THD / Convert) and
         # the bot has just stopped - either by completing or by failing,
@@ -680,8 +814,80 @@ class RunCoordinator(QObject):
             return
         self._sched_advance()
 
+    # --- when something goes wrong ----------------------------------
+    def window(self):
+        return self._ui.window()
+
+    def busy(self) -> bool:
+        return self._controller.is_running() or self._sched_active
+
+    def stop_everything(self):
+        if self._sched_active:
+            self._scheduler_stop()
+        else:
+            self._stop()
+
+    def set_dxgi(self, on: bool):
+        """The switch under Settings, for the debug tool."""
+        self._settings._dxgi_capture.setChecked(on)
+        tell = getattr(self._ui, "_tell_all", None)
+        if tell:
+            tell()
+
+    def update_now(self):
+        from .help_page import HelpPage
+        page = HelpPage(self._ui)
+        page.hide()
+        page._on_update_now()
+
+    def debug_tool(self, trouble: dict | None = None):
+        from .debug_tool import open_tool
+        open_tool(self, trouble)
+
+    def _on_trouble(self, kind: str):
+        """What a run says about itself: it has to stop, or it hangs, or it
+        got going again."""
+        from wbcore.utils import doctor
+        if kind == "over":
+            self._close_popup(*doctor.PASSING)
+            return
+        trouble = dict(doctor.TROUBLE)
+        if not trouble:
+            return
+        if kind not in ("focus", "stuck", "loading"):
+            self._discord_stuck(". ".join(doctor.head(trouble)))
+        self._show_trouble(trouble, running=kind not in ("gave_up", "fuel"))
+
+    def _show_trouble(self, trouble: dict, running: bool = False):
+        """The debug popup; a new one takes the place of the last. With more
+        tasks in the queue it must not take the game's place in front."""
+        from .debug_tool import show_popup
+        self._close_popup()
+        self._opener = show_popup(
+            self.window(), trouble, running or self._sched_active,
+            self.debug_tool, self._popup_open)
+
+    def _popup_open(self, popup):
+        self._popup = popup
+
+    def _close_popup(self, *kinds):
+        """The one on the screen, and the one still being looked into."""
+        opener = getattr(self, "_opener", None)
+        if opener is not None and (not kinds or opener.kind in kinds):
+            opener.called_off = True
+        popup = getattr(self, "_popup", None)
+        try:
+            if popup is not None and (not kinds or popup.kind in kinds):
+                self._popup = None
+                popup.close()
+        except RuntimeError:
+            self._popup = None              # closed by hand
+
     def _on_warning(self, msg: str):
         logging.warning("%s", msg)
+        if str(msg).startswith("Trouble: "):
+            self._on_trouble(str(msg)[9:])
+            return
         if str(msg).startswith("Detection check:"):
             # Advice about the machine, raised while the bot may be driving
             # the game: it must not take focus from it, and a newer one
@@ -700,6 +906,15 @@ class RunCoordinator(QObject):
             # paused on the focus loss, and resuming raised it again.
             show_resolution_help(self._ui, msg)
             return
+        title = str(msg).split(": ", 1)[0]
+        if title in ("Schemacraft", "Scheduler"):
+            # Why no new run was started: nothing went wrong, and the
+            # scheduler's next task may be driving the game already.
+            text = str(msg).split(": ", 1)[1]
+            text = text[:1].upper() + text[1:]
+            self._discord_notify(title, text)
+            show_advisory(self._ui, text, title=title)
+            return
         # Discord ping first: unattended users never see the message box.
         reason = next((ln for ln in str(msg or "").splitlines() if ln.strip()),
                       "unknown")
@@ -710,7 +925,8 @@ class RunCoordinator(QObject):
             # is wrong with G Hub and the steps that fix it instead.
             show_lghub_help(self._ui, msg)
             return
-        show_notice(self._ui, msg)
+        from wbcore.utils import doctor
+        self._show_trouble(doctor.from_message(msg))
 
     # --- run stats -------------------------------------------------
     def _on_tele_for_stats(self, event: dict):
@@ -726,6 +942,7 @@ class RunCoordinator(QObject):
         # completed).
         if kind == "phase":
             self._cur_phase = str(event.get("name", ""))
+            self.state_changed.emit()
             return
         if kind == "action":
             self._last_action = str(event.get("text", ""))
@@ -733,6 +950,18 @@ class RunCoordinator(QObject):
         if kind == "run":
             self._run_index = int(event.get("i", 0) or 0)
             self._run_total = int(event.get("total", 0) or 0)
+            self.state_changed.emit()
+            return
+        if kind == "schema":
+            self._cur_schema = event
+            return
+        if kind == "schema_pass":
+            from . import schema_stats
+            if schema_stats.add_pass(event):
+                self._schema.changed.emit()
+            return
+        if kind == "schema_result":
+            self._on_schema_result(event)
             return
         if kind == "floor":
             # Buffer each floor's pack pick, timestamped on receipt so the gaps
@@ -745,6 +974,7 @@ class RunCoordinator(QObject):
                         "ts": time.time()})
             self._cur_floor = int(event.get("floor", 0) or 0)
             self._cur_pack = str(event.get("pack", ""))
+            self.state_changed.emit()
             return
         if kind == "late_gifts":
             # Named after the run's record went out (a slow PC): onto it.
@@ -810,6 +1040,20 @@ class RunCoordinator(QObject):
             desc,
             0x2ECC71 if completed else 0xE74C3C,
         )
+
+    def _on_schema_result(self, event: dict):
+        """Keep a Schemacraft run that came to its end, with its own log."""
+        from . import schema_stats
+        run = schema_stats.add_run(event, self._runlog.cut())
+        self._cur_schema = {}
+        self._run_start_ts = time.time()
+        self._schema.changed.emit()
+        mins, secs = divmod(run["sec"], 60)
+        desc = f"{run['fights']} fights - {mins}:{secs:02d}"
+        if run["exp"] is not None:
+            desc += f", {run['exp']} pass EXP"
+        self._discord_notify("Schemacraft run: " + schema_stats.result_text(run),
+                             desc, 0x2ECC71 if run["ok"] else 0xE74C3C)
 
     def _finalize_floors(self) -> list:
         """Turn the buffered per-floor pack picks into [{floor, pack,
@@ -878,7 +1122,7 @@ class RunCoordinator(QObject):
 
         class _OverlayLogFeed(logging.Handler):
             def emit(self, record):
-                if coordinator._tele is None:
+                if coordinator._tele is None or getattr(record, "detail", False):
                     return
                 try:
                     coordinator._tele.action(record.getMessage())
@@ -932,6 +1176,8 @@ class RunCoordinator(QObject):
                                                       "EXP run started"),
                 "start_threads": lambda: self._disc_start(self._hk_thread,
                                                           "Thread run started"),
+                "start_schema": lambda: self._disc_start(self._hk_schema,
+                                                         "Schemacraft run started"),
                 "start_chain": lambda: (False, "Chaining is not available in v2"),
                 "stop_all": self._disc_stop,
             },
@@ -967,7 +1213,7 @@ class RunCoordinator(QObject):
 
     def _disc_start(self, signal, message):
         if self._controller.is_running():
-            return (False, "A run is already in progress")
+            return (False, "A run is on already")
         signal.emit()   # thread-safe: queued to the GUI thread
         return (True, message)
 
@@ -983,6 +1229,7 @@ class RunCoordinator(QObject):
             Status               Running | Idle
             (running only) Phase         <high-level activity>
             (running only) Current floor F<n>: <pack>
+            (running only) Schema        <n> of 5, Craftpower <n>
             (running only) Elapsed       Mm Ss
             (running only) Run           i / total
             (running only) Last action   <truncated log line>
@@ -1007,6 +1254,10 @@ class RunCoordinator(QObject):
             if self._cur_floor:
                 pack = self._cur_pack or "(picking)"
                 out["Current floor"] = f"F{self._cur_floor}: {pack}"
+            if self._cur_schema.get("s"):
+                out["Schema"] = f"{self._cur_schema['s']} of 5"
+                if self._cur_schema.get("power"):
+                    out["Schema"] += f", Craftpower {self._cur_schema['power']}"
             if self._run_start_ts:
                 elapsed = max(0.0, time.time() - self._run_start_ts)
                 try:
@@ -1030,6 +1281,11 @@ class RunCoordinator(QObject):
             out["Failed runs"] = str(agg["failed"])
             out["Success rate"] = f"{agg['success_rate']:.0f}%"
             out["Total grind time"] = stats.fmt_total(agg["total_time"])
+            from . import schema_stats
+            runs = schema_stats.record()["runs"]
+            if runs:
+                out["Schemacraft runs"] = (
+                    f"{len(runs)}, {sum(bool(r.get('ok')) for r in runs)} won")
         except Exception:
             pass
         return out
@@ -1102,6 +1358,17 @@ class RunCoordinator(QObject):
         if self._controller.is_running():
             self._controller.toggle_pause()
 
+    def mute_hotkeys(self, on: bool):
+        """No hotkey fires while a new one is being pressed in the window."""
+        if not on:
+            self._install_hotkeys()
+            return
+        try:
+            import keyboard
+            keyboard.unhook_all()
+        except Exception:
+            pass
+
     def _install_hotkeys(self):
         """Register global hotkeys from the user's saved binds (Settings ->
         Shortcuts), falling back to defaults. The previous build read a
@@ -1123,13 +1390,15 @@ class RunCoordinator(QObject):
         defaults = {"start_md": "Ctrl+Q", "start_exp": "Ctrl+E",
                     "start_thread": "Ctrl+R", "pause": "F9", "stop": "F2"}
         saved = (load_section("app_settings") or {}).get("shortcuts") or {}
+        if str(saved.get("start_schema") or "").strip():    # not bound by default
+            emitters["start_schema"] = self._hk_schema.emit
         _remember_hook_handle()
         try:
             keyboard.unhook_all()
         except Exception:
             pass
         for action, emit in emitters.items():
-            combo = str(saved.get(action) or defaults[action]).strip()
+            combo = str(saved.get(action) or defaults.get(action, "")).strip()
             if not combo:
                 continue
             hk = combo.lower().replace(" ", "")   # Qt "Ctrl+Shift+S" -> keyboard

@@ -61,7 +61,7 @@ def test_hard_is_a_flip_on_floor_one_and_the_switches_steer_the_difficulty(page)
     page._on_difficulty("Hard")
     assert all(t.isChecked() for t in rows.values())
     assert rows[1].isEnabled() and not any(rows[f].isEnabled() for f in (2, 3, 4, 5))
-    assert "switch that floor off first" in rows[4].toolTip()
+    assert "Turn that one off first" in rows[4].toolTip()
     assert page.state()["hard_from_floor"] == 1 and _chips(page, 1) == set(HARD_FLOORS[1])
     rows[1].setChecked(False)                                  # off at floor 1: Normal
     assert page._difficulty.selected() == "Normal" and page._hard_from is None
@@ -145,7 +145,7 @@ def test_the_overlay_names_the_flip_and_the_search_floors():
     assert rows["Difficulty"] == "Normal, then Hard from floor 3"
     assert rows["Pack search"] == "Floors 3 and 5, 2 refreshes"
     rows = {k: v for section in RS.md_summary({"difficulty": "Hard"}) for k, v in section[1]}
-    assert rows["Difficulty"] == "Hard" and rows["Pack search"] == "No floor configured, 0 refreshes"
+    assert rows["Difficulty"] == "Hard" and rows["Pack search"] == "No floor set up, 0 refreshes"
 
 
 
@@ -156,7 +156,7 @@ def test_the_packs_tab_leads_the_scripted_runs_own_packs():
     _count, teams, _settings, _hard = RC.build_md_run(md, {}, {})
     packs, pins = teams[0]["priority"]
     assert packs[:2] == ["TheForgotten", "AutomatedFactory"]            # the user's first
-    assert pins["TheForgotten"] == [2] and "AutomatedFactory" not in pins
+    assert pins["TheForgotten"] == {2: 0} and "AutomatedFactory" not in pins
     assert "FlatbrokeGamblers" in packs and pins["FlatbrokeGamblers"] == 1  # the script's follow
     assert "NagelundHammer" in teams[0]["avoid"][0]
     hollow = dict(md, custom_strategy=RC.HOLLOW_LABEL)
@@ -191,7 +191,7 @@ def test_every_run_takes_the_build_tabs_graces_and_falls_back_to_its_own():
         assert [n for n, v in zip(RC._GRACE_ORDER, none) if v] == RC.PRESET_GRACES[label]
         rows = {k: v for section in RS.md_summary({"custom_run": True, "custom_strategy": label})
                 for k, v in section[1]}
-        assert rows["Graces"] == ", ".join(RC.PRESET_GRACES[label]) + " (none picked, so the run's own)", label
+        assert rows["Graces"] == ", ".join(RC.PRESET_GRACES[label]) + " (none picked, so the run's own are used)", label
     plain = {k: v for section in RS.md_summary({"difficulty": "Hard"}) for k, v in section[1]}
     assert plain["Graces"] == "None"
     picked_rows = {k: v for section in RS.md_summary({"difficulty": "Hard", "grace": picked}) for k, v in section[1]}

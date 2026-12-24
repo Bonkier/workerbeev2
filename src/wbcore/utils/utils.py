@@ -170,6 +170,7 @@ def _shim_check(color_mode, template, image, region, conf, click, wait, error, *
             click_at = click
         else:
             click_at = None
+        kwargs.setdefault("still", click_at is None)     # windows swing in
         result = verifier.click_when_found(
             template, region=region, conf=conf, timeout=wait,
             click_at=click_at, frame=image, **kwargs,
@@ -182,15 +183,21 @@ def _shim_check(color_mode, template, image, region, conf, click, wait, error, *
         result = hit is not None
 
     if not result and error:
-        raise RuntimeError(
-            "Something unexpected happened. This code still needs debugging"
-        )
+        raise Missed(os.path.splitext(os.path.basename(str(template)))[0])
     return result
 
 from . import os_windows_backend as gui
 
 
 class StopExecution(Exception): pass
+
+
+class Missed(RuntimeError):
+    """A button that was waited for did not come up; `button` names it."""
+
+    def __init__(self, button, after=""):
+        super().__init__("%r did not come up%s" % (button, after))
+        self.button = str(button)
 
 
 def _report_match(template, box):
@@ -351,6 +358,9 @@ def _write_png(path, image):
         return False
 
 
+LAST_DUMP: dict = {}
+
+
 def dump_template_diag(tag, *template_names, region=None, extra=None, note=None,
                        gate=0.9):
     """Diagnose a template-find failure: the frame is dumped as is and once
@@ -359,8 +369,8 @@ def dump_template_diag(tag, *template_names, region=None, extra=None, note=None,
     matched the way the bot matches it, through the finder on a fresh capture
     of its region (`region` unless the row brings its own), and its best box
     and RGB confidence are logged and drawn against `gate`, the caller's
-    floor. Returns the report path, or None. Never raises."""
-    import os
+    floor. Returns the report path, or None. Never raises. What it found stays
+    in LAST_DUMP for the debug popup."""
     import time as _time
     region = tuple(region) if region else (0, 0, 1920, 1080)
     try:
@@ -371,11 +381,11 @@ def dump_template_diag(tag, *template_names, region=None, extra=None, note=None,
 
     wanted = []
     for name in template_names:
-        if name not in PTH:
+        if template_key(name) not in PTH:
             logging.error("DIAG[%s]: template %r is NOT in PTH "
                           "(asset missing from this build).", tag, name)
             continue
-        wanted.append((name, PTH[name], region))
+        wanted.append((name, PTH[template_key(name)], region))
     for row in extra or []:
         if len(row) > 1 and row[1]:
             wanted.append((str(row[0]), row[1],
@@ -402,7 +412,9 @@ def dump_template_diag(tag, *template_names, region=None, extra=None, note=None,
                       "%.3f" % gray if gray is not None else "n/a",
                       box or "-", where, gate)
         items.append({"label": label, "box": box, "score": score, "gate": gate,
-                      "region": where, "thumb": cv2.imread(path)})
+                      "region": where, "path": path, "thumb": cv2.imread(path)})
+    LAST_DUMP.clear()
+    LAST_DUMP["items"] = [{k: v for k, v in it.items() if k != "thumb"} for it in items]
 
     try:
         if frame is not None and "loading" in PTH:
@@ -420,7 +432,9 @@ def dump_template_diag(tag, *template_names, region=None, extra=None, note=None,
         stamp = _time.strftime("%Y%m%d_%H%M%S")
         folder = debug_dir()
         raw = os.path.join(folder, f"diag_{tag}_{stamp}.png")
-        if not _write_png(raw, frame):
+        if _write_png(raw, frame):
+            LAST_DUMP["raw"] = raw
+        else:
             logging.error("DIAG[%s]: could not write %s", tag, raw)
         header = ["%s  %s" % (tag, _time.strftime("%Y-%m-%d %H:%M:%S")),
                   "window %s" % (tuple(p.WINDOW),), note or ""]
@@ -432,6 +446,7 @@ def dump_template_diag(tag, *template_names, region=None, extra=None, note=None,
             header.append("environment: %s" % exc)
         report = os.path.join(folder, f"diag_{tag}_{stamp}_report.png")
         if _write_png(report, annotate_matches(frame, items, header)):
+            LAST_DUMP["report"] = report
             logging.error("DIAG[%s]: screen dumped to %s and the match report to %s",
                           tag, raw, report)
         else:
@@ -466,6 +481,23 @@ def win_get_position():
         x, y = gui.get_position()
         inv_comp = 1920 / p.WINDOW[2]
         return int((x - p.WINDOW[0])*inv_comp), int((y - p.WINDOW[1])*inv_comp)
+
+# Where the pointer waits while the game is busy with itself: the map is
+# dragged from there, and it is clear of the squad screen's cards.
+_REST = (1570, 300, 130, 200)
+
+
+def at_rest():
+    x, y = win_get_position()
+    return (_REST[0] <= x <= _REST[0] + _REST[2]
+            and _REST[1] <= y <= _REST[1] + _REST[3])
+
+
+def rest_pointer():
+    if not at_rest():
+        win_moveTo(random.randint(1590, 1680), random.randint(330, 470),
+                   tsize=(20, 20))
+
 
 def _mouse():
     """The pipeline's mouse, or None before the game window is known."""
@@ -565,6 +597,23 @@ def win_dragTo(*args, **kwargs):
 def countdown(seconds):
     time.sleep(seconds)
 
+_PAUSES: list = []
+
+
+def _count_pause(title):
+    """The same window in front of the game four times in two minutes: the
+    user hears which one it is, once a run."""
+    title = str(title or "")
+    if not title or title == "stop" or "WorkerBee" in title:
+        return
+    now_ = time.time()
+    _PAUSES[:] = [row for row in _PAUSES if now_ - row[0] < 120] + [(now_, title)]
+    if sum(name == title for _at, name in _PAUSES) >= 4:
+        _PAUSES.clear()
+        from .doctor import program_of, raise_once
+        raise_once("focus", dump=False, text=program_of(title))
+
+
 def pause(other_win=None):
     # Honor a pending stop up front, else clear()/wait() below would block
     # until the game window regains focus.
@@ -576,6 +625,7 @@ def pause(other_win=None):
         raise StopExecution
 
     logging.info(f"Execution paused")
+    _count_pause(other_win)
     try:
         gui.restore_mouse_settings()
     except Exception:
@@ -661,11 +711,19 @@ def wait_still(*regions, timer, looks=3):
 def _pinned(pins, pack, floor):
     """True when `pack` is pinned to `floor`. A pin is one floor or several:
     the Floor Packs/Market tab lets the same pack be set on more than one floor, and a
-    single-floor pin silently dropped all but the last."""
+    single-floor pin silently dropped all but the last. A dict of floors
+    holds the pack's place in the order of each."""
     fl = pins.get(pack)
-    if isinstance(fl, (list, tuple, set, frozenset)):
+    if isinstance(fl, (list, tuple, set, frozenset, dict)):
         return floor in fl
     return fl == floor
+
+
+def _place(pins, pack, floor):
+    """Where `pack` stands in the floor's own order; packs without a place
+    come behind those with one."""
+    fl = pins.get(pack)
+    return fl[floor] if isinstance(fl, dict) and floor in fl else float("inf")
 
 
 def generate_packs_pr(input_priority):
@@ -681,6 +739,7 @@ def generate_packs_pr(input_priority):
                (pack in priority_f and _pinned(priority_f, pack, i)) or
                (pack not in priority_f and not assigned_on_this_floor))):
                 packs[f"floor{i}"].append(pack)
+        packs[f"floor{i}"].sort(key=lambda pack: _place(priority_f, pack, i))
     return packs
 
 def generate_packs_av(input_avoid):
@@ -922,7 +981,7 @@ class Locate():  # convert ndarray inputs to BGR first!
                 if wait > 0.1:
                     time.sleep(0.1)
         if error:
-            raise RuntimeError("Something unexpected happened. This code still needs debugging")
+            raise Missed(os.path.splitext(os.path.basename(str(template)))[0])
         return False
 
 
@@ -1314,6 +1373,7 @@ class LocatePreset:
             x, y = overrides["click"]  # assumes click is specified
             action = lambda: (win_click(x, y), True)[1]
         
+        awaited = ver if isinstance(ver, str) else args[0] if args else "the click's effect"
         if isinstance(ver, str) and "!" in ver:
             ver = REG[ver]
 
@@ -1348,16 +1408,20 @@ class LocatePreset:
                 verified = wait_while_condition(condition, interval=0.1, timer=3)
                 if not verified:
                     if i == retries:
-                        raise RuntimeError(f"Verification failed after {retries} retries.")
+                        raise Missed(awaited, " after %d click%s" % (
+                            retries + 1, "s" if retries else ""))
                     if len(args) == 0:
                         win_click(x, y)
                         result = True
                     else:
-                        result = self.cl.check(path, **params)
+                        try:
+                            result = self.cl.check(path, **params)
+                        except Missed:
+                            result = False
 
                     if not result:
                         # Button disappeared + verifier false: unrecoverable.
-                        raise RuntimeError(f"Click retry failed")
+                        raise Missed(awaited, " and %r is gone" % args[0])
                 else:
                     break
         return result
@@ -1439,6 +1503,8 @@ class Action(BaseAction):
         kwargs = {}
         if self.click is not None:
             kwargs["click"] = self.click
+        elif preset.params["click"]:
+            kwargs["still"] = True
         return preset.button(*args, ver=self.ver or ver, retries=self.retries, **kwargs)
 
 
@@ -1514,6 +1580,7 @@ def input_with_fallback(key, mouse_action, ver_func):
     if p.KEY_ERRORS < 3:
         gui.press(key)
         if ver_func():
+            p.KEY_ERRORS = 0
             return True
         p.KEY_ERRORS += 1
     

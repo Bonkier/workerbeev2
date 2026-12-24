@@ -30,6 +30,10 @@ game.log
 *.log
 config/v2_ui.json
 config/v2_stats.json
+config/run_logs/
+config/schema_runs.json
+config/schema_logs/
+schema_memory.json
 config/macro_state_*.png
 
 # Local-only tooling output

@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The team screen of a run start: the team already set is seen at once, and
 the 0-energy IDs are swapped for +5 ones by what the screen shows."""
+import os
+
 import cv2
 import numpy as np
 import pytest
@@ -23,6 +25,9 @@ class _Squad:
 
     def spot(self, slot):
         return BT._SQUAD_X[slot % 6] + 13, BT._SQUAD_Y[slot // 6] + 39
+
+    def tile(self, slot):
+        return BT._TILE_X[slot % 2], BT._TILE_Y[slot // 2]
 
     def peaks(self, kind, region, _thr):
         x, y, w, h = region
@@ -51,6 +56,10 @@ class _Squad:
             slot = next(s for s in range(12) if self.spot(s) == (x, y))
             self.open, self.looks = slot, 0
             return
+        for slot in range(12):
+            if (x, y) == self.tile(slot):
+                self.open, self.looks = slot, 0
+                return
         for cx, cy in self.cards.get(self.open, ()):
             if (x, y) == (cx + BT._SWAP_CARD_DX, cy + BT._SWAP_CARD_DY):
                 self.badges[self.open] = "maxenergy"
@@ -68,6 +77,7 @@ def squad(monkeypatch):
         s = _Squad(*a, **k)
         monkeypatch.setattr(BT, "_gold_peaks", s.peaks)
         monkeypatch.setattr(BT, "win_click", s.click)
+        monkeypatch.setattr(BT, "_list_of", lambda slot: s.open == slot)
         monkeypatch.setattr(BT.gui, "press", s.press)
         return s
     clock = {"t": 0.0}
@@ -89,7 +99,9 @@ def test_every_zero_that_is_not_excluded_is_swapped(squad):
     assert s.badges == {0: "maxenergy", 1: "zeroenergy", 2: "maxenergy", 4: "maxenergy",
                         5: "plus3", 7: "maxenergy"}
     assert len(s.log) == 6 and s.open is None
-    assert squad.clock["t"] < 3 * 2.0                    # it took 3.7 s a sinner before
+    # From one list to the next by its tile, the team screen only seen again at the end.
+    assert [s.log[0], s.log[2], s.log[4]] == [s.spot(0), s.tile(2), s.tile(7)]
+    assert squad.clock["t"] < 3 * 1.0                    # it took 3.7 s a sinner once
 
 
 def test_a_five_on_the_team_screen_is_not_a_card(squad):
@@ -139,13 +151,51 @@ def test_the_name_is_read_off_its_card(monkeypatch, scale):
     assert BT._never_picked(1272, 811) is None              # no card
 
 
+def test_the_other_half_of_the_pair_is_passed_over_too(monkeypatch):
+    # Sinclair's card has another picture, but the same name.
+    card = cv2.imread(os.path.join(os.path.dirname(__file__), "data", "wedge_sinclair.png"))
+    monkeypatch.setattr(BT, "screenshot", lambda region: card)
+    assert BT._never_picked(448, 235) == "Wedge Office Fixer"
+    monkeypatch.setattr(BT, "screenshot", lambda region: card[:, ::-1])
+    assert BT._never_picked(448, 235) is None
+
+
+@pytest.mark.parametrize("scale", [1.0, 0.7114, 1.3333])
+def test_the_open_list_is_told_by_the_frame_of_its_tile(monkeypatch, scale):
+    frame = np.full((1080, 1920, 3), 30, np.uint8)
+    for slot in range(12):
+        x, y = BT._TILE_X[slot % 2], BT._TILE_Y[slot // 2]
+        frame[y - 36:y + 36, x - 40:x + 40] = (60 + 5 * slot, 90, 120)       # a portrait
+    x, y = BT._TILE_X[1], BT._TILE_Y[3]
+    cv2.rectangle(frame, (x - 44, y - 39), (x + 43, y + 38), (20, 150, 255), 4)
+    if scale != 1.0:
+        frame = cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+
+    def shot(region):
+        a, b, w, h = [int(round(v * scale)) for v in region]
+        return frame[b:b + h, a:a + w]
+
+    monkeypatch.setattr(BT, "screenshot", shot)
+    assert [slot for slot in range(12) if BT._list_of(slot)] == [7]
+
+
+def test_a_list_that_does_not_open_is_passed_by_and_tried_again(squad, caplog):
+    s = squad({0: "zeroenergy", 2: "zeroenergy"}, {0: [(860, 523)], 2: [(1478, 235)]})
+    s.drops = {1, 2}
+    with caplog.at_level("INFO"):
+        BT.squad_swap()
+    assert "the ID list of slot 0 did not open" in caplog.text
+    assert s.badges == {0: "maxenergy", 2: "maxenergy"} and s.open is None
+    assert "2 sinner(s) swapped" in caplog.text
+
+
 def test_a_dropped_pick_is_made_once_more_from_the_team_screen(squad, caplog):
     s = squad({0: "zeroenergy"}, {0: [(860, 523)]})
     s.drops = {2}
     with caplog.at_level("INFO"):
         BT.squad_swap()
     assert s.badges[0] == "maxenergy" and len(s.log) == 4
-    assert "still shows +0; once more" in caplog.text
+    assert "slots [0] still show +0; once more" in caplog.text
     assert "1 sinner(s) swapped" in caplog.text
     s = squad({0: "zeroenergy"}, {0: [(860, 523)]})
     s.drops = {2, 4}

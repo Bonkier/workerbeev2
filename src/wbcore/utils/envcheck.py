@@ -333,78 +333,76 @@ def issues(report: dict) -> list:
     cap = report.get("capture") or {}
     if cap:
         if cap.get("brightness", 50.0) < 4.0:
-            out.append(("error", "The capture of the game window is black.",
-                        "The game may be minimised or covered, or HDR or an "
-                        "overlay is blanking the capture: bring it to the "
-                        "front and turn HDR off."))
+            out.append(("error", "The picture of the game is black.",
+                        "Bring it to the front, in case it's minimised or "
+                        "something covers it. If that doesn't help, turn HDR "
+                        "and other overlays off."))
         if w and cap.get("width") and abs(int(cap["width"]) - w) > 2:
-            out.append(("error", "The capture is %d px wide for a %d px window."
+            out.append(("error", "The picture is %d px wide, but the game's window has %d px."
                         % (int(cap["width"]), w),
-                        "The capture does not match the window: start WorkerBee "
-                        "again once the game window is at its final size."))
+                        "Give the window its final size first, then start the run again."))
     elif report.get("capture_error"):
-        out.append(("error", "The game window could not be captured: %s"
+        out.append(("error", "The game's window can't be seen: %s"
                     % report["capture_error"],
-                    "Start WorkerBee again with the game open."))
+                    "Start the run again while the game is open."))
     if w and h:
         if abs(w / h - 16 / 9) > 0.01:
             # set_window raises its own help for this; here it is context.
-            out.append(("info", "The game window is %d x %d, not 16:9." % (w, h),
-                        "Set the game's resolution to 1920 x 1080 or 1280 x 720, windowed."))
+            out.append(("info", "The game's window is %d x %d, and that's not 16:9." % (w, h),
+                        "Set its resolution to 1920 x 1080 or 1280 x 720, windowed."))
         elif w < 1280:
-            out.append(("warn", "The game window is only %d x %d; templates blur at that size."
-                        % (w, h), "Use 1920 x 1080, or 1280 x 720 at the least."))
+            out.append(("warn", "The game's window is only %d x %d. Everything gets blurry "
+                        "at that size." % (w, h), "Use 1920 x 1080, or at least 1280 x 720."))
         elif w != 1920:
-            out.append(("info", "The game window is %d x %d; captures are rescaled from 1920 x 1080."
-                        % (w, h), "A 1920 x 1080 window is the reference and matches best."))
+            out.append(("info", "The game's window is %d x %d, so the picture has to be scaled."
+                        % (w, h), "1920 x 1080 works best."))
     if host:
         if int(host.get("scale", 100)) != 100:
             # Harmless with a true 1920 x 1080 window; the likely reason when
             # the window is not one.
             out.append(("info" if w == 1920 else "warn",
-                        "Windows display scaling is %d%% on the game's display."
+                        "Windows scales the game's display to %d%%."
                         % int(host["scale"]),
-                        "Set that display's scale to 100% while running, or keep the "
-                        "game in a true 1920 x 1080 window."))
+                        "Set it to 100% during runs, or keep the game in a real "
+                        "1920 x 1080 window."))
         inside = (host["left"] <= win.get("left", 0)
                   and win.get("left", 0) + w <= host["left"] + host["width"]
                   and host["top"] <= win.get("top", 0)
                   and win.get("top", 0) + h <= host["top"] + host["height"])
         if not inside:
-            out.append(("warn", "The game window reaches past the edge of its display.",
-                        "Move it fully onto one display."))
+            out.append(("warn", "Part of the game's window is past the edge of the display.",
+                        "Move it until all of it is on one display."))
     elif report.get("monitors"):
-        out.append(("warn", "The game window is not on any display WorkerBee can see.",
+        out.append(("warn", "The game's window isn't on any display.",
                     "Move it onto a display and start the run again."))
     build = report.get("windows_build")
     if (report.get("capture_backend") == "gdi" and build and int(build) < 22000 and host
             and w == int(host.get("width", 0)) and h == int(host.get("height", 0))):
         err = report.get("dxgi_error")
-        why = ("DXGI duplication is switched off in Settings" if err == "switched off in Settings"
-               else "DXGI duplication failed here (%s)" % err if err
-               else "DXGI duplication is not answering")
-        out.append(("warn", "Windows 10 presents a game that covers the whole screen "
-                    "straight to the display, and the screen copy WorkerBee is reading "
-                    "stops updating; %s." % why,
-                    "Run the game in a window that does not cover the whole screen, or "
-                    "disable fullscreen optimizations for LimbusCompany.exe (Properties > "
+        why = ("it's switched off in Settings" if err == "switched off in Settings"
+               else "it doesn't work here (%s)" % err if err
+               else "it isn't answering")
+        out.append(("warn", "On Windows 10 the picture of the game can freeze when it covers "
+                    "the whole screen. Capture through DXGI gets around that, but %s." % why,
+                    "Play in a window that doesn't cover the whole screen, or turn off "
+                    "fullscreen optimizations for LimbusCompany.exe (Properties > "
                     "Compatibility)." + (" Or switch Capture through DXGI back on."
                                          if err == "switched off in Settings" else "")))
     if report.get("gdi_stale"):
-        out.append(("info", "The desktop compositor's copy of the game is stale "
-                    "(Windows 10 fullscreen presentation).",
-                    "Captures go through DXGI instead; nothing to do."))
+        out.append(("info", "Windows' own copy of the game's picture is frozen (Windows 10 "
+                    "does that in fullscreen).",
+                    "DXGI is used instead, so there's nothing to do."))
     if report.get("hdr"):
         several = len(report.get("monitors") or []) > 1
         out.append(("info" if several else "warn",
-                    "HDR is on for %s: captures come out washed out and templates "
-                    "stop matching." % ("one of your displays" if several else "the display"),
-                    "Settings > System > Display: turn HDR and Auto HDR off for the game."))
+                    "HDR is on for %s, and it washes out the colours of the buttons."
+                    % ("one of the displays" if several else "the display"),
+                    "Turn HDR and Auto HDR off under Settings > System > Display."))
     # Night light is a gamma ramp applied after the capture, so it is only
     # reported in the summary.
     if report.get("color_filter"):
         out.append(("warn", "A Windows colour filter is on.",
-                    "Settings > Accessibility > Colour filters: off."))
+                    "Turn it off under Settings > Accessibility > Colour filters."))
     order = {"error": 0, "warn": 1, "info": 2}
     out.sort(key=lambda row: order.get(row[0], 3))
     return out
@@ -454,13 +452,13 @@ def summary(report: dict) -> list:
 
 def advisory_text(found: list, report: dict, lead: str = "") -> str:
     """The advisory shown to the user: what is off and what to do."""
-    lines = ["Detection check: " + (lead or "this setup can keep WorkerBee from "
-                                    "recognising the game.")]
+    lines = ["Detection check: " + (lead or "with this setup the game may not "
+                                    "be recognised.")]
     for _level, what, hint in found:
         lines.append("- %s %s" % (what, hint))
     lines.append("")
     lines += summary(report)[:3]
-    lines.append("Details are in game.log; report images go to "
+    lines.append("The details are in game.log, and the pictures are in "
                  "%LOCALAPPDATA%\\WorkerBee\\debug.")
     return "\n".join(lines)
 

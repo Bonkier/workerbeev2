@@ -239,12 +239,31 @@ def test_LocateRGB_check_with_click_calls_gui_click(shim_env):
     assert len(fake_gui.click_calls) == 1
 
 
+@pytest.mark.parametrize("at, where", [(True, (56, 36)), ((150, 80), (150, 80))])
+def test_a_button_that_slides_in_is_clicked_where_it_stops(shim_env, monkeypatch, at, where):
+    utils_mod, fake_gui = shim_env
+    template = _checker()
+    h, w = template.shape[:2]
+    places = [60, 40, 26, 20]                             # one look after the other, down to its place
+
+    def shot(imageFilename=None, region=None, **_kw):
+        frame = np.zeros((100, 200, 3), dtype=np.uint8)
+        y = places.pop(0) if len(places) > 1 else places[0]
+        frame[y:y + h, 40:40 + w] = template
+        return frame
+    monkeypatch.setattr(fake_gui, "screenshot", shot)
+    assert utils_mod.LocateRGB.check(template, region=(0, 0, 200, 100), conf=0.95, wait=False, click=at)
+    assert len(fake_gui.click_calls) == 1
+    x, y = fake_gui.click_calls[0][:2]
+    assert (x - 137, y - 91) == where
+
+
 def test_LocateRGB_check_error_raises_on_miss(shim_env):
     utils_mod, fake_gui = shim_env
     template = _checker()
     fake_gui.frame = np.zeros((100, 200, 3), dtype=np.uint8)  # template absent
 
-    with pytest.raises(RuntimeError, match="needs debugging"):
+    with pytest.raises(RuntimeError, match="did not come up"):
         utils_mod.LocateRGB.check(
             template, region=(0, 0, 200, 100), conf=0.99,
             wait=False, error=True,

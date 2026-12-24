@@ -14,6 +14,8 @@ Community: Discord, DM `@bnkir` for an invite.
 
 - Windows 10/11
 - Limbus Company in **1920x1080** windowed mode on the primary monitor
+- The Microsoft Edge WebView2 Runtime. Windows 11 and current Windows 10 have
+  it already; without it WorkerBee opens its older window
 - If you're building from source: Python **3.11 / 3.12 / 3.13** and the
   Microsoft Build Tools (SDK + Desktop C++ + MSVC 14.x):
   https://visualstudio.microsoft.com/downloads/?q=build+tools
@@ -49,8 +51,12 @@ The build drops at `dist/WorkerBee_v2/`.
 
 The automation backend is derived from **[Charge-Grinder](https://github.com/Walpth/Charge-Grinder)**
 by **Walpth**, used under the terms of the GNU General Public License v3.0.
-The Qt user interface, scheduler, in-app updater, theming system, build
+The user interface, scheduler, in-app updater, theming system, build
 pipeline, and image set are original work on top of that backend.
+
+The title fonts Jacquard 12, Jacquard 24, Jersey 15 and Jersey 25 are by The
+Soft Type Project Authors, used under the
+[SIL Open Font License 1.1](https://openfontlicense.org).
 
 This project is distributed under the GNU GPL v3 (see [LICENSE](LICENSE)).
 That means the source must remain open and any redistribution, modified or

@@ -1,6 +1,8 @@
 """The global hotkeys come down with the app. The hotkey library leaves
 its hook installed otherwise, and the packaged build crashed on every
 close once a key was pressed during shutdown."""
+import time
+
 import pytest
 
 from gui_v2 import run_coordinator as RC
@@ -35,6 +37,9 @@ def test_install_remembers_the_hook_and_shutdown_removes_it(monkeypatch):
         "pause": "", "stop": ""}})
     stub = _Stub()
     RC.RunCoordinator._install_hotkeys(stub)
+    end = time.time() + 5                   # the library's own thread sets it
+    while not RC._HOOK_HANDLES and time.time() < end:
+        time.sleep(0.01)
     assert RC._HOOK_HANDLES and all(RC._HOOK_HANDLES)
     assert keyboard._listener.listening_thread.is_alive()
     removed = []

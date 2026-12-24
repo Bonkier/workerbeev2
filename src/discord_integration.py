@@ -19,7 +19,7 @@ except Exception:
 
 def read_recent_logs(log_path, minutes=5):
     if not os.path.exists(log_path):
-        return "No log file found."
+        return "There's no log yet."
 
     cutoff = datetime.now() - timedelta(minutes=minutes)
     lines = []
@@ -37,10 +37,10 @@ def read_recent_logs(log_path, minutes=5):
                 elif lines:
                     lines.append(line.rstrip())
     except Exception as e:
-        return f"Failed to read logs: {e}"
+        return f"The log can't be read: {e}"
 
     if not lines:
-        return "(no log entries in the last few minutes)"
+        return "(nothing in the log in the last few minutes)"
 
     text = '\n'.join(lines[-200:])
     if len(text) > 1900:
@@ -54,7 +54,7 @@ class DiscordBot:
     def __init__(self, token, channel_id, update_interval_minutes,
                  callbacks,
                  get_stats_callback, get_screenshot_callback,
-                 log_path):
+                 log_path, on_state=None):
         self.token = (token or '').strip()
         try:
             self.channel_id = int(str(channel_id).strip())
@@ -72,6 +72,26 @@ class DiscordBot:
         self._bot = None
         self._update_task = None
         self._ready = threading.Event()
+        # off, connecting, ready, refused, offline, no_channel, not_allowed
+        # or failed. on_state is called from the bot's own thread.
+        self.state = "off"
+        self.on_state = on_state
+
+    def _say(self, state):
+        if state == self.state:
+            return
+        self.state = state
+        try:
+            if self.on_state is not None:
+                self.on_state()
+        except Exception as e:
+            logger.debug(f"Discord: nobody heard of {state}: {e}")
+
+    def _about_channel(self, error):
+        if isinstance(error, discord.Forbidden):
+            self._say("not_allowed")
+        elif isinstance(error, discord.NotFound):
+            self._say("no_channel")
 
     def is_running(self):
         return self._thread is not None and self._thread.is_alive()
@@ -86,6 +106,7 @@ class DiscordBot:
         if self.is_running():
             return True
 
+        self._say("connecting")
         self._thread = threading.Thread(target=self._run, daemon=True, name='DiscordBot')
         self._thread.start()
         return True
@@ -169,12 +190,13 @@ class DiscordBot:
                 logger.info(f"Discord bot ready as {bot.user}")
                 bot.add_view(ControlView())
                 self._ready.set()
+                self._say("ready")
                 if self._update_task is None or not self._update_task.is_running():
                     self._update_task = _update_loop
                     _update_loop.start()
                 await outer._send_event(
-                    'WorkerBee online',
-                    'Bot connected. Status updates will post on interval.',
+                    "WorkerBee is online",
+                    "Updates on the runs show up here every now and then.",
                     color=0x2ecc71,
                 )
 
@@ -184,10 +206,19 @@ class DiscordBot:
                     await outer._send_update(ControlView())
                 except Exception as e:
                     logger.error(f"Discord update failed: {e}")
+                    self._about_channel(e)
 
             self._loop.run_until_complete(bot.start(self.token))
+            self._say("off")
+        except discord.LoginFailure:
+            logger.warning("Discord doesn't know the bot's token.")
+            self._say("refused")
+        except OSError as e:
+            logger.warning(f"Discord can't be reached: {e}")
+            self._say("offline")
         except Exception as e:
             logger.error(f"Discord bot thread crashed: {e}")
+            self._say("failed")
         finally:
             self._ready.clear()
 
@@ -198,6 +229,7 @@ class DiscordBot:
                 channel = await self._bot.fetch_channel(self.channel_id)
             except Exception as e:
                 logger.error(f"Cannot fetch Discord channel {self.channel_id}: {e}")
+                self._about_channel(e)
                 return None
         return channel
 
@@ -226,6 +258,7 @@ class DiscordBot:
             await channel.send(embed=embed, file=file, view=view)
         else:
             await channel.send(embed=embed, view=view)
+        self._say("ready")
 
     async def _send_event(self, title, description, color):
         channel = await self._get_channel()
@@ -237,8 +270,10 @@ class DiscordBot:
         )
         try:
             await channel.send(embed=embed)
+            self._say("ready")
         except Exception as e:
             logger.error(f"Discord send_event failed: {e}")
+            self._about_channel(e)
 
     async def _send_stuck(self, reason):
         channel = await self._get_channel()

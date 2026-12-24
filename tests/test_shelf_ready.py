@@ -131,6 +131,7 @@ def reads(monkeypatch):
         pool = {1: [], 2: [(1, 1, 0)] * looks.pop(0), 3: [], 4: []}
         return pool, pool, {}
     monkeypatch.setattr(S, "get_inventory", inventory)
+    monkeypatch.setattr(S, "win_moveTo", lambda *a, **k: None)
     monkeypatch.setattr(S, "time", _Clock())
     monkeypatch.setattr(p, "EXTREME", False)
     monkeypatch.setattr(p, "RUN_SCRIPT", "")

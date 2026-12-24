@@ -4,6 +4,7 @@
 import ctypes
 import logging
 import os
+import sys
 
 from PySide6.QtCore import (
     QEasingCurve, QEvent, QPropertyAnimation, QRect, Qt, QPoint,
@@ -201,7 +202,15 @@ class _TitleBar(QFrame):
 
     def mouseMoveEvent(self, event):
         if self._drag_origin is not None and event.buttons() & Qt.MouseButton.LeftButton:
-            self._win.move(event.globalPosition().toPoint() - self._drag_origin)
+            at = event.globalPosition().toPoint()
+            if self._win.isMaximized():
+                off = at - self._win.frameGeometry().topLeft() - self._drag_origin
+                if off.manhattanLength() < 8:
+                    return
+                self._win.pull_down(at)
+                self._drag_origin = at - self._win.frameGeometry().topLeft()
+                self.sync_state()
+            self._win.move(at - self._drag_origin)
             event.accept()
 
     def mouseReleaseEvent(self, _event):
@@ -209,6 +218,19 @@ class _TitleBar(QFrame):
 
     def mouseDoubleClickEvent(self, _event):
         self._toggle_max()
+
+
+def _make_native(win: QWidget):
+    """Create the window's handle without the wait of an ordinary window:
+    its Direct3D probe takes AMD's driver ten seconds on a PC where AMD's own
+    software is not running. A tool window skips the probe, and its handle
+    can be turned into an ordinary window's."""
+    flags = win.windowFlags()
+    win.setWindowFlags(Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
+    win.winId()
+    win.windowHandle().setFlags(flags)
+    win.overrideWindowFlags(flags)
+    win.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, True)
 
 
 class MainWindow(QMainWindow):
@@ -247,6 +269,7 @@ class MainWindow(QMainWindow):
 
         self._build_ui()
         self._size_to_splash()
+        _make_native(self)
         self._start_init()
 
     def _build_ui(self):
@@ -343,7 +366,8 @@ class MainWindow(QMainWindow):
         )
 
     def _size_to_splash(self):
-        w, h = self._clamp_to_screen(Sizing.SPLASH_W, Sizing.SPLASH_H)
+        size = SplashWidget.best_size()
+        w, h = self._clamp_to_screen(size.width(), size.height())
         self.setGeometry(self._centered_rect(w, h))
         # Lock size so rotating tips with different widths don't resize.
         self.setFixedSize(w, h)
@@ -476,6 +500,15 @@ class MainWindow(QMainWindow):
         except (OSError, AttributeError):
             pass
 
+    def pull_down(self, at: QPoint):
+        """Dragged while it fills the screen: its own size again, with the
+        pointer at the same share of its width."""
+        full, own = self.geometry(), self.normalGeometry()
+        share = (at.x() - full.x()) / max(1, full.width())
+        self.showNormal()       # its size only follows a moment later
+        self.setGeometry(at.x() - round(share * own.width()), full.y(),
+                         own.width(), own.height())
+
     def nativeEvent(self, event_type, message):
         """Frameless resize via WM_NCHITTEST. Resolving at the window level
         lets any edge/corner drag resize through child widgets, and gets the
@@ -590,14 +623,14 @@ class MainWindow(QMainWindow):
         if not ok:
             # A failed/blocked/timed-out update check must never strand the
             # splash - fall through to a normal launch.
-            self._splash.set_status("Update check skipped")
+            self._splash.set_status("The update check didn't work")
             self._update_settled()
             return
         current = _read_version().lstrip("v")
         info = self._pending_update or {}
         remote = str(info.get("version", "")).lstrip("v")
         if not remote:
-            self._splash.set_status("Update check returned no version.")
+            self._splash.set_status("The update check didn't work")
             self._update_settled()
             return
         # Already current: skip prompt, roll into normal init.
@@ -632,7 +665,7 @@ class MainWindow(QMainWindow):
         remote = str(info.get("version", "")).lstrip("v")
         url = str(info.get("download_url", ""))
         if not url:
-            self._splash.set_status("Update lost its download link; aborting.")
+            self._splash.set_status("The update has no download link. The next start tries again.")
             return
         self._splash.set_subtitle(
             f"UPDATING  -  v{_read_version().lstrip('v')}  \u2192  v{remote}"
@@ -753,6 +786,13 @@ class MainWindow(QMainWindow):
         self._morph_group.finished.connect(self._morph_finished)
         self._morph_group.start()
 
+    def _opened(self):
+        """The window is up. The flag comes from the debug tool, which starts
+        WorkerBee again as administrator."""
+        if "--debug-tool" in sys.argv and self._coordinator is not None:
+            sys.argv.remove("--debug-tool")
+            QTimer.singleShot(600, self, lambda: self._coordinator.debug_tool())
+
     def _morph_finished(self):
         self._splash.stop_spinner()
         self._stack.setCurrentWidget(self._main)
@@ -765,3 +805,4 @@ class MainWindow(QMainWindow):
         for edge in self._snow:
             edge.arm()
         self._position_snow()
+        self._opened()

@@ -145,6 +145,8 @@ def main() -> int:
 
     from PySide6.QtWidgets import QApplication
 
+    from gui_v2 import web_window
+    web_window.prepare()
     app = QApplication(sys.argv)
     # Load the saved theme before building the QSS so splash + the rest
     # open in the chosen theme.
@@ -183,7 +185,8 @@ def main() -> int:
     # to skip the network call (offline dev / source-tree runs).
     mode = "init" if "--no-update-check" in sys.argv else "update"
     from gui_v2.main_window import MainWindow
-    win = MainWindow(mode=mode)
+    window = web_window.WebWindow if web_window.usable() else MainWindow
+    win = window(mode=mode)
     win.show()
     _serve_snapshots(app)
     return app.exec()
@@ -199,10 +202,9 @@ def _run_preview(app, argv):
 
     if target in ("all", "splash", "init", "initializer"):
         from gui_v2.splash import SplashWidget
-        from gui_v2.theme import Sizing
         sp = SplashWidget()
         sp.setWindowTitle("WorkerBee splash preview")
-        sp.resize(Sizing.SPLASH_W, Sizing.SPLASH_H)
+        sp.resize(SplashWidget.best_size())
         sp.set_status("Loading templates...", 62)
         sp.close_clicked.connect(app.quit)
         sp.show()

@@ -117,6 +117,7 @@ RUN_SPENT = set()
 # current attempt, so "enhance once/twice" caps across ALL shop floors instead
 # of re-uptying every visit. Reset per attempt in execute_me.
 CUSTOM_ENHANCE_DONE = {}
+UPTIE_SHORT = {}
 # Fuse targets confirmed crafted this attempt, so later shops skip the whole
 # open-menu/verify dance for them. Reset per attempt in execute_me.
 CUSTOM_FUSE_DONE = set()
@@ -146,9 +147,10 @@ FORFEIT_MAP_TRIES = 0
 HOLLOW_HEAL = ""
 HOLLOW_FALLBACK = []
 HOLLOW_CORRODED = False
-HOLLOW_CORRODED_FLOOR = 0
 HOLLOW_AIM_CHECKED = False
 HOLLOW_TURN = 0
+HOLLOW_EGO_IN = False
+HOLLOW_FACE = None
 HOLLOW_MENU_DUMPED = False
 HOLLOW_RETRIES = 0
 HOLLOW_NODE = ""
@@ -222,6 +224,8 @@ LVL = 1
 SUPER = "shop"  # Hard MD
 DEAD = 0
 MOVE_ANIMATION = False
+# A fight was played since the last step on the map (battle.py, move.py).
+FOUGHT = False
 
 MACRO_PROFILE = "SAFE"
 MACRO_RHYTHM = True

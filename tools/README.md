@@ -5,7 +5,10 @@ Standalone helper scripts for the SOLID-pipeline migration.
 | Script                  | Purpose                                                          |
 | ----------------------- | ---------------------------------------------------------------- |
 | `audit_migrations.py`   | Scan `src/wbcore` for legacy `Locate*` / `win_*` call sites and print a per-line migration suggestion. |
+| `build_web.py`          | Put the main window's page together: `gui_v2/web/src` into `gui_v2/web/index.html` and `art.js`. Run it after a change to the page, its texts, the tables it shows or their pictures. |
 | `capture_fixture.py`    | Save a screenshot of the live game window as a `.npy` test fixture for use in regression tests. |
+| `make_icon.py`          | Draw `app_icon.ico`, every size on its own. |
+| `make_sounds.py`        | Make the start and stop sounds in `audio/`. |
 
 ## Quick start
 

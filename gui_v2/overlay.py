@@ -19,13 +19,15 @@ import random
 import re
 import time
 
-from PySide6.QtCore import Qt, QTimer, QRectF, QPointF
+from PySide6.QtCore import Qt, QTimer, QRect, QRectF, QPointF
 from PySide6.QtGui import (
-    QColor, QFont, QFontMetricsF, QGuiApplication, QLinearGradient,
-    QPainter, QPen, QPolygonF,
+    QColor, QFont, QFontMetricsF, QGuiApplication, QImage, QLinearGradient,
+    QPainter, QPen, QPolygonF, QRegion,
 )
 from PySide6.QtWidgets import QWidget
 
+from . import pixel_look as px
+from . import seasonal
 from .theme import Colors, Fonts
 
 _LOGICAL_W, _LOGICAL_H = 1920.0, 1080.0
@@ -47,6 +49,628 @@ def _c(hex_str: str, alpha: int = 255) -> QColor:
     col = QColor(hex_str)
     col.setAlpha(max(0, min(255, alpha)))
     return col
+
+
+def _new_look() -> bool:
+    try:
+        from .skins import is_voxel
+        return is_voxel()
+    except Exception:
+        return False
+
+
+# --- what a run is doing ---------------------------------------------------
+def _number(value) -> int:
+    m = re.search(r"\d+", str(value))
+    return int(m.group()) if m else 0
+
+
+class _Tale:
+    """Where a run stands, followed from its events and its log lines. It
+    begins with the summary the start was announced with, if there was one:
+    Luxcavation sends no counter of its own."""
+
+    def __init__(self, summary: dict | None = None):
+        rows = {str(label): str(value)
+                for _cap, group in (summary or {}).get("sections") or ()
+                for label, value in group}
+        title = str((summary or {}).get("title") or "").lower()
+        self._told = ("", 0, 0)
+        if "schema" in title:
+            self._told = ("schema", 0, 0)
+        elif title.startswith(("exp", "thread")):
+            stage = rows.get("Stage", rows.get("Difficulty", ""))
+            self._told = ("exp" if title.startswith("exp") else "thread",
+                          _number(stage), _number(rows.get("Runs", "")))
+        elif title:
+            self._told = ("md", 0, 0)
+        self.clear()
+
+    def clear(self):
+        # md, exp, thread, lux (which of the two is not known yet), convert,
+        # schema, or "" before anything is known
+        self.kind, self.stage, self.runs = self._told
+        self.done, self.batch = 0, 1        # runs of Luxcavation
+        self.schema = {}
+        self.phase = "Starting"
+        self._new_floor(0)
+
+    def _new_floor(self, floor: int, pack: str = ""):
+        self.floor, self.pack = floor, pack
+        self.part, self._nodes, self._boss = 0.0, 0, False
+
+    def event(self, ev: dict):
+        kind = ev.get("kind")
+        if kind == "phase":
+            name = str(ev.get("name") or "")
+            self.phase = name or self.phase
+            if name == "Mirror Dungeon":
+                self.kind = "md"
+                self._new_floor(0)
+            elif name == "Luxcavation" and self.kind not in ("exp", "thread"):
+                self.kind = "lux"
+            elif name == "Converting":
+                self.kind = "convert"
+        elif kind == "floor":
+            self.kind = "md"
+            floor, pack = _number(ev.get("floor")), str(ev.get("pack") or "")
+            if floor and floor != self.floor:
+                self._new_floor(floor)
+            self.pack = pack or self.pack
+        elif kind == "schema":
+            self._schema(ev)
+        elif kind == "schema_result":
+            self.next_run()
+        elif kind == "action":
+            self._line(str(ev.get("text") or ""))
+
+    def next_run(self):
+        """What a Schema run knew ends with it. A dungeon begins with a phase
+        of its own."""
+        if self.kind == "schema":
+            self.schema = {}
+            self._new_floor(0)
+
+    def _schema(self, ev: dict):
+        self.kind = "schema"
+        self.schema.update({k: v for k, v in ev.items()
+                            if k != "kind" and v is not None})
+        now = _number(self.schema.get("s", 0))
+        if now != self.floor:
+            self._new_floor(now)
+        self.phase = str(ev.get("doing") or self.phase)
+        # The way so far has a letter for each stop of a Schema ("b" for its
+        # boss) and a "-" behind a lost fight.
+        way = self.schema.get("path") or ()
+        way = str(way[now - 1]).replace("-", "") if 0 < now <= len(way) else ""
+        doing = str(ev.get("doing") or "").lower()
+        if way:
+            self.part = max(self.part, 0.8 if way[-1] == "b"
+                            else min(0.7, len(way) / 10))
+        elif "fight" in doing:
+            self._node("boss" in doing, 9)
+
+    def _node(self, boss: bool, usual: int):
+        """One thing more on this floor: honey rises with each, up to the
+        boss, who keeps the last of it."""
+        self._nodes += 1
+        self._boss = boss
+        self.part = max(self.part, 0.8 if boss else
+                        min(0.7, (self._nodes - 1) / usual))
+
+    def _line(self, text: str):
+        m = re.match(r"Floor (\d+)\b", text)
+        if m:
+            self.kind = "md"
+            self.phase = "Floor %s" % m.group(1)
+            if int(m.group(1)) != self.floor:
+                self._new_floor(int(m.group(1)))
+            return
+        m = re.match(r"(EXP|Thread) Luxcavation: (?:stage|difficulty) (\d+)",
+                     text)
+        if m:
+            self.kind, self.stage = m.group(1).lower(), int(m.group(2))
+        m = re.search(r"\(batch (\d+)\)|batch set to (\d+)", text)
+        if m:
+            self.batch = max(1, int(m.group(1) or m.group(2)))
+        m = re.match(r"Pack: (\w+)(?: \(slot .*)?$", text)
+        if m and self.kind == "md" and px.pack_key(m.group(1)):
+            self.pack = m.group(1)
+        elif text.startswith("Entering "):
+            self._node("boss" in text.lower(), 6)
+        elif text.startswith("Battle is over"):
+            self.phase = "Battle won"
+            if self._boss:
+                self.part = 1.0
+            if self.kind in ("exp", "thread", "lux"):
+                self.done += self.batch
+        elif text.startswith("Run Completed"):
+            self.part = 1.0
+        for start, phase in self._PHASES:
+            if re.match(start, text, re.IGNORECASE):
+                self.phase = phase
+                break
+
+    # Every line of the log that begins like this puts the run there.
+    _PHASES = (
+        (r"Pack:|Packs? ?Search:|Packs on offer", "Picking pack"),
+        (r"Entering .*boss", "Boss fight"), (r"Entering .*fight", "Fighting"),
+        (r"Entering event", "Event"), (r"Entering shop", "Shop"),
+        (r"Run completed", "Run complete"), (r"Run failed", "Run failed"),
+        (r"Run forfeited", "Run forfeited"),
+        (r"Converting enkephalin", "Converting"))
+
+    def honey(self) -> list:
+        """How full each of the five cells is: the floors of a dungeon, or
+        the Schemas of a run."""
+        if self.kind not in ("md", "schema"):
+            return []
+        of = _number(self.schema.get("of", 5)) if self.kind == "schema" else 5
+        here = 5 if self.part >= 1 else 1 + int(self.part * 4)
+        return [5 if n < self.floor else 0 if n > self.floor else here
+                for n in range(1, max(1, min(5, of or 5)) + 1)]
+
+    def heads(self) -> list:
+        """The two lines that say where the run is, as (text, tone)."""
+        if self.kind == "md":
+            return [("Floor %d" % self.floor if self.floor else "No floor yet",
+                     "w"),
+                    (px.pack_name(px.pack_key(self.pack) or self.pack), "w")
+                    if self.pack else ("No pack yet", "m")]
+        if self.kind == "schema":
+            now, of = self.floor, _number(self.schema.get("of", 5)) or 5
+            power = self.schema.get("power")
+            return [("Schema %d of %d" % (now, of) if now else "No map yet", "w"),
+                    ("Craftpower {:,}".format(_number(power))
+                     if power is not None else "No Craftpower yet",
+                     "w" if power is not None else "m")]
+        if self.kind in ("exp", "thread"):
+            exp = self.kind == "exp"
+            out = [("EXP Luxcavation" if exp else "Thread Luxcavation", "w")]
+            if self.stage:
+                out.append((("Stage %d" if exp else "Difficulty %d")
+                            % self.stage, "w"))
+            return out
+        return [({"lux": "Luxcavation", "convert": "Convert Enkephalin"}.get(
+            self.kind, "Starting"), "w")]
+
+    def run_text(self, run) -> str:
+        if self.kind in ("exp", "thread", "lux"):
+            if self.runs:
+                return "Run %d/%d" % (min(self.done + 1, self.runs), self.runs)
+            return ""
+        if not run or not run[0]:
+            return ""
+        i, of = run
+        # An endless run is counted against 9999.
+        return "Run %d" % i if not of or of >= 9999 else "Run %d/%d" % (i, of)
+
+    def more(self) -> list:
+        """What a Schema run knows beyond the usual rows."""
+        s = self.schema if self.kind == "schema" else {}
+        return [(label, str(s[key])) for label, key in (
+            ("Team level", "level"), ("Rolls", "rolls"),
+            ("Retries left", "retries")) if s.get(key) not in (None, "")]
+
+
+# --- the new look ----------------------------------------------------------
+class _Flight:
+    """The bee's way round the box: a step each 50 ms, a lap in 17 seconds,
+    just off its edge and buzzing 3 px to and fro."""
+
+    OUT = 18
+
+    def __init__(self):
+        self.t = self.ph = self.tilt = 0.0
+        self.face = self.to = 1.0
+        self.x = self.y = 0.0
+        self.trail = collections.deque(maxlen=18)
+        self.say = self.last = ""
+        self.n, self.begun, self.end, self.next = 0, 0, 0, 60
+
+    @staticmethod
+    def lap(t, w, h):
+        d = t * 2 * (w + h)
+        if d < w:
+            return d, 0, 1, 0
+        d -= w
+        if d < h:
+            return w, d, 0, 1
+        d -= h
+        if d < w:
+            return w - d, h, -1, 0
+        return 0, h - d + w, 0, -1
+
+    def step(self, at, w, h):
+        self.n += 1
+        w, h = w + 2 * self.OUT, h + 2 * self.OUT
+        self.t = (self.t + 0.003) % 1.0
+        self.ph += 0.9
+        x, y, dx, dy = self.lap(self.t, w, h)
+        wob = math.sin(self.ph * 0.5) * 3
+        self.x = x + at - self.OUT - dy * wob
+        self.y = y + at - self.OUT + dx * wob
+        if dx:
+            self.to = float(dx)
+        self.face += (self.to - self.face) * 0.1
+        self.tilt += (dy * 0.6 - self.tilt) * 0.1
+        self.trail.append((self.x, self.y))
+        # It talks for 3.2 s, and only where the words lie beside the box.
+        left = ((2 * w + h) / (2 * (w + h)) - self.t) / 0.003
+        if self.say and self.n >= self.end:
+            self.say = ""
+            self.next = self.n + random.randint(100, 180)
+        if not self.say and self.n >= self.next and left > 64:
+            self.say = random.choice(
+                [p for p in _BEE_PHRASES if p != self.last])
+            self.last = self.say
+            self.begun, self.end = self.n, self.n + 64
+
+    def loudness(self) -> float:
+        """How clearly the words stand, in four steps."""
+        return math.ceil(max(0.0, min(1.0, (self.n - self.begun + 1) / 6,
+                                      (self.end - self.n) / 10)) * 4) / 4
+
+
+def _even(v) -> int:
+    return int(math.floor(v / 2 + 0.5)) * 2
+
+
+class _PixelHud:
+    """The overlay as the pages draw it. It measures in units of the pages,
+    one to a pixel of the screen (more on a scaled display, in whole art
+    pixels), and repaints only what has changed since the frame before."""
+
+    AT, WIDE, PAD = 44, 360, 14
+
+    def __init__(self):
+        self.flight = _Flight()
+        self.scale = 1.0            # pixels of the screen to a unit
+        self._box = self._note = None
+        self._box_key = self._note_key = None
+        self._was = []
+        self._log, self._slide = (), 0
+        self._start = None
+
+    def unit(self, ov) -> float:
+        """Logical pixels of Qt to a unit."""
+        dpr = ov.devicePixelRatioF() or 1.0
+        self.scale = max(1.0, math.floor(dpr * 2 + 0.25) / 2)
+        return self.scale / dpr
+
+    def tick(self, ov) -> QRegion:
+        """One frame on; what has to be painted for it."""
+        u = self.unit(ov)
+        if ov._show_hud and ov._pending is None:
+            lines = tuple(ov._actions)
+            if lines != self._log:
+                # A new line comes up from below in three steps.
+                self._slide = 10 if self._log and lines else 0
+                self._log = lines
+            elif self._slide:
+                self._slide = 4 if self._slide > 4 else 0
+            self._draw_box(ov)
+            self.flight.step(self.AT, self.WIDE, self._box_height())
+        now = [(rect, key) for rect, key, _draw in self._scene(ov, u)]
+        region = QRegion()
+        for rect, key in self._was:
+            if (rect, key) not in now:
+                region += rect
+        for rect, key in now:
+            if (rect, key) not in self._was:
+                region += rect
+        self._was = now
+        out = QRegion()
+        for r in region:
+            out += QRect(int(r.x() * u) - 1, int(r.y() * u) - 1,
+                         int(r.width() * u) + 3, int(r.height() * u) + 3)
+        return out
+
+    def paint(self, ov, painter: QPainter, area: QRect):
+        u = self.unit(ov)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        painter.scale(u, u)
+        area = QRect(int(area.x() / u) - 1, int(area.y() / u) - 1,
+                     int(area.width() / u) + 3, int(area.height() / u) + 3)
+        for rect, _key, draw in self._scene(ov, u):
+            if rect.intersects(area):
+                draw(painter)
+        painter.restore()
+
+    def _scene(self, ov, u) -> list:
+        """Everything on the screen from back to front: where it is, what it
+        depends on, how it is painted."""
+        w, h = ov.width() / u, ov.height() / u
+        lk = px.look()
+        if ov._pending is not None:
+            return self._start_sheet(ov, lk, w, h)
+        out = []
+        if ov._show_vision:
+            out += self._seen(ov, lk, w, h)
+        if ov._show_path:
+            out += self._way(ov, lk, w, h)
+        if ov._show_hud:
+            at, box = self.AT, self._draw_box(ov)
+            out.append((QRect(at, at, self.WIDE, self._box_height()),
+                        ("box", box.cacheKey()),
+                        lambda p: p.drawImage(at, at, box)))
+            out.append(self._keys_note(ov, lk, w, h))
+            out += self._bee(lk)
+        return out
+
+    # --- the box
+    def _box_height(self) -> int:
+        return round(self._box.height() / self._box.devicePixelRatio())
+
+    def _draw_box(self, ov) -> QImage:
+        lk, tale = px.look(), ov._tale
+        target = ("%d, %d" % (int(ov._target[0]), int(ov._target[1]))
+                  if ov._target else "-")
+        rows = [("Phase", tale.phase)] + tale.more() + [
+            ("Target", target),
+            ("Path tracer", "On" if ov._show_path else "Off"),
+            ("Run time", "-" if ov._run_start is None
+             else ov._fmt_elapsed(time.time() - ov._run_start))]
+        need = _number(tale.schema.get("need") or 0)
+        art = px.pack_key(tale.pack) if tale.kind == "md" else None
+        parts = (ov._panel_alpha(), tale.run_text(ov._run),
+                 tuple(tale.honey()), art, tuple(tale.heads()), need,
+                 tuple(rows), tuple(ov._actions), self._slide)
+        key = (lk.key, self.scale, parts)
+        if key != self._box_key:
+            self._box_key = key
+            self._box = self._paint_box(lk, *parts)
+        return self._box
+
+    def _paint_box(self, lk, alpha, run, cells, art, heads, need, rows, log,
+                   slide) -> QImage:
+        pad, inner = self.PAD, self.WIDE - 2 * self.PAD
+        plain, bold = lk.font(20), lk.font(20, True)
+        left = 78 + 14 if art is not None else 0
+        room = inner - left
+        # Where everything lies, from the top.
+        y = 10 + 34
+        cells_y = y + 4
+        now_y = cells_y + 72 + 8 if cells else y + 6
+        lines = []
+        for text, tone in heads:
+            lines += [(line, tone) for line in
+                      px.wrap(text, bold, room, even=True)[:2]]
+        high = 24 * (len(lines) + len(rows))
+        log_y = now_y + max(high, 144 if art is not None else 0) + 10
+        total = log_y + 24 + 120 + 12
+
+        s = self.scale
+        img = QImage(round(self.WIDE * s), round(total * s),
+                     QImage.Format.Format_ARGB32_Premultiplied)
+        img.setDevicePixelRatio(s)
+        img.fill(lk.colour("k", alpha))
+        p = QPainter(img)
+        big, w, m = lk.font(30, True), lk.colour("w"), lk.colour("m")
+        brand = seasonal.brand_name()
+        end = px.draw_text(p, pad, 10, brand, big, w, 32,
+                           px.season_marks(brand, lk))
+        if run:
+            at = self.WIDE - pad - round(px.width(big, run))
+            if at >= end + 12:
+                px.draw_text(p, at, 10, run, big, w, 32)
+            else:
+                px.draw_text(p, self.WIDE - pad - round(px.width(bold, run)),
+                             10, run, bold, w, 32)
+        for i, level in enumerate(cells):
+            p.drawImage(pad + 66 * i, cells_y, px.honey(level, 32, dpr=s))
+        if art is not None:
+            card = px.pack_art(art, 78, 144, s) if art else QImage()
+            if card.isNull():
+                px.rim(p, pad, now_y, 78, 144, lk.colour("e"))
+            else:
+                cw, ch = (card.width() / card.devicePixelRatio(),
+                          card.height() / card.devicePixelRatio())
+                p.drawImage(QPointF(pad + round((78 - cw) / 2),
+                                    now_y + round((144 - ch) / 2)), card)
+        x, y = pad + left, now_y
+        for i, (line, tone) in enumerate(lines):
+            end = px.draw_text(p, x, y, line, bold, lk.colour(tone))
+            if need and i == len(lines) - 1:
+                # What the next fight asks for, beside what the team has.
+                for word in ("recommended", "rec."):
+                    text = "%s %s" % (word, "{:,}".format(need))
+                    if end + 10 + px.width(plain, text) <= self.WIDE - pad:
+                        px.draw_text(p, end + 10, y, text, plain, m)
+                        break
+            y += 24
+        value_x = x + 14 + round(max(px.width(plain, k) for k, _v in rows))
+        for label, value in rows:
+            px.draw_text(p, x, y, label, plain, m)
+            px.draw_text(p, value_x, y, px.elide(
+                value, plain, self.WIDE - pad - value_x), plain, w)
+            y += 24
+        px.draw_text(p, pad, log_y, "Recent", plain, m)
+        p.setClipRect(QRect(pad, log_y + 24, inner, 120))
+        for i, line in enumerate(log):
+            px.draw_text(p, pad, log_y + 24 + 24 * i + slide,
+                         px.elide(line, plain, inner), plain,
+                         w if i == len(log) - 1 else m)
+        p.end()
+        return img
+
+    # --- the keys at the bottom
+    def _keys_note(self, ov, lk, w, h) -> tuple:
+        pause, stop = ov._keys
+        key = (lk.key, self.scale, ov._panel_alpha(), pause, stop)
+        if key != self._note_key:
+            self._note_key = key
+            font, s = lk.font(20), self.scale
+            wide = (12 + px.key_width(lk, pause) + 8
+                    + round(px.width(font, "Pause ")) + 16
+                    + px.key_width(lk, stop) + 8
+                    + round(px.width(font, "Stop")) + 12)
+            img = QImage(round(wide * s), round(40 * s),
+                         QImage.Format.Format_ARGB32_Premultiplied)
+            img.setDevicePixelRatio(s)
+            img.fill(lk.colour("k", ov._panel_alpha()))
+            p = QPainter(img)
+            x = 12 + px.draw_key(p, lk, 12, 6, pause) + 8
+            px.draw_text(p, x, 7, "Pause", font, lk.colour("w"))
+            x += round(px.width(font, "Pause ")) + 16
+            x += px.draw_key(p, lk, x, 6, stop) + 8
+            px.draw_text(p, x, 7, "Stop", font, lk.colour("w"))
+            p.end()
+            self._note = img
+        note, s = self._note, self.scale
+        rect = QRect(int(w) - 16 - round(note.width() / s),
+                     int(h) - 16 - round(note.height() / s),
+                     round(note.width() / s), round(note.height() / s))
+        return rect, ("note", note.cacheKey()), lambda p: p.drawImage(
+            rect.topLeft(), note)
+
+    # --- the bee, its trail and its words
+    def _bee(self, lk) -> list:
+        fly, out = self.flight, []
+        x, y, n = _even(fly.x), _even(fly.y), len(fly.trail)
+        dots, around = [], QRect()
+        for i in range(8):
+            j = n - 18 + i * 2
+            if j < 0:
+                continue
+            size = 4 if i > 3 else 2
+            box = QRect(_even(fly.trail[j][0]) - size // 2,
+                        _even(fly.trail[j][1]) - size // 2, size, size)
+            dots.append((box, lk.colour("y", round(255 * (i + 2) / 12))))
+            around = around.united(box)
+        if dots:
+            out.append((around, ("trail", x, y), lambda p: [
+                p.fillRect(box, colour) for box, colour in dots]))
+        sheet = "flyx" if lk.season == seasonal.JOLLYBEE else "fly"
+        column = 3 + max(-3, min(3, int(math.floor(fly.tilt / 0.2 + 0.5))))
+        row = 0 if math.sin(fly.ph) > 0 else 1
+        cell = px.blown_up(sheet, 2, (column * 40, row * 40, 40, 40),
+                           self.scale)
+        # It turns round by growing narrow and wide again.
+        wide = max(8, 2 * _even(40 * abs(fly.face)))
+        flip = fly.face < 0
+
+        def bee(p):
+            p.save()
+            p.translate(x, y)
+            if flip:
+                p.scale(-1, 1)
+            p.drawImage(QRectF(-wide / 2, -40, wide, 80), cell)
+            p.restore()
+
+        out.append((QRect(x - 40, y - 40, 80, 80),
+                    ("bee", sheet, column, row, wide, flip), bee))
+        if fly.say:
+            out.append(self._words(lk, x + (50 if lk.season else 42), y - 14,
+                                   fly.say, fly.loudness()))
+        return out
+
+    @staticmethod
+    def _words(lk, x, y, text, loud) -> tuple:
+        font = lk.font(20)
+        w, a = round(px.width(font, text)) + 20, round(255 * loud)
+        ink, paper = lk.colour(px.GROUND, a), lk.colour(px.TEXT, a)
+
+        def draw(p):
+            px.edge(p, x, y, w, 28, ink)
+            p.fillRect(x, y, w, 28, paper)
+            p.setOpacity(loud)
+            p.drawImage(x - 14, y + 8, px.blown_up("tail"))
+            p.setOpacity(1.0)
+            px.draw_text(p, x + 10, y + 2, text, font, ink)
+
+        return (QRect(x - 14, y - 4, w + 18, 36), ("say", text, loud), draw)
+
+    # --- what the macro sees and where it goes
+    def _seen(self, ov, lk, w, h) -> list:
+        sx, sy, now = w / _LOGICAL_W, h / _LOGICAL_H, time.time()
+        latest = {}
+        for name, region, t in ov._matches:
+            if region:
+                latest[(str(name), region)] = t
+        out, font = [], lk.font(20)
+        for (name, (x, y, bw, bh)), t in latest.items():
+            a = math.ceil((1 - (now - t) / _MATCH_TTL) * 4) / 4
+            if a <= 0:
+                continue
+            box = QRect(_even(x * sx), _even(y * sy),
+                        max(4, _even(bw * sx)), max(4, _even(bh * sy)))
+            label = QRect(box.x(), box.y() - 26 if box.y() >= 30
+                          else box.bottom() + 3,
+                          round(px.width(font, name)) + 12, 24)
+
+            def draw(p, box=box, label=label, name=name, a=round(255 * a)):
+                line = lk.colour("y", a)
+                p.fillRect(box, lk.colour("y", round(a * 0.15)))
+                px.rim(p, box.x(), box.y(), box.width(), box.height(), line)
+                p.fillRect(label, lk.colour("k", a))
+                px.draw_text(p, label.x() + 6, label.y(), name, font, line)
+
+            out.append((box.united(label), ("see", name, a), draw))
+        return out
+
+    @staticmethod
+    def _way(ov, lk, w, h) -> list:
+        if not ov._target:
+            return []
+        sx, sy = w / _LOGICAL_W, h / _LOGICAL_H
+        x, y = _even(ov._target[0] * sx), _even(ov._target[1] * sy)
+        around, dots = QRect(x - 20, y - 20, 42, 42), []
+        pts = [(a * sx, b * sy) for a, b in ov._path or ()]
+        gone, wait = 0.0, 0.0
+        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            far = math.hypot(bx - ax, by - ay)
+            while far and wait <= far:
+                t = wait / far
+                dots.append(QRect(_even(ax + (bx - ax) * t) - 2,
+                                  _even(ay + (by - ay) * t) - 2, 4, 4))
+                around = around.united(dots[-1])
+                wait += 14
+            wait -= far
+            gone += far
+
+        def draw(p):
+            for dot in dots:
+                p.fillRect(dot, lk.colour("w"))
+            p.drawImage(x - 20, y - 20, px.blown_up("aim"))
+
+        return [(around, ("way", x, y, len(dots), round(gone)), draw)]
+
+    # --- before the run
+    def _start_sheet(self, ov, lk, w, h) -> list:
+        """The summary and the countdown, for a user who has already tabbed
+        in. The overlay takes no clicks, so it names the stop key."""
+        from .start_overlay import StartSheet
+        pend = ov._pending
+        key = (id(pend["summary"]), int(w), int(h), lk.key, self.scale)
+        if self._start is None or self._start[0] != key:
+            self._start = (key, StartSheet(
+                pend["summary"], lk, 1160,
+                "The run starts when the countdown ends. Press %s to cancel."
+                % pend["cancel_key"], dpr=self.scale))
+        sheet = self._start[1]
+        x = _even((int(w) - sheet.width) / 2)
+        y = _even((int(h) - sheet.height) / 2)
+        seconds = max(0, int(pend["remaining"]))
+        # On a small game all of it gets smaller, nothing is left out.
+        share = min(1, (w - 40) / sheet.width, (h - 24) / sheet.height)
+        dim = not ov._preview
+
+        def draw(p):
+            if dim:
+                p.fillRect(QRect(0, 0, int(w) + 1, int(h) + 1),
+                           QColor(0, 0, 0, 97))
+            if share == 1:
+                sheet.paint(p, x, y, seconds)
+                return
+            img = sheet.shrunk(share, seconds)
+            size = img.deviceIndependentSize()
+            p.drawImage(QPointF(round((w - size.width()) / 2),
+                                round((h - size.height()) / 2)), img)
+
+        return [(QRect(0, 0, int(w) + 1, int(h) + 1), ("start", key, seconds),
+                 draw)]
 
 
 class RunOverlay(QWidget):
@@ -103,6 +727,10 @@ class RunOverlay(QWidget):
         self._path = []             # [(x, y)] logical
         self._matches = []          # [(name, (x, y, w, h), t)]
         self._dirty = True
+        self._hud = _PixelHud()
+        self._tale = _Tale()
+        self._told, self._told_at = None, 0.0   # the start last announced
+        self._keys = ("F9", "F2")               # pause and stop
 
         self._panel_rect = QRectF(16, 16, 330, 120)
         self._bee_t = 0.0
@@ -177,9 +805,16 @@ class RunOverlay(QWidget):
     def _refresh_alpha(self):
         try:
             from .settings import load_settings
-            pct = (load_settings().get("app_settings") or {}).get(
-                "overlay_opacity", 85)
+            saved = load_settings()
+            app = saved.get("app_settings") or {}
+            pct = app.get("overlay_opacity", 85)
             value = max(20, min(255, int(round(float(pct) * 2.55))))
+            if _new_look():
+                # The theme, its font and the keys, for the same reason.
+                px.look(saved=saved)
+                keys = app.get("shortcuts") or {}
+                self._keys = (str(keys.get("pause") or "F9"),
+                              str(keys.get("stop") or "F2"))
         except Exception:
             value = 218
         if value != self._alpha_cache:
@@ -201,6 +836,10 @@ class RunOverlay(QWidget):
                      "Entering Floor 3"):
             self._actions.append(text)
         self._show_hud = True
+        self._tale = _Tale({"title": "Mirror Dungeon"})
+        self._tale.event({"kind": "floor", "floor": 3,
+                          "pack": "HatredandDespair"})
+        self._tale.phase = "Fighting"
         self._dirty = True
 
     # --- external API ----------------------------------------------
@@ -228,6 +867,8 @@ class RunOverlay(QWidget):
 
     def clear_pending(self):
         if self._pending is not None:
+            self._told = self._pending["summary"]
+            self._told_at = time.time()
             self._pending = None
             self._dirty = True
             self._track()
@@ -235,6 +876,9 @@ class RunOverlay(QWidget):
 
     def set_run_active(self, active: bool):
         self._run_active = bool(active)
+        # What was announced just now is what starts now.
+        fresh = active and time.time() - self._told_at < 5
+        self._tale = _Tale(self._told if fresh else None)
         if active:
             self._run_start = time.time()
         else:
@@ -250,6 +894,7 @@ class RunOverlay(QWidget):
     def on_event(self, ev: dict):
         """Telemetry events queued from the bot thread."""
         kind = ev.get("kind")
+        self._tale.event(ev)
         if kind == "phase":
             self._phase = ev.get("name", "")
         elif kind == "action":
@@ -261,6 +906,7 @@ class RunOverlay(QWidget):
             new_run = (ev.get("i", 0), ev.get("total", 0))
             if self._run is None or new_run[0] != self._run[0]:
                 self._run_start = time.time()
+                self._tale.next_run()
             self._run = new_run
         elif kind == "match":
             self._matches.append(
@@ -271,7 +917,14 @@ class RunOverlay(QWidget):
             x, y = ev.get("x"), ev.get("y")
             self._target = (x, y) if x is not None and y is not None else None
             self._path = ev.get("path", []) or []
+        elif kind == "schema":
+            # The old look has a floor and a phase for it.
+            self._phase = str(ev.get("doing") or self._phase)
+            self._floor = str(ev.get("s") or self._floor or "-")
+            if ev.get("sec") is not None:       # one taken over is older
+                self._run_start = time.time() - float(ev["sec"])
         elif kind == "reset":
+            self._tale.clear()
             self._phase = "Idle"
             self._floor = None
             self._pack = None
@@ -510,6 +1163,12 @@ class RunOverlay(QWidget):
             if len(kept) != len(self._matches):
                 self._matches = kept
                 self._dirty = True
+        if _new_look():
+            self._dirty = False
+            changed = self._hud.tick(self)
+            if not changed.isEmpty():
+                self.update(changed)
+            return
         if self._show_hud:
             self._step_bee()
         # Repaint when transient content or the bee is animating.
@@ -519,7 +1178,7 @@ class RunOverlay(QWidget):
             self.update()
 
     # --- painting --------------------------------------------------
-    def paintEvent(self, _event):
+    def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         if self._probe_active:
@@ -541,6 +1200,9 @@ class RunOverlay(QWidget):
                 painter.fillRect(gx, 0, 1, h, QColor(255, 255, 255, 8))
             for gy in range(0, h, 32):
                 painter.fillRect(0, gy, w, 1, QColor(255, 255, 255, 8))
+        if _new_look():
+            self._hud.paint(self, painter, event.rect())
+            return
         sx, sy = w / _LOGICAL_W, h / _LOGICAL_H
         if self._pending is not None:
             # Nothing is running yet: the summary stands alone.
@@ -839,15 +1501,12 @@ class RunOverlay(QWidget):
         from .voxel import draw_pixel_text, pixel_text_width
         head_y = panel.y() + pad
         from . import seasonal
-        word = {seasonal.HALLOWEEN: ("EVIL", seasonal.RED, seasonal.BONE),
-                seasonal.JOLLYBEE: ("JOLLY", seasonal.CANDY, seasonal.SNOW),
-                }.get(seasonal.active())
-        if word:
+        if seasonal.is_jollybee():
             used = draw_pixel_text(painter, panel.x() + pad, head_y,
-                                   word[0], 2, word[1],
-                                   letters=seasonal.letters(word[0]))
+                                   "JOLLY", 2, seasonal.CANDY,
+                                   letters=seasonal.letters("JOLLY"))
             draw_pixel_text(painter, panel.x() + pad + used + 2, head_y,
-                            "BEE", 2, word[2])
+                            "BEE", 2, seasonal.SNOW)
         else:
             draw_pixel_text(painter, panel.x() + pad, head_y,
                             "WORKERBEE", 2, Colors.TEXT_PRIMARY)
@@ -1033,18 +1692,6 @@ class RunOverlay(QWidget):
         "S": "#1a1608",         # stinger
         "W": "#dbe9ff",         # wing
     }
-    # October: red and black, under a pair of scalloped bat wings.
-    _BAT_ROWS = (
-        "..W.W.W.W.W..",
-        "..WWWWWWWWW..",
-        ".SBBYYBBYYHH.",
-        "SSBBYYBBYYHE.",
-        ".SBBYYBBYYHH.",
-    )
-    _BAT_PAL = {
-        "Y": "#e01e2f", "B": "#14060a", "H": "#14060a",
-        "E": "#ffb000", "S": "#14060a", "W": "#7a1422",
-    }
     # December: a santa hat, its tip trailing behind, and a candy cane held
     # out in front.
     _JOLLY_ROWS = (
@@ -1071,12 +1718,10 @@ class RunOverlay(QWidget):
         painter.setPen(Qt.PenStyle.NoPen)
 
         from . import seasonal
-        evil = seasonal.is_halloween()
         jolly = seasonal.is_jollybee()
         u = self._BEE_UNIT
-        rows = (self._BAT_ROWS if evil
-                else self._JOLLY_ROWS if jolly else self._BEE_ROWS)
-        pal = self._BAT_PAL if evil else self._BEE_PAL
+        rows = self._JOLLY_ROWS if jolly else self._BEE_ROWS
+        pal = self._BEE_PAL
         if jolly:
             pal = dict(pal, R=seasonal.CANDY, C=seasonal.SNOW)
         # Centred on the bee itself: a hat goes above it, a cane beside it.
@@ -1094,7 +1739,7 @@ class RunOverlay(QWidget):
                     # alternate frames so they read as a beat.
                     if ry == wings and not beat:
                         continue
-                    painter.setBrush(_c(pal["W"], 235 if evil else 165))
+                    painter.setBrush(_c(pal["W"], 165))
                 else:
                     painter.setBrush(_c(pal[ch], 255))
                 painter.drawRect(QRectF(ox + rx * u, oy + ry * u, u, u))

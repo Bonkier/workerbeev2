@@ -677,3 +677,16 @@ def test_a_preset_does_not_count_as_configuring_the_team(monkeypatch):
     assert teams["SAIKAI"]["order"] == P.default_team("SAIKAI")["order"]
     assert teams["Hollow"]["configured"] is False            # the preset's card now
     assert teams["Hollow"]["order"][0] == "Hong Lu"
+
+
+def test_a_locked_segment_never_holds_the_selection():
+    from gui_v2.widgets import Segmented
+    seg = Segmented(["A", "B", "C"], default="B")
+    hits = []
+    seg.locked_clicked.connect(hits.append)
+    seg.set_locked("B")                 # locking the current one moves off it
+    assert seg.selected() == "A"
+    seg._buttons["B"].click()
+    assert seg.selected() == "A" and hits == ["B"]
+    seg._buttons["C"].click()
+    assert seg.selected() == "C"

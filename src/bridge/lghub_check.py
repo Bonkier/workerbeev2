@@ -661,8 +661,8 @@ def checks(report):
                                                     picked["version"]),
                          True if r["expected"] in picked["version"] else off))
         elif like:
-            rows.append(("Listed as", '"%s" (the bridge needs "Logitech '
-                         'G HUB" or "Logicool G HUB")' % like[0]["name"], off))
+            rows.append(("Listed as", '"%s" (it has to be "Logitech G HUB" or '
+                         '"Logicool G HUB")' % like[0]["name"], off))
         else:
             rows.append(("Listed as", "not in the installed-programs list",
                          off))
@@ -716,20 +716,19 @@ def _ghub_like(entries):
 
 def _clean_reinstall(expected):
     return (
-        "Quit G HUB: right-click its icon in the system tray and choose Quit.",
-        "Uninstall Logitech G HUB from Windows Settings > Apps > Installed "
+        "Quit G HUB: right-click its icon next to the clock and choose Quit.",
+        "Uninstall Logitech G HUB under Windows Settings > Apps > Installed "
         "apps.",
-        "Open Device Manager and choose View > Show hidden devices. Under "
-        "Human Interface Devices and System devices, right-click every entry "
-        "named Logitech G HUB Virtual ... and choose Uninstall device, "
-        "ticking the box that removes the driver.",
+        "Open Device Manager and turn on View > Show hidden devices. Look "
+        "under Human Interface Devices and System devices, right-click "
+        "everything called Logitech G HUB Virtual ..., choose Uninstall "
+        "device and tick the box that removes the driver.",
         "Restart the PC.",
-        "Install G HUB v%s using the installer linked in the WorkerBee "
-        "Discord (#requirements). Do not install the latest version from "
-        "Logitech's site." % expected,
-        "Open G HUB, click the gear icon, and untick Enable automatic "
+        "Install G HUB v%s with the installer from the WorkerBee Discord "
+        "(#requirements). The newest one from Logitech's site won't work." % expected,
+        "Open G HUB, click the gear icon, and turn off Enable automatic "
         "updates.",
-        "Back in WorkerBee, press Check connection.",
+        "Come back here and press Check again.",
     )
 
 
@@ -749,31 +748,28 @@ def _registry_cause(r, ver, add, reinstall):
         e = like[0]
         folder, _sep, key = e["path"].rpartition("\\")
         add("fail",
-            'G HUB is listed as "%s", which the bridge does not recognise'
-            % e["name"],
-            'The bridge looks in the Windows list of installed programs for '
-            'a name containing "G HUB" and either "Logitech" or "Logicool". '
-            'This install is listed as "%s"%s, so it is refused even though '
-            'nothing is wrong with the version or the driver.'
+            'Windows lists G HUB under another name: "%s"' % e["name"],
+            'G HUB is looked up in the Windows list of installed programs. The '
+            'name there needs "G HUB" in it, and "Logitech" or "Logicool". '
+            'This one is listed as "%s"%s, so the connection fails, even though '
+            'its version and driver are fine.'
             % (e["name"], " v" + e["version"] if e["version"] else ""),
             ("Press Win+R, type regedit and press Enter.",
              "Paste this into the address bar at the top and press Enter: "
              + folder,
-             "In the list on the left, click the folder under it named "
-             + key,
+             "In the list on the left, click the folder called " + key,
              "On the right, double-click DisplayName and change it to: "
              "Logitech G HUB",
-             "Close Registry Editor and press Check connection.",
-             "This changes only the name shown in the list of installed "
-             "programs. If G HUB is ever reinstalled, do it again."))
+             "Close the Registry Editor and press Check again.",
+             "This only changes the name in the list of installed programs. "
+             "After reinstalling G HUB it has to be done again."))
         return True
 
     if picked is None:
-        add("fail", "G HUB is not in the Windows list of installed programs",
-            "The bridge confirms G HUB's version from that list, and there "
-            "is no G HUB entry in it, so it refuses. That happens when G HUB "
-            "was copied onto the PC rather than installed, or its entry was "
-            "removed.",
+        add("fail", "G HUB isn't in the Windows list of installed programs",
+            "Its version is read from that list, and there's no G HUB in it. "
+            "That happens when it was copied onto the PC instead of "
+            "installed, or when its entry was removed.",
             reinstall)
         return True
 
@@ -781,26 +777,25 @@ def _registry_cause(r, ver, add, reinstall):
         if not lghub_version_ok(ver):
             return False            # the app really is the wrong version
         add("fail",
-            'The bridge is reading another G HUB entry: "%s" v%s'
+            'Another G HUB entry is in the way: "%s" v%s'
             % (picked["name"], picked["version"]),
-            "Windows lists more than one program the bridge takes for "
-            "G HUB, and it goes by the first it finds. That one says v%s, "
-            "not v%s. It is usually left behind by a different G HUB "
-            "version." % (picked["version"], exp),
+            "Windows lists more than one program that looks like G HUB, and "
+            "only the first one counts. That one says v%s instead of v%s. "
+            "It's usually left over from another G HUB version."
+            % (picked["version"], exp),
             ("Open Windows Settings > Apps > Installed apps and uninstall "
-             "every Logitech G HUB entry.",)
+             "every Logitech G HUB in that list.",)
             + tuple(reinstall[2:]))
         return True
 
-    add("fail", "G HUB refused the connection, but its entry looks right",
-        'Windows lists "%s" v%s, which the bridge should accept, and '
-        'WorkerBee could not see why it did not. The copied report has '
-        'what is needed to work it out.'
+    add("fail", "G HUB refused the connection, and the reason is unclear",
+        'Windows lists "%s" v%s, and that should be fine. The report below '
+        'has everything that helps to find out more.'
         % (picked["name"], picked["version"]),
-        ("Quit G HUB from the system tray, start it again, and press Check "
-         "connection.",
-         "Restart the PC and press Check connection.",
-         "If it still fails, press Copy report and post it in the "
+        ("Quit G HUB next to the clock, start it again, and press Check "
+         "again.",
+         "Restart the PC and press Check again.",
+         "If it still doesn't work, press Copy report and post it in the "
          "WorkerBee Discord."))
     return True
 
@@ -828,9 +823,9 @@ def findings(report):
     reinstall = _clean_reinstall(exp)
 
     if not ver and not r["exe_path"] and not any(drivers.values()):
-        add("fail", "Logitech G HUB is not installed",
-            "WorkerBee sends its mouse and keyboard input through G HUB, so "
-            "it cannot run without it.",
+        add("fail", "Logitech G HUB isn't installed",
+            "Clicks and key presses go through G HUB. Without it, no run can "
+            "play.",
             reinstall[4:])
         return out
 
@@ -838,9 +833,9 @@ def findings(report):
     # only warn, so a probe that misreads a working machine never blocks it.
     if ver and not lghub_version_ok(ver):
         add("warn" if connected else "fail",
-            "G HUB is v%s, but WorkerBee needs v%s" % (ver, exp),
-            "Other versions either refuse the connection or move the mouse "
-            "wrongly. G HUB most likely updated itself.",
+            "G HUB is v%s, but it has to be v%s" % (ver, exp),
+            "With any other version the connection fails, or the mouse goes to "
+            "the wrong place. G HUB probably updated itself.",
             reinstall)
 
     explained = False
@@ -848,22 +843,22 @@ def findings(report):
         explained = _registry_cause(r, ver, add, reinstall)
 
     if not connected and not r["running"].get("lghub_agent.exe"):
-        add("fail", "G HUB is not running",
-            "Its background agent (lghub_agent.exe) is what WorkerBee talks "
-            "to, and it is not running.",
-            ("Start Logitech G HUB from the Start menu and wait for its "
-             "window to finish loading.",
-             "Leave it running in the system tray while WorkerBee works.",
-             "If it will not start, restart the PC and try again.",
-             "Press Check connection."))
+        add("fail", "G HUB isn't running",
+            "WorkerBee talks to its background program (lghub_agent.exe), "
+            "and that one isn't running.",
+            ("Start Logitech G HUB from the Start menu and wait until its "
+             "window has loaded.",
+             "Leave it running next to the clock during runs.",
+             "If it won't start, restart the PC and try again.",
+             "Then press Check again."))
 
     missing = [n for n in DRIVER_FILES if not drivers.get(n)]
     known = driver_versions(r)
     odd = [v for v in known if v != r["expected_driver"]]
     if missing and not connected:
         add("fail", "G HUB's input driver is missing",
-            "Not found in Windows: %s. The G HUB installer adds these, and "
-            "needs administrator rights and a restart to do it."
+            "%s can't be found in Windows. The G HUB installer puts them "
+            "there, but it needs administrator rights and a restart for that."
             % ", ".join(missing),
             reinstall)
     elif odd and attempted and not connected:
@@ -872,9 +867,9 @@ def findings(report):
         add("warn" if explained else "fail",
             "Detected driver version: v%s (Required v%s)"
             % (odd[0], r["expected_driver"]),
-            "The bridge refuses any driver but v%s: a newer one was left "
-            "behind by another G HUB. A clean uninstall and reinstall puts "
-            "the right one back." % r["expected_driver"],
+            "Only driver v%s works, and this one was probably left behind "
+            "by another G HUB version. Uninstalling G HUB completely and "
+            "installing it again brings the right one." % r["expected_driver"],
             reinstall)
 
     bad = {"virtual " + n: s for n, s in r["devices"].items() if s != "ok"}
@@ -884,50 +879,50 @@ def findings(report):
         names = " and ".join(bad)
         codes = sorted({s for s in bad.values() if s.startswith("problem")})
         if codes:
-            detail = ("Windows lists the device but could not start it "
+            detail = ("Windows knows the device but couldn't start it "
                       "(Device Manager error %s)."
                       % ", ".join(c.split()[1] for c in codes))
         elif any(n.startswith("HID") for n in bad) and not any(
                 n.startswith("virtual") for n in bad):
-            detail = ("The bridge needs four devices: G HUB's virtual mouse "
-                      "and keyboard, and the HID mouse and keyboard Windows "
+            detail = ("It takes four devices: G HUB's virtual mouse and "
+                      "keyboard, and the HID mouse and keyboard that Windows "
                       "builds on top of them. The HID one is missing or "
                       "switched off.")
         else:
-            detail = ("Windows has no active Logitech G HUB Virtual device. "
-                      "It is created when G HUB's driver loads.")
+            detail = ("There's no active Logitech G HUB Virtual device in "
+                      "Windows. It shows up when G HUB's driver loads.")
         steps = [
-            "Restart the PC: the virtual devices are created when the "
-            "driver loads at boot.",
+            "Restart the PC. The virtual devices are made when Windows "
+            "starts.",
             "Open Device Manager and choose View > Devices by connection. "
-            "Find Logitech G HUB Virtual Mouse and Virtual Keyboard and the "
-            "HID device under each. A down-arrow icon means it was "
-            "disabled: right-click it and choose Enable device. A yellow "
-            "warning icon means Windows blocked the driver.",
+            "Look for Logitech G HUB Virtual Mouse and Virtual Keyboard, and "
+            "for the HID device under each. A down arrow on the icon means "
+            "it's switched off: right-click it and choose Enable device. A "
+            "yellow warning sign means Windows blocked the driver.",
         ]
         if r.get("memory_integrity"):
             steps.append(
                 "Memory integrity is on (Windows Security > Device security "
-                "> Core isolation) and it blocks some older drivers. Turn it "
-                "off, restart, and check again.")
+                "> Core isolation), and it blocks some older drivers. Turn it "
+                "off, restart, and press Check again.")
         steps.append("If the device is still missing after a restart, "
-                     "reinstall G HUB v%s as administrator." % exp)
-        add("fail", "G HUB's %s %s not active"
-            % (names, "are" if len(bad) > 1 else "is"), detail, steps)
+                     "install G HUB v%s again as administrator." % exp)
+        add("fail", "G HUB's %s %s active"
+            % (names, "aren't" if len(bad) > 1 else "isn't"), detail, steps)
 
     staged = r["staged_update"]
     if staged and not lghub_version_ok(staged):
         add("warn", "G HUB has downloaded an update to v%s" % staged,
-            "It installs itself the next time G HUB restarts, and WorkerBee "
-            "stops working when it does.",
-            ("Open G HUB, click the gear icon, and untick Enable automatic "
+            "It installs itself the next time G HUB restarts, and then the "
+            "connection fails.",
+            ("Open G HUB, click the gear icon, and turn off Enable automatic "
              "updates.",
-             "If G HUB updates anyway, reinstall v%s." % exp))
+             "If G HUB updates anyway, install v%s again." % exp))
     elif r["auto_download"]:
-        add("warn", "G HUB automatic updates are on",
-            "G HUB will replace itself with a newer version, and WorkerBee "
-            "stops working when it does.",
-            ("Open G HUB, click the gear icon, and untick Enable automatic "
+        add("warn", "G HUB's automatic updates are on",
+            "Sooner or later it will swap itself for a newer version, and "
+            "then the connection fails.",
+            ("Open G HUB, click the gear icon, and turn off Enable automatic "
              "updates.",))
 
     if attempted and not connected and not any(
@@ -935,28 +930,28 @@ def findings(report):
         if rejected:
             add("fail", "G HUB refused the connection: no supported input "
                 "driver",
-                "The bridge wants G HUB v%s in the Windows list of installed "
-                "programs and its driver at v%s on the device, and one of "
-                "the two did not match." % (exp, r["expected_driver"]),
+                "It takes G HUB v%s in the Windows list of installed programs, "
+                "and its driver at v%s. One of the two didn't match."
+                % (exp, r["expected_driver"]),
                 reinstall)
         elif "not responding" in err and not bad:
-            add("fail", "G HUB's driver did not answer",
-                "G HUB's devices are all active, but the driver could not "
-                "be opened. The bridge opens it for itself alone, so "
-                "another program using the same driver can keep it out.",
-                ("Close any other tool that drives the mouse through G HUB "
-                 "(a second WorkerBee, Charge-Grinder, similar bots).",
-                 "Quit G HUB from the system tray and start it again.",
-                 "Restart the PC and press Check connection.",
-                 "If it still fails, press Copy report and post it in the "
-                 "WorkerBee Discord."))
+            add("fail", "G HUB's driver didn't answer",
+                "All of G HUB's devices are active, but the driver didn't "
+                "open. Only one program can use it at a time, so another "
+                "one may be holding on to it.",
+                ("Close every other tool that moves the mouse through G HUB "
+                 "(a second WorkerBee, Charge-Grinder, or a similar bot).",
+                 "Quit G HUB next to the clock and start it again.",
+                 "Restart the PC and press Check again.",
+                 "If it still doesn't work, press Copy report and post it in "
+                 "the WorkerBee Discord."))
         else:
-            add("fail", "Could not connect to G HUB",
-                err or "The bridge did not open.",
-                ("Quit G HUB from the system tray and start it again.",
+            add("fail", "The connection to G HUB failed",
+                err or "G HUB said no, but it didn't say why.",
+                ("Quit G HUB next to the clock and start it again.",
                  "Restart the PC.",
-                 "If it still fails, press Copy report and post it in the "
-                 "WorkerBee Discord."))
+                 "If it still doesn't work, press Copy report and post it in "
+                 "the WorkerBee Discord."))
 
     if connected and not out:
         add("ok", "Connected to G HUB v%s" % (ver or "?"))

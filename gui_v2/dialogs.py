@@ -8,14 +8,15 @@ the window they belong to."""
 
 import logging
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QDialog, QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget,
 )
 
+from . import pixel_look as px
 from .theme import Colors, Sizing
-from .widgets import GhostButton, PrimaryButton, _title_label
+from .widgets import GhostButton, PrimaryButton
 
 
 def _voxel() -> bool:
@@ -27,20 +28,110 @@ def _voxel() -> bool:
 
 
 class FramelessDialog(QDialog):
-    """A modal dialog with no OS title bar: a 1px-edged panel, a header that
-    carries the title and a close button, and dragging by that header.
-    Subclasses add their content to `self.body`."""
+    """A modal dialog with no OS title bar: a panel with its own edge, a
+    header that carries the title and a close button, and dragging by that
+    header. Subclasses add their content to `self.body`."""
 
     def __init__(self, title: str, parent: QWidget | None = None):
         super().__init__(parent)
         self.setWindowTitle("WorkerBee")            # taskbar / alt-tab only
         self.setWindowFlags(Qt.WindowType.Dialog
                             | Qt.WindowType.FramelessWindowHint)
-        # Translucent so the legacy skin's rounded corners are not squared
-        # off by an opaque window rectangle behind the panel.
+        # Translucent so the corners the edge leaves open (or, in the legacy
+        # skin, rounds off) are not squared off by an opaque window behind.
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setModal(True)
+        self._look = px.look(fresh=True) if _voxel() else None
+        if self._look:
+            self._build_pixel(title)
+        else:
+            self._build_legacy(title)
 
+    # --- the look of the pages
+    def _build_pixel(self, title: str):
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self._frame = px.PixelPanel(self, self._look)
+        outer.addWidget(self._frame)
+        n = px.PixelPanel.EDGE
+        col = QVBoxLayout(self._frame)
+        col.setContentsMargins(n + 48, n + 22, n + 36, n + 24)
+        col.setSpacing(10)
+        head = QHBoxLayout()
+        head.setContentsMargins(0, 0, 14, 0)    # clear of the cross
+        self._header = px.Words(title, self._frame, size=40, bold=True,
+                                line=44, lk=self._look)
+        self._frame.set_title(self._header)
+        head.addWidget(self._header, 1)
+        col.addLayout(head)
+        self._cross = px.CloseButton(self._frame, self._look)
+        self._cross.setObjectName("titleBarBtnClose")
+        self._cross.setToolTip("Close")
+        self._cross.clicked.connect(self.reject)
+        self._main = None
+        self.body = col
+
+    def _foot(self, *buttons, note: str | None = None) -> list:
+        """The last row: the buttons (text, what a click calls, whether it
+        is the main one), at the right with a note before them, or at the
+        left without one."""
+        self.body.addSpacing(6)
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        if note:
+            words = px.Words(note, self._frame, tone="m", lk=self._look)
+            row.addWidget(words, 1, Qt.AlignmentFlag.AlignVCenter)
+        elif note is not None:
+            row.addStretch(1)
+        out = []
+        for text, call, main in buttons:
+            b = px.Button(text, self._frame, main, self._look)
+            b.clicked.connect(call)
+            if main:
+                self._main = b
+            row.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
+            out.append(b)
+        if note is None:
+            row.addStretch(1)
+        self.body.addLayout(row)
+        return out
+
+    def _room(self) -> QSize:
+        """What of the screen the dialog may take."""
+        parent = self.parentWidget()
+        screen = (parent.screen() if parent is not None else None
+                  ) or self.screen() or QGuiApplication.primaryScreen()
+        size = screen.availableGeometry().size()
+        return QSize(max(320, size.width() - 32), max(240, size.height() - 32))
+
+    def _needs(self, width: int) -> int:
+        """The height the text needs at that width, frame included."""
+        for part in (self._frame, self):
+            part.layout().invalidate()
+            part.layout().activate()
+        return self.layout().totalHeightForWidth(width)
+
+    def _fit(self, width: int):
+        """That width, frame included, and the height the text needs."""
+        room = self._room()
+        width = min(width, room.width())
+        self.setFixedWidth(width)
+        self.setFixedHeight(min(self._needs(width), room.height()))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self._look:
+            n = px.PixelPanel.EDGE
+            self._cross.move(self.width() - n - self._cross.width(), n)
+            self._cross.raise_()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._look and self._main is not None:
+            self._main.setFocus()
+
+    # --- the legacy skin
+    def _build_legacy(self, title: str):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         self._frame = QFrame(self)
@@ -48,13 +139,10 @@ class FramelessDialog(QDialog):
         self._frame.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         outer.addWidget(self._frame)
 
-        from .style import voxel_panel_color
-        voxel = _voxel()
         self._frame.setStyleSheet(
             "QFrame#dialogFrame { background-color: %s; border: 1px solid %s;"
             " border-radius: %dpx; }" % (
-                voxel_panel_color() if voxel else Colors.BG_RAISED,
-                Colors.ACCENT_MUTED, Sizing.RADIUS_LG))
+                Colors.BG_RAISED, Colors.ACCENT_MUTED, Sizing.RADIUS_LG))
 
         col = QVBoxLayout(self._frame)
         col.setContentsMargins(Sizing.SPACE_XL, Sizing.SPACE_MD,
@@ -65,13 +153,7 @@ class FramelessDialog(QDialog):
         head = QHBoxLayout(self._header)
         head.setContentsMargins(0, Sizing.SPACE_SM, 0, 0)
         head.setSpacing(Sizing.SPACE_MD)
-        if voxel:
-            head.addWidget(_title_label(title, self._header, pixel=3,
-                                        section=False),
-                           0, Qt.AlignmentFlag.AlignVCenter)
-        else:
-            head.addWidget(QLabel(title, self._header,
-                                  objectName="dialogTitle"))
+        head.addWidget(QLabel(title, self._header, objectName="dialogTitle"))
         head.addStretch(1)
         from .main_window import _WinButton
         close = _WinButton("close", chr(0x2715), self._header)
@@ -85,10 +167,15 @@ class FramelessDialog(QDialog):
         self.body = col
 
     # The header is the drag handle, as a title bar would be.
+    def _on_header(self, point) -> bool:
+        point = self._frame.mapFrom(self, point)
+        if self._look:
+            return 0 <= point.y() <= self._header.geometry().bottom()
+        return self._header.geometry().contains(point)
+
     def mousePressEvent(self, event):
         if (event.button() == Qt.MouseButton.LeftButton
-                and self._header.geometry().contains(
-                    self._frame.mapFrom(self, event.position().toPoint()))):
+                and self._on_header(event.position().toPoint())):
             handle = self.windowHandle()
             if handle is not None and handle.startSystemMove():
                 event.accept()
@@ -103,8 +190,33 @@ class NoticeDialog(FramelessDialog):
     def __init__(self, title: str, text: str, parent: QWidget | None = None):
         super().__init__(title, parent)
         self._text = str(text or "")
-        self.setMinimumWidth(460)
+        if self._look:
+            self._build_notice()
+        else:
+            self._build_legacy_notice()
 
+    def _build_notice(self):
+        wide = min(648, self._room().width())
+        n = px.PixelPanel.EDGE
+        inside = wide - 2 * n - 48 - 36
+        box = px.Scroll(self._frame, self._look, fill=self._look.d)
+        host = QWidget()
+        col = QVBoxLayout(host)
+        col.setContentsMargins(14, 12, 14, 12)
+        col.setSpacing(0)
+        col.addWidget(px.Words(self._text, host, lk=self._look, pick=True))
+        col.addStretch(1)
+        box.set_body(host)
+        # As high as the text, up to twenty lines or the screen's end.
+        most = min(24 * 20 + 24, self._room().height() - 180)
+        box.setFixedHeight(min(box.body_height(inside), most))
+        self.body.addWidget(box)
+        self._copy, _ = self._foot(("Copy", self._on_copy, False),
+                                   ("OK", self.accept, True), note="")
+        self._fit(wide)
+
+    def _build_legacy_notice(self):
+        self.setMinimumWidth(460)
         label = QLabel(self._text, self._frame)
         label.setWordWrap(True)
         label.setTextFormat(Qt.TextFormat.PlainText)
@@ -159,6 +271,14 @@ class ChoiceDialog(FramelessDialog):
                  parent: QWidget | None = None):
         super().__init__(title, parent)
         self.choice = None
+        if self._look:
+            for part in str(text or "").split("\n\n"):
+                self.body.addWidget(px.Words(part, self._frame,
+                                             lk=self._look))
+            self._foot((primary, self._primary, True),
+                       (secondary, self._secondary, False))
+            self._fit(648)
+            return
         self.setMinimumWidth(460)
         label = QLabel(str(text or ""), self._frame)
         label.setWordWrap(True)
@@ -169,14 +289,20 @@ class ChoiceDialog(FramelessDialog):
         row = QHBoxLayout()
         row.setSpacing(Sizing.SPACE_SM)
         other = GhostButton(secondary, self._frame)
-        other.clicked.connect(lambda: self._pick("secondary"))
+        other.clicked.connect(self._secondary)
         row.addWidget(other)
         row.addStretch(1)
         main = PrimaryButton(primary, self._frame)
         main.setDefault(True)
-        main.clicked.connect(lambda: self._pick("primary"))
+        main.clicked.connect(self._primary)
         row.addWidget(main)
         self.body.addLayout(row)
+
+    def _primary(self):
+        self._pick("primary")
+
+    def _secondary(self):
+        self._pick("secondary")
 
     def _pick(self, which):
         self.choice = which

@@ -149,6 +149,7 @@ def current_theme() -> dict:
         "accent": s.get("accent", DEFAULT_ACCENT),
         "bg": s.get("bg", DEFAULT_BG),
         "text": s.get("text", DEFAULT_TEXT),
+        **{k: s[k] for k in ("font", "ownfont") if k in s},
     }
 
 
@@ -173,10 +174,7 @@ def apply_saved_theme():
     # A season dresses the whole app over the saved theme, which is left
     # untouched on disk and comes back when the season ends.
     from . import seasonal
-    if seasonal.is_halloween():
-        _apply_accent(seasonal.RED)
-        _apply_background(seasonal.BACKGROUND)
-    elif seasonal.is_jollybee():
+    if seasonal.is_jollybee():
         _apply_background(seasonal.WINTER)
 
 
@@ -285,6 +283,7 @@ def reapply_theme():
 
 def reset_theme():
     save_settings({"theme": {
+        **current_theme(),
         "preset": "WorkerBee Yellow",
         "accent": DEFAULT_ACCENT,
         "bg": DEFAULT_BG,

@@ -4,7 +4,7 @@ Start now / Cancel buttons and the coordinator all agree on one pending
 start."""
 
 import pytest
-from PySide6.QtCore import QObject, QTimer
+from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QWidget
 
 from gui_v2 import run_coordinator as RC
@@ -48,7 +48,7 @@ def test_saikai_summary_reads_like_the_run_that_will_happen():
     assert rows["Skill replacement"] == "Ryōshū"
     assert rows["Pack search"] == "The run's own packs, 3 refreshes"
     # A pack set on two floors is one pack, not two.
-    assert rows["Packs"] == "1 prioritised, 2 avoided"
+    assert rows["Packs"] == "1 picked, 2 avoided"
     assert rows["Switched on"] == "Claim bonus, Restart on failure"
     assert rows["Mouse"] == "110% speed, Safe profile"
 
@@ -75,20 +75,23 @@ def test_standard_run_summary():
     assert rows["Difficulty"] == "Hard"
     assert rows["Retries on defeat"] == "2"
     assert rows["Team rotation"] == "Burn (Burn, Wrath), Poise (Poise)"
-    assert rows["Market"] == "Swap, Buy 23, Fuse 6, Enhance 7"    # the starter tags
+    assert rows["Market"] == "Swap, Heal, Buy 23, Fuse 6, Enhance 7"    # the starter tags
     shared = dict(md, market_controls={"own_keywords": True})
     assert _rows(R.md_summary(shared))["Market"] == (
-        "Swap, Buy 23, Fuse 6, Enhance 7 (each run only its own team's)")
+        "Swap, Heal, Buy 23, Fuse 6, Enhance 7 (each run only its own team's)")
+    heal_last = dict(shared, market_actions={"normal": ["buy", "heal"]})
+    assert _rows(R.md_summary(heal_last))["Market"] == (
+        "Buy 23 (each run only its own team's), Heal")
     none = {"buy": [], "fuse": [], "enhance2": []}
-    assert _rows(R.md_summary(dict(md, market_gifts=none)))["Market"] == "Swap, no gifts tagged"
+    assert _rows(R.md_summary(dict(md, market_gifts=none)))["Market"] == "Swap, Heal, no gifts tagged"
     own = dict(md, market_gifts={**none, "buy": ["a"], "enhance1": ["a", "b"], "enhance2": ["c"]})
     for actions, words in ((["enhance", "buy", "enhance"], "Enhance 3, Buy 1, Enhance 3"),
                            (["fuse"], "No gifts tagged"),
-                           ([], "No actions set: the shop is left after the heal")):
+                           ([], "Nothing, every shop is left right away")):
         own["market_actions"] = {"normal": actions, "saikai": ["buy"]}
         assert _rows(R.md_summary(own))["Market"] == words
     assert rows["Skill replacement"] == "Off"
-    assert rows["Pack search"] == "No floor configured, 1 refresh"
+    assert rows["Pack search"] == "No floor set up, 1 refresh"
     assert rows["Switched on"] == "Nothing"
     assert "Mouse" not in rows                  # no app settings given
 
@@ -164,6 +167,7 @@ class _Controller:
 class _Coord(QObject):
     """RunCoordinator's countdown methods on a bare object: building the real
     coordinator would register global hotkeys and start the Discord bot."""
+    state_changed = Signal()
 
     def __init__(self, host):
         super().__init__()
@@ -198,7 +202,7 @@ class _Coord(QObject):
         self.fired.append("stop")
 
 
-for _name in ("_arm_button_start", "_pending_summary", "_open_start_overlay",
+for _name in ("_arm_button_start", "_settle", "_pending_summary", "_open_start_overlay",
               "_apply_arming", "_on_countdown_tick", "_fire_pending_start",
               "_cancel_countdown", "_toggle_md", "_toggle_lux",
               "_hollow_fallback_ok", "_custom_run_ok", "_custom_team_prompt"):
@@ -225,6 +229,24 @@ def coord(monkeypatch):
 
 def _arm(c, kind="md"):
     c._arm_button_start(lambda: c.fired.append(kind), c._md, kind)
+
+
+@pytest.fixture(params=["voxel", "legacy"])
+def skin(request):
+    from gui_v2 import skins
+    skins._apply(request.param)
+    yield request.param
+    skins._apply(skins.VOXEL)
+
+
+def _texts(ov):
+    """[(text, size)] of the summary in the window, in either look."""
+    from PySide6.QtWidgets import QLabel
+    if ov._sheet is None:
+        return [(w.text(), w.font().pointSizeF())
+                for w in ov.findChildren(QLabel)]
+    return [(op[2], op[3].pixelSize())
+            for op in ov._sheet._head + ov._sheet._body if len(op) == 7]
 
 
 def test_pressing_start_opens_the_overlay_at_ten(coord):
@@ -277,12 +299,12 @@ def test_a_run_that_cannot_be_built_reports_now_not_after_the_wait(
     assert not coord._countdown_timer.isActive() and coord.fired == []
 
 
-def test_luxcavation_gets_its_own_title_and_rows(coord):
+def test_luxcavation_gets_its_own_title_and_rows(skin, coord):
     _arm(coord, "exp")
     ov = coord._start_overlay
     assert ov.isVisible()
-    from PySide6.QtWidgets import QLabel
-    texts = {w.text() for w in ov.findChildren(QLabel)}
+    texts = {text for text, _size in _texts(ov)}
+    assert "EXP Luxcavation" in texts
     assert "Stage" in texts and "Strategy" not in texts
 
 
@@ -490,26 +512,25 @@ def test_a_standard_run_without_tags_shows_no_market_art():
 
 
 def test_the_run_type_is_the_largest_text_on_the_panel(coord):
-    from gui_v2.voxel import PixelLabel
-    from gui_v2.skins import is_voxel
     _arm(coord)
-    ov = coord._start_overlay
-    if not is_voxel():
-        pytest.skip("pixel sizes only apply to the voxel skin")
-    labels = ov.findChildren(PixelLabel)
-    title = next(l for l in labels if l.text() == "MIRROR DUNGEON")
-    assert title._pixel == max(l._pixel for l in labels)
-    assert title._pixel > ov._count._pixel
-    # Square brackets are not in the pixel face; the subtitle uses round ones.
-    assert any(l.text() == "SAIKAI (RYOSHU)" for l in labels)
+    texts = dict(_texts(coord._start_overlay))
+    title = texts.pop("Mirror Dungeon")
+    assert title > max(texts.values())
+    assert texts[SAIKAI_LABEL] > texts["Runs"]
 
 
-def test_gift_art_is_shown_for_the_chosen_gifts(coord):
+def test_gift_art_is_shown_for_the_chosen_gifts(skin, coord):
     from PySide6.QtWidgets import QLabel
     from gui_v2 import start_overlay as SO
     assert SO.gift_pixmap("Spiderweb Entangled in Red", SO.GIFT_TILE) is not None
     assert SO.gift_pixmap("No Such Gift", SO.GIFT_TILE) is None
     _arm(coord)
+    if skin == "voxel":
+        ops = coord._start_overlay._sheet._body
+        art = [op[2] for op in ops if len(op) == 3]
+        assert art and not any(img.isNull() for img in art)
+        assert any(len(op) == 4 for op in ops)      # one without art: a frame
+        return
     labels = coord._start_overlay.findChildren(QLabel)
     art = [l for l in labels if l.toolTip() == "Spiderweb Entangled in Red"]
     assert art and art[0].pixmap() is not None and not art[0].pixmap().isNull()

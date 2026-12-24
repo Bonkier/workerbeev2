@@ -15,7 +15,8 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
-from .dialogs import FramelessDialog, keep_behind_game, show_advisory
+from .dialogs import keep_behind_game, show_advisory
+from .lghub_help import FindingsView, SheetDialog
 from .theme import Sizing
 from .widgets import GhostButton, PrimaryButton
 
@@ -145,56 +146,53 @@ def findings(report: dict) -> dict:
     steps = []
 
     if fills is not None:
-        detail = ("The game fills display %d, which is %s. Fullscreen on "
-                  "that display can never be 16:9." % (
+        detail = ("The game fills display %d, which is %s. In fullscreen "
+                  "it takes that shape, so it can't be 16:9 there." % (
                       fills["index"], _display_text(fills)))
-        steps.append("In Limbus Company, open Settings > Graphics and, "
-                     "under Resolution, select Windowed.")
-        steps.append("In the same Resolution setting, pick %s from the "
-                     "list." % target)
+        steps.append("In Limbus Company, open Settings > Graphics and "
+                     "choose Windowed under Resolution.")
+        steps.append("Pick %s from the list next to it." % target)
         other = next((d for d in displays if d is not fills
                       and is_16_9(d["width"], d["height"])), None)
         if other is not None:
             steps.append("Or keep fullscreen and move the game to display "
-                         "%d (%d x %d), which is 16:9." % (
+                         "%d (%d x %d). That one is 16:9." % (
                              other["index"], other["width"], other["height"]))
     elif report["shape"] == "almost 16:9":
         want_h = int(round(w * 9 / 16))
-        detail = ("The window is %d px too %s: at this width 16:9 is "
-                  "%d x %d. That is what a window looks like after it has "
-                  "been dragged by an edge, maximised, or squeezed to fit "
-                  "the screen." % (abs(h - want_h),
+        detail = ("The window is %d px too %s. At this width, 16:9 would "
+                  "be %d x %d. That happens when a window gets dragged by "
+                  "its edge, maximised, or squeezed to fit the "
+                  "screen." % (abs(h - want_h),
                                    "tall" if h > want_h else "short",
                                    w, want_h))
         steps.append("In Limbus Company, open Settings > Graphics and pick "
-                     "the resolution again to snap the window back: %s."
+                     "the resolution again, so the window snaps back: %s."
                      % target)
-        steps.append("Do not maximise the game window or drag its edges. "
-                     "Change its size only from the game's own settings.")
+        steps.append("Don't maximise the game's window or drag its edges. "
+                     "Only change its size in the game's own settings.")
         if host is not None and not _fits(RECOMMENDED[0], host):
-            steps.append("A 1920 x 1080 window does not fit on a %d x %d "
-                         "display once the title bar and taskbar are "
-                         "counted. Use 1280 x 720 windowed%s."
+            steps.append("A 1920 x 1080 window doesn't fit on a %d x %d "
+                         "display, because the title bar and the taskbar "
+                         "need room too. Use 1280 x 720 windowed%s."
                          % (host["width"], host["height"],
                             ", or Fullscreen" if is_16_9(
                                 host["width"], host["height"]) else ""))
     else:
-        detail = ("The game is running in a window that is %s, so its "
-                  "resolution is set to something other than 16:9."
-                  % report["shape"])
+        detail = ("The game's window is %s, so its resolution is set to "
+                  "something else than 16:9." % report["shape"])
         steps.append("In Limbus Company, open Settings > Graphics and set "
                      "the resolution to %s." % target)
-        steps.append("Do not maximise the game window or drag its edges. "
-                     "Change its size only from the game's own settings.")
+        steps.append("Don't maximise the game's window or drag its edges. "
+                     "Only change its size in the game's own settings.")
 
-    steps.append("Stop the run and start it again. WorkerBee measures the "
-                 "window when a run starts, and this notice returns if the "
-                 "size is still wrong.")
-    steps.append("If the size will not stick, close Limbus Company "
-                 "completely, start it again and repeat step 1.")
+    steps.append("Stop the run and start it again. The window is measured at "
+                 "the start of a run, and this comes back if it's still off.")
+    steps.append("If the size won't stay, close Limbus Company completely, "
+                 "start it again and go back to step 1.")
     return {
         "level": "warn",
-        "title": "The game window is %d x %d (%s). WorkerBee needs 16:9."
+        "title": "The game's window is %d x %d (%s). It has to be 16:9."
                  % (w, h, report["shape"]),
         "detail": detail,
         "steps": steps,
@@ -208,8 +206,8 @@ def checks(report: dict) -> list:
         ("Game window", "%d x %d (%s)" % (report["width"], report["height"],
                                           report["shape"]), False),
         ("Needed", "16:9, for example 1920 x 1080 or 1280 x 720", None),
-        ("Used meanwhile", "the centred %d x %d of the window. Runs can "
-         "still work, but buttons near the edges may be missed."
+        ("Used for now", "the middle %d x %d of the window. That can "
+         "work, but buttons near the edges may be missed."
          % (used_w, used_h), None),
     ]
     fills = report.get("fills")
@@ -248,30 +246,40 @@ def _no_break(text: str) -> str:
         m.group(1), _NBSP, _NBSP, m.group(2)), str(text))
 
 
-class ResolutionHelpDialog(FramelessDialog):
+_TAIL = ("Tried all of these and it still shows? Press Copy report and "
+         "post it in the WorkerBee Discord with a screenshot of the "
+         "Limbus graphics settings.")
+
+
+class ResolutionHelpDialog(SheetDialog):
     """What the window is, why that is wrong, and the fixes to try."""
 
     def __init__(self, report: dict, parent: QWidget | None = None):
-        super().__init__("Game window is not 16:9", parent)
+        super().__init__("The game's window isn't 16:9", parent)
         self._report = report
-        self.setFixedWidth(600)
-
-        from .lghub_help import FindingsView
-        col = self.body
-        view = FindingsView(self)
         found = findings(report)
-        view.set_findings(
+        shown = (
             [dict(found, title=_no_break(found["title"]),
                   detail=_no_break(found["detail"]),
                   steps=[_no_break(s) for s in found["steps"]])],
             [(label, _no_break(value), ok)
              for label, value, ok in checks(report)])
+        if self._look:
+            self._copy, _ = self._build_sheet(
+                "", _TAIL, ("Copy report", self._on_copy, False),
+                ("OK", self.accept, True))
+            self._copy.hold("Copied")
+            self._sheet.set_findings(*shown)
+            self._fit_sheet()
+            return
+        self.setFixedWidth(600)
+
+        col = self.body
+        view = FindingsView(self)
+        view.set_findings(*shown)
         col.addWidget(view)
 
-        tail = QLabel(
-            "Tried all of these and it still shows? Press Copy report and "
-            "post it in the WorkerBee Discord with a screenshot of your "
-            "Limbus graphics settings.", self, objectName="inlineHint")
+        tail = QLabel(_TAIL, self, objectName="inlineHint")
         tail.setWordWrap(True)
         col.addWidget(tail)
 
@@ -288,6 +296,8 @@ class ResolutionHelpDialog(FramelessDialog):
 
     def showEvent(self, event):
         super().showEvent(event)
+        if self._look:
+            return
         # Wrapped text reports a height for a narrower column than it gets,
         # which leaves the panel taller than its content.
         height = self.layout().totalHeightForWidth(self.width())

@@ -61,9 +61,9 @@ _FIGHT = {"textWIN": [(1050, 712, 151, 38)],
           "rupture_choice": [(1100, 735, 160, 46)]}
 
 
-def _centre(box):
-    x, y, w, h = box
-    return (x + w // 2, y + h // 2)
+def _end(box):
+    """A choice is clicked at the right end of the row its line stands in."""
+    return (E._CHOICE_END, box[1] + box[3] // 2)
 
 
 def test_the_drifting_fox_fight_is_passed_over_for_a_rupture_team(panel, caplog):
@@ -72,7 +72,7 @@ def test_the_drifting_fox_fight_is_passed_over_for_a_rupture_team(panel, caplog)
                     "rupture_choice": _FIGHT["rupture_choice"]})
     with caplog.at_level(logging.INFO):
         assert E._choose()
-    assert clicks == [_centre(_PET)]
+    assert clicks == [_end(_PET)]
     assert "the top E.G.O gift at y 561" in caplog.text
     assert "Win the battle at y 731 (best 0.93)" in caplog.text
 
@@ -85,14 +85,14 @@ def test_a_lone_e_g_o_fight_falls_to_the_first_other_row(panel):
                    "rupture_choice": [(1100, 580, 160, 46)]}
     clicks = panel(fight_row_2)
     assert E._choose()
-    assert clicks == [(1348, 316)]
+    assert clicks == [(1690, 316)]
 
 
 def test_the_fight_is_taken_last_when_nothing_else_takes(panel, caplog):
-    clicks = panel(_FIGHT, takes=lambda point: point == (1348, 730))
+    clicks = panel(_FIGHT, takes=lambda point: point == (E._CHOICE_END, 730))
     with caplog.at_level(logging.INFO):
         assert E._choose()
-    assert clicks == [(1348, 316), (1348, 520), (1348, 730)]
+    assert clicks == [(1690, 316), (1690, 520), (1690, 730)]
     assert "row 3, a battle" in caplog.text
     assert "the battle stands" in caplog.text
 
@@ -102,27 +102,27 @@ def test_every_fight_line_counts_not_only_the_best(panel):
            "textEGO": [(1500, 305, 61, 27), (1500, 717, 61, 27), _PET]}
     clicks = panel(two)
     assert E._choose()
-    assert clicks == [_centre(_PET)]
+    assert clicks == [_end(_PET)]
 
 
 def test_a_new_gift_under_a_fight_is_passed_over(panel):
     clicks = panel({"textNew": [(1300, 335, 41, 30), (1300, 540, 41, 30)],
                     "textWIN": [(1050, 330, 151, 38)]})
     assert E._choose()
-    assert clicks == [(1320, 555)]
+    assert clicks == [(1690, 555)]
 
 
 def test_the_team_keyword_still_leads_among_safe_choices(panel):
     clicks = panel({"textEGO": [(1500, 330, 61, 27), _PET],
                     "rupture_choice": [(1100, 552, 160, 46)]})
     assert E._choose()
-    assert clicks == [_centre(_PET)]
+    assert clicks == [_end(_PET)]
 
 
 def test_no_choice_taking_reports_failure(panel):
     clicks = panel({}, takes=lambda point: False)
     assert E._choose() is False
-    assert clicks == [(1348, 316), (1348, 520), (1348, 730)]
+    assert clicks == [(1690, 316), (1690, 520), (1690, 730)]
 
 
 def test_the_rows_split_halfway_between_them():

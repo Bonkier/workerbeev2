@@ -343,14 +343,12 @@ def test_escape_clears_and_closes(window):
     assert box.text() == "" and not search._popup.isVisible()
 
 
-@pytest.mark.parametrize("season, word", [(seasonal.HALLOWEEN, "EVIL"),
-                                          (seasonal.JOLLYBEE, "Jolly")])
-def test_everyday_names_still_work_while_titles_are_seasonal(
-        monkeypatch, season, word):
+def test_everyday_names_still_work_while_titles_are_seasonal(monkeypatch):
     from gui_v2 import search_index, themes
     from tests.conftest import destroy
     _quiet(monkeypatch.setattr)
-    seasonal.force(season)
+    word = "Jolly"
+    seasonal.force(seasonal.JOLLYBEE)
     try:
         from gui_v2.main_ui import MainUI
         ui = MainUI()

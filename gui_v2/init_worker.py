@@ -89,8 +89,7 @@ class UpdateApplyWorker(QObject):
             # swap before. The update lock + the launcher's in-progress guard
             # block any relaunch during the brief window with no window.
             self.progress.emit(
-                f"Restarting to v{self._version}  -  "
-                f"WorkerBee will reopen itself",
+                f"Restarting as v{self._version}. Back in a moment!",
                 100,
             )
             time.sleep(1.0)

@@ -145,8 +145,8 @@ class DashboardPage(QWidget):
             self._hero_sub.setText("  ·  ".join(parts))
         else:
             self._hero_sub.setText(seasonal.title(
-                "No runs yet. Set one up on the Mirror Dungeon page and the "
-                "record fills in here."))
+                "No runs yet! Set one up on the Mirror Dungeon page to "
+                "get going."))
         self._refresh_keys()
         self._rebuild_activity(runs)
 

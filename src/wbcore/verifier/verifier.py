@@ -87,6 +87,7 @@ class Verifier:
         poll: float = 0.05,
         click_at: Optional[tuple[int, int]] = None,
         tsize: Optional[tuple[int, int]] = None,
+        still: bool = False,
         **load_kwargs: Any,
     ) -> bool:
         """Wait for `template`, then click. Returns True if clicked.
@@ -94,6 +95,9 @@ class Verifier:
         - `click_at`: fixed FHD point to click regardless of where the
           template landed; overrides the match center.
         - `tsize`: FHD-unit jitter target size, passed to Mouse.click.
+        - `still`: click only once two looks in a row have the template at
+          the same place; a window that slides in shows its buttons before
+          they are where they stay.
         """
         if self.mouse is None:
             raise RuntimeError(
@@ -111,6 +115,16 @@ class Verifier:
         )
         if hit is None:
             return False
+        for _ in range(20 if still else 0):
+            self.sleep(0.02)
+            now = self.finder.find(template, region=region, conf=conf, **load_kwargs)
+            if now is None:
+                continue
+            rests = (abs(now.center[0] - hit.center[0]) <= 1
+                     and abs(now.center[1] - hit.center[1]) <= 1)
+            hit = now
+            if rests:
+                break
 
         target = click_at if click_at is not None else hit.center
         if tsize is not None:

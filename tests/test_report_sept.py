@@ -129,18 +129,19 @@ def test_window_size_advice_does_not_ping_discord_or_block(monkeypatch):
         def _discord_stuck(self, reason):
             pinged.append(reason)
 
+        def _show_trouble(self, trouble):
+            blocking.append(trouble["text"])
+
     monkeypatch.setattr(RC, "show_resolution_help",
                         lambda parent, text, **k: advised.append(text))
-    monkeypatch.setattr(RC, "show_notice",
-                        lambda parent, text, **k: blocking.append(text))
     RC.RunCoordinator._on_warning(
         Fake(), "Game window (1920 x 1200) is not 16:9\nIt is recommended...")
     assert len(advised) == 1
     assert pinged == [] and blocking == []
 
-    # A real failure still pings and blocks.
-    RC.RunCoordinator._on_warning(Fake(), "Scheduler has no enabled tasks.")
-    assert len(pinged) == 1 and blocking == ["Scheduler has no enabled tasks."]
+    # A real failure still pings and opens a window.
+    RC.RunCoordinator._on_warning(Fake(), "Could not build run: no team.")
+    assert len(pinged) == 1 and blocking == ["Could not build run: no team."]
 
 
 def test_the_advisory_is_shown_without_taking_focus():

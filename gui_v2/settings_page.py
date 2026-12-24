@@ -28,7 +28,7 @@ from .lghub_help import (
 from .settings import load_section, save_section
 from .theme import Colors, Sizing
 from .widgets import (
-    Card, ClickOrderGrid, GhostButton, KeyCaptureButton,
+    Card, ClickOrderGrid, GhostButton, PrimaryButton, KeyCaptureButton,
     PageHeader, Segmented, SettingRow, Toggle,
 )
 
@@ -41,6 +41,7 @@ _SHORTCUTS = (
     ("start_md", "Start Mirror Dungeon", "Ctrl+Q"),
     ("start_exp", "Start EXP Luxcavation", "Ctrl+E"),
     ("start_thread", "Start Thread Luxcavation", "Ctrl+R"),
+    ("start_schema", "Start Schemacraft", ""),
     ("pause", "Pause / Resume", "F9"),
     ("stop", "Stop all", "F2"),
 )
@@ -74,8 +75,124 @@ _STK_STATUSES = (
 )
 
 
+def fresh_sinners() -> dict:
+    """The sinner lists of a new install: every sinner picked, the first seven
+    kept out of the max-energy swap."""
+    return {team: {"order": list(_SINNER_NAMES), "exclude": list(_SINNER_NAMES[:7])}
+            for team in _TEAM_TYPES}
+
+
+def read_sinners(saved, states: dict):
+    """Take the sinner lists of a saved settings section over into `states`."""
+    for team, entry in (saved or {}).items():
+        if team not in states:
+            continue
+        if isinstance(entry, dict):
+            states[team] = {
+                "order": [n for n in entry.get("order") or [] if n in _SINNER_NAMES],
+                "exclude": [n for n in entry.get("exclude") or [] if n in _SINNER_NAMES],
+            }
+        # The old [order, included] pair: what was included is the order now,
+        # and the first seven of the old one are kept out of the swap.
+        elif isinstance(entry, list) and len(entry) == 2:
+            old_order, included = entry
+            try:
+                included = set(included)
+            except TypeError:
+                included = set()
+            states[team] = {
+                "order": [n for n in old_order if n in included and n in _SINNER_NAMES],
+                "exclude": [n for n in list(old_order)[:7] if n in _SINNER_NAMES],
+            }
+
+
+def fresh_teams() -> dict:
+    """The custom runs' team cards of a new install."""
+    return {
+        "SAIKAI": {"order": [], "exclude": [], "keyword": "Poise",
+                   "s3_only": False, "configured": False},
+        "Hollow": {"order": [], "exclude": list(_HOLLOW_EXCLUDE_DEFAULT),
+                   "keyword": "Poise", "heal": _HOLLOW_HEAL_DEFAULT,
+                   "exclude_set": False, "configured": False},
+        "Hard Mao": {"order": [], "exclude": list(_MAO_EXCLUDE_DEFAULT),
+                     "keyword": "Rupture", "configured": False},
+    }
+
+
+def read_teams(saved, states: dict):
+    """Take the custom runs' team cards of a saved settings section over into
+    `states`."""
+    for run, st in (saved or {}).items():
+        if run not in states or not isinstance(st, dict):
+            continue
+        cur = states[run]
+        kw = st.get("keyword")
+        order = [n for n in (st.get("order") or []) if n in _SINNER_NAMES]
+        cur.update({
+            "order": order,
+            "exclude": [n for n in (st.get("exclude") or []) if n in _SINNER_NAMES],
+            "keyword": kw if kw in _STK_STATUSES else cur["keyword"],
+            "configured": (bool(st["configured"]) if "configured" in st
+                           else bool(order)),
+        })
+        if run == "SAIKAI":
+            cur["s3_only"] = bool(st.get("s3_only"))
+        elif run == "Hollow":
+            heal = st.get("heal")
+            cur["heal"] = heal if heal in _HOLLOW_HEAL_NAMES else _HOLLOW_HEAL_DEFAULT
+            cur["order"] = [n for n in order if n != "Faust"]
+            if st.get("exclude_set"):
+                cur["exclude_set"] = True
+            else:
+                # Saved while the grid was hidden for Hollow (before
+                # v2.5.2e): that empty list was never a choice.
+                cur["exclude"] = list(_HOLLOW_EXCLUDE_DEFAULT)
+
+
+def teams_config(states: dict) -> dict:
+    """The team cards as the flat md_state keys run_config reads. An order
+    left empty is the default one, the owner's."""
+    from .presets import default_team
+
+    def card(run):
+        st = dict(states[run])
+        if not st.get("order"):
+            st["order"] = list(default_team(run).get("order") or [])
+        return st
+
+    s, h, m = card("SAIKAI"), card("Hollow"), card("Hard Mao")
+    return {
+        "saikai_order": list(s["order"]),
+        "saikai_exclude": list(s["exclude"]),
+        "saikai_status": s["keyword"],
+        "saikai_s3_only": bool(s.get("s3_only")),
+        "hollow_order": [n for n in h["order"] if n != "Faust"],
+        "hollow_exclude": list(h["exclude"]),
+        "hollow_status": h["keyword"],
+        "hollow_heal": h.get("heal") or _HOLLOW_HEAL_DEFAULT,
+        "mao_order": list(m["order"]),
+        "mao_exclude": list(m["exclude"]),
+        "mao_status": m["keyword"],
+    }
+
+
 # Holds the live Discord bot across page rebuilds.
 _discord_bot = None
+# Its state in the words of the page.
+_BOT_STATES = {
+    "connecting": "Connecting to Discord...",
+    "ready": "Connected",
+    "refused": "Discord doesn't know that token. Paste a new one.",
+    "offline": "Discord can't be reached. Check the internet connection.",
+    "no_channel": "Connected, but that channel wasn't found. Check its ID.",
+    "not_allowed": "Connected, but the bot isn't allowed to post in that channel.",
+    "failed": "The bot has stopped. The log says why.",
+}
+
+
+def open_debug_folder():
+    from wbcore.utils.utils import debug_dir
+    os.startfile(debug_dir())
 
 
 def discord_bot():
@@ -127,8 +244,10 @@ class SettingsPage(QWidget):
     # Emitted (with {hud, vision, path}) when an overlay toggle changes,
     # so the run coordinator can update the live overlay immediately.
     overlay_changed = Signal(dict)
+    debug_requested = Signal()
     # Discord bot test result, marshalled from the test thread to the GUI.
     _bot_test_result = Signal(bool, str)
+    _bot_state = Signal()
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -160,6 +279,7 @@ class SettingsPage(QWidget):
         outer.addWidget(self._build_custom_teams())
         outer.addWidget(self._build_humanization())
         outer.addWidget(self._build_advanced())
+        outer.addWidget(self._build_debug())
         outer.addWidget(self._build_overlay())
         outer.addWidget(self._build_shortcuts())
         outer.addWidget(self._build_integrations())
@@ -192,8 +312,8 @@ class SettingsPage(QWidget):
             self._season_toggle = Toggle(default=seasonal.enabled(),
                                          parent=section)
             self._season_toggle.setToolTip(
-                "Jolly page names, snow, a winter night, and a santa hat "
-                "and candy cane for the bee, from 1 to 26 December")
+                "Snow, jolly names, and a santa hat and candy cane for the bee. "
+                "From 1 to 26 December.")
             self._season_toggle.toggled.connect(self._on_season)
             section.body.addWidget(SettingRow(
                 "JollyBee theme", self._season_toggle, parent=section,
@@ -340,7 +460,6 @@ class SettingsPage(QWidget):
         rows = [
             ("skip_ego_battle", "Skip EGO in battle"),
             ("good_pc", "Good PC mode"),
-            ("debug_matches", "Debug image matches"),
             ("grayscale", "Grayscale speed-boost"),
             ("reconnect_online", "Reconnect only when online"),
             ("animations", "Enable UI animations"),
@@ -350,6 +469,21 @@ class SettingsPage(QWidget):
             tog = Toggle(default=default, parent=section)
             self._advanced[key] = tog
             section.body.addWidget(SettingRow(title, tog, parent=section))
+        return section
+
+    def _build_debug(self) -> QWidget:
+        section = Card("DEBUG", self)
+        run = PrimaryButton("Run debug tool", section)
+        run.setToolTip("Finds out why runs get stuck, and fixes what it can.")
+        run.clicked.connect(self.debug_requested)
+        section.body.addWidget(SettingRow("Something wrong?", run, parent=section))
+        tog = Toggle(default=False, parent=section)
+        self._advanced["debug_matches"] = tog
+        section.body.addWidget(SettingRow("Debug image matches", tog, parent=section))
+        folder = GhostButton("Open folder", section)
+        folder.clicked.connect(open_debug_folder)
+        section.body.addWidget(SettingRow("Pictures of screens where runs got stuck", folder,
+                                          parent=section))
         return section
 
     # --- Run overlay + debug visualizers --------------------------
@@ -443,13 +577,13 @@ class SettingsPage(QWidget):
         top = headline(found)
         if top is None:
             self._lghub_status.setText(
-                "Not reachable - start LGHub, then check again")
+                "G HUB can't be reached. Start it, then check again")
             self._lghub_status.setStyleSheet(f"color: {Colors.WARNING};")
         else:
             # The findings below carry their own titles; the status line only
             # names the state, so the headline is not printed twice.
-            state = {"fail": "Not connected - see below",
-                     "warn": "Connected, with a warning - see below"}
+            state = {"fail": "Not connected. Here's why:",
+                     "warn": "Connected, but look at this:"}
             self._lghub_status.setText(state.get(top["level"], top["title"]))
             self._lghub_status.setStyleSheet(
                 f"color: {level_color(top['level'])};")
@@ -490,16 +624,8 @@ class SettingsPage(QWidget):
     def _build_sinners(self) -> QWidget:
         section = Card("SINNERS", self)
 
-        # Independent {order, exclude} state per team type. Default: a
-        # full default order (every sinner picked) and the first 7 as the
-        # max-energy-swap exclusion list.
-        default_order = list(_SINNER_NAMES)
-        default_exclude = list(_SINNER_NAMES[:7])
-        self._sinner_states = {
-            team: {"order": list(default_order),
-                   "exclude": list(default_exclude)}
-            for team in _TEAM_TYPES
-        }
+        # Independent {order, exclude} state per team type.
+        self._sinner_states = fresh_sinners()
         self._sinner_team = _TEAM_TYPES[0]
 
         picker = QHBoxLayout()
@@ -582,15 +708,7 @@ class SettingsPage(QWidget):
     def _init_custom_teams(self):
         self._team_loading = False
         self._team_run = "SAIKAI"
-        self._team_states = {
-            "SAIKAI": {"order": [], "exclude": [], "keyword": "Poise",
-                       "s3_only": False, "configured": False},
-            "Hollow": {"order": [], "exclude": list(_HOLLOW_EXCLUDE_DEFAULT),
-                       "keyword": "Poise", "heal": _HOLLOW_HEAL_DEFAULT,
-                       "exclude_set": False, "configured": False},
-            "Hard Mao": {"order": [], "exclude": list(_MAO_EXCLUDE_DEFAULT),
-                         "keyword": "Rupture", "configured": False},
-        }
+        self._team_states = fresh_teams()
         self._team_card = None
         self._team_widgets = {}
 
@@ -684,8 +802,8 @@ class SettingsPage(QWidget):
             faust = w["order"]._chips.get("Faust")
             if faust is not None:
                 faust.setEnabled(not hollow)
-                faust.setToolTip("Faust is the run; she cannot be her own "
-                                 "fallback." if hollow else "")
+                faust.setToolTip("Faust does the whole run. She can't be her "
+                                 "own backup." if hollow else "")
                 if hollow:
                     dim = QGraphicsOpacityEffect(faust)
                     dim.setOpacity(0.35)
@@ -727,63 +845,15 @@ class SettingsPage(QWidget):
             self._save_state()
 
     def custom_teams_config(self) -> dict:
-        """Flat md_state keys for run_config; merged in by the coordinator.
-        An order left empty is the default one, the owner's."""
+        """Flat md_state keys for run_config; merged in by the coordinator."""
         if self._team_widgets:
             self._team_sync()
-        s, h = self._team_effective("SAIKAI"), self._team_effective("Hollow")
-        m = self._team_effective("Hard Mao")
-        return {
-            "saikai_order": list(s["order"]),
-            "saikai_exclude": list(s["exclude"]),
-            "saikai_status": s["keyword"],
-            "saikai_s3_only": bool(s.get("s3_only")),
-            "hollow_order": [n for n in h["order"] if n != "Faust"],
-            "hollow_exclude": list(h["exclude"]),
-            "hollow_status": h["keyword"],
-            "hollow_heal": h.get("heal") or _HOLLOW_HEAL_DEFAULT,
-            "mao_order": list(m["order"]),
-            "mao_exclude": list(m["exclude"]),
-            "mao_status": m["keyword"],
-        }
-
-    def _team_effective(self, run) -> dict:
-        from .presets import default_team
-        st = dict(self._team_states[run])
-        if not st.get("order"):
-            st["order"] = list(default_team(run).get("order") or [])
-        return st
+        return teams_config(self._team_states)
 
     def _restore_teams(self, teams):
         if not isinstance(teams, dict):
             teams = self._migrate_teams_from_mirror()
-        for run, st in (teams or {}).items():
-            if run not in self._team_states or not isinstance(st, dict):
-                continue
-            cur = self._team_states[run]
-            kw = st.get("keyword")
-            order = [n for n in (st.get("order") or []) if n in _SINNER_NAMES]
-            cur.update({
-                "order": order,
-                "exclude": [n for n in (st.get("exclude") or [])
-                            if n in _SINNER_NAMES],
-                "keyword": kw if kw in _STK_STATUSES else cur["keyword"],
-                "configured": (bool(st["configured"]) if "configured" in st
-                               else bool(order)),
-            })
-            if run == "SAIKAI":
-                cur["s3_only"] = bool(st.get("s3_only"))
-            elif run == "Hollow":
-                heal = st.get("heal")
-                cur["heal"] = (heal if heal in _HOLLOW_HEAL_NAMES
-                               else _HOLLOW_HEAL_DEFAULT)
-                cur["order"] = [n for n in order if n != "Faust"]
-                if st.get("exclude_set"):
-                    cur["exclude_set"] = True
-                else:
-                    # Saved while the grid was hidden for Hollow (before
-                    # v2.5.2e): that empty list was never a choice.
-                    cur["exclude"] = list(_HOLLOW_EXCLUDE_DEFAULT)
+        read_teams(teams, self._team_states)
         if getattr(self, "_team_widgets", None):
             self._team_apply(self._team_run)
 
@@ -817,9 +887,8 @@ class SettingsPage(QWidget):
         for btn in self._shortcuts.values():
             btn.binding_changed.connect(self._save_state)
 
-    def _save_state(self, *_):
-        if self._loading:
-            return
+    def state(self) -> dict:
+        """The page's settings as they are saved."""
         # Sync the live sinner grids into the per-team store first.
         self._sinner_states[self._sinner_team] = {
             "order": self._sinner_order.order(),
@@ -828,7 +897,7 @@ class SettingsPage(QWidget):
         sinners = {team: {"order": list(state["order"]),
                           "exclude": list(state["exclude"])}
                    for team, state in self._sinner_states.items()}
-        save_section(_SECTION, {
+        return {
             "monitor": self._monitor.currentIndex(),
             "macro_profile": self._macro_profile.selected(),
             "rhythm": self._rhythm.isChecked(),
@@ -843,7 +912,11 @@ class SettingsPage(QWidget):
             "shortcuts": {k: b.binding() for k, b in self._shortcuts.items()},
             "sinners": sinners,
             "custom_teams": {k: dict(v) for k, v in self._team_states.items()},
-        })
+        }
+
+    def _save_state(self, *_):
+        if not self._loading:
+            save_section(_SECTION, self.state())
 
     def _restore_state(self):
         s = load_section(_SECTION)
@@ -876,37 +949,7 @@ class SettingsPage(QWidget):
                 for k, v in (s.get("shortcuts") or {}).items():
                     if k in self._shortcuts and isinstance(v, str):
                         self._shortcuts[k].set_binding(v)
-                saved_sinners = s.get("sinners") or {}
-                for team, entry in saved_sinners.items():
-                    if team not in self._sinner_states:
-                        continue
-                    # New dict format: {"order": [...], "exclude": [...]}.
-                    if isinstance(entry, dict):
-                        order = entry.get("order") or []
-                        exclude = entry.get("exclude") or []
-                        self._sinner_states[team] = {
-                            "order": [n for n in order if n in _SINNER_NAMES],
-                            "exclude": [n for n in exclude
-                                        if n in _SINNER_NAMES],
-                        }
-                    # Legacy [order, included] tuple/list format: map
-                    # `included` to the new `order` (preserving the saved
-                    # display order) and default `exclude` to the first
-                    # 7 names of the old display order.
-                    elif isinstance(entry, list) and len(entry) == 2:
-                        legacy_order, included = entry
-                        try:
-                            inc_set = set(included)
-                        except TypeError:
-                            inc_set = set()
-                        new_order = [n for n in legacy_order if n in inc_set
-                                     and n in _SINNER_NAMES]
-                        new_exclude = [n for n in list(legacy_order)[:7]
-                                       if n in _SINNER_NAMES]
-                        self._sinner_states[team] = {
-                            "order": new_order,
-                            "exclude": new_exclude,
-                        }
+                read_sinners(s.get("sinners"), self._sinner_states)
                 cur = self._sinner_states.get(self._sinner_team)
                 if cur:
                     self._sinner_order.set_order(cur["order"])
@@ -999,7 +1042,7 @@ class SettingsPage(QWidget):
         name = self._config_combo.currentText().strip()
         if not name:
             self._config_status_msg(
-                "Type a config name in the box first, then click Save.")
+                "Type a name in the box first, then click Save.")
             return
         existed = name in list_configs()
         save_config(name)
@@ -1018,7 +1061,7 @@ class SettingsPage(QWidget):
             self.config_loaded.emit()  # shell re-reads every page
             self._config_status_msg(f"Loaded '{name}'.")
         else:
-            self._config_status_msg(f"Config '{name}' not found.")
+            self._config_status_msg(f"There's no config called '{name}' any more.")
 
     def _config_delete(self):
         from .settings import delete_config
@@ -1030,11 +1073,10 @@ class SettingsPage(QWidget):
         self._config_status_msg(f"Deleted '{name}'.")
 
     def _config_export(self):
-        from PySide6.QtWidgets import QFileDialog
+        from .file_windows import save_as
         from .settings import export_config_to
         name = self._config_combo.currentText().strip() or "config"
-        path, _ = QFileDialog.getSaveFileName(
-            self, "Export config", f"{name}.json", "Config files (*.json)")
+        path = save_as(self, "Export config", f"{name}.json", "Config files (*.json)")
         if not path:
             return
         if export_config_to(name, path):
@@ -1043,18 +1085,17 @@ class SettingsPage(QWidget):
             self._config_status_msg("Export failed.")
 
     def _config_import(self):
-        from PySide6.QtWidgets import QFileDialog
+        from .file_windows import pick
         from .settings import import_config_from
-        path, _ = QFileDialog.getOpenFileName(
-            self, "Import config", "", "Config files (*.json)")
+        path = pick(self, "Import config", "Config files (*.json)")
         if not path:
             return
         name = import_config_from(path)
         if name:
             self._refresh_config_combo(select=name)
-            self._config_status_msg(f"Imported '{name}'. Click Load to apply.")
+            self._config_status_msg(f"Imported '{name}'. Click Load to use it.")
         else:
-            self._config_status_msg("Import failed (not a valid config file).")
+            self._config_status_msg("That file isn't a WorkerBee config.")
 
     # --- Humanized input ------------------------------------------
     def _build_humanization(self) -> QWidget:
@@ -1162,6 +1203,7 @@ class SettingsPage(QWidget):
         save_row.addWidget(save_btn)
         section.body.addLayout(save_row)
         self._bot_test_result.connect(self._on_bot_test_result)
+        self._bot_state.connect(self._refresh_discord_status)
         self._refresh_discord_status()
 
         section.body.addSpacing(Sizing.SPACE_SM)
@@ -1255,11 +1297,9 @@ class SettingsPage(QWidget):
         connection, so it works before the bot is enabled."""
         token = self._discord_token.text().strip()
         channel = self._discord_channel.text().strip()
-        if not token:
-            self._discord_status.setText("Enter a bot token first.")
-            return
-        if not channel.isdigit():
-            self._discord_status.setText("Enter a valid channel ID first.")
+        missing = self._bot_lacks()
+        if missing:
+            self._discord_status.setText(missing)
             return
         self._discord_status.setText("Testing bot...")
         import threading
@@ -1274,7 +1314,14 @@ class SettingsPage(QWidget):
 
     def _on_bot_test_result(self, ok: bool, msg: str):
         self._discord_status.setText(
-            msg if ok else f"Bot test failed: {msg}")
+            msg)
+
+    def _bot_lacks(self) -> str:
+        if not self._discord_token.text().strip():
+            return "The bot's token is missing."
+        if not self._discord_channel.text().strip().isdigit():
+            return "The channel's ID is missing. It's a long number."
+        return ""
 
     def set_discord_hooks(self, hooks: dict):
         """Called by the run coordinator to supply the control callbacks,
@@ -1323,6 +1370,7 @@ class SettingsPage(QWidget):
                     hooks.get("get_screenshot", lambda: None),
                     hooks.get("log_path")
                     or os.path.join(wb_data_dir(), "game.log"),
+                    on_state=self._bot_state.emit,
                 )
                 _discord_bot.start()
         except Exception as exc:
@@ -1331,14 +1379,11 @@ class SettingsPage(QWidget):
         self._refresh_discord_status()
 
     def _refresh_discord_status(self):
-        running = _discord_bot is not None and getattr(
-            _discord_bot, "is_running", lambda: False)()
-        if running:
-            self._discord_status.setText("Connected")
-        elif self._discord_enable.isChecked():
-            self._discord_status.setText("Enabled (not connected)")
-        else:
-            self._discord_status.setText("Disabled")
+        said = _BOT_STATES.get(getattr(_discord_bot, "state", "off"))
+        if not self._discord_enable.isChecked():
+            said = "Disabled"
+        self._discord_status.setText(
+            said or self._bot_lacks() or "Enabled (not connected)")
 
     # --- Application ----------------------------------------------
     def _build_application(self) -> QWidget:

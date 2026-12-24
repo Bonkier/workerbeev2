@@ -142,6 +142,7 @@ def shop(monkeypatch):
             ("_buy_shelf_gift", game.buy), ("new_shelf", game.refresh),
             ("_settled_cost", lambda *a, **k: game.funds), ("balance", lambda: game.funds),
             ("_enhance_catalog", lambda targets, **k: game.uptied.append(list(targets))),
+            ("win_moveTo", lambda *a, **k: None),
             ("dump_template_diag", lambda tag, *a, **k: game.log.append("picture " + tag))):
         monkeypatch.setattr(S, name, stand_in)
     for name, value in (("RUN_SCRIPT", ""), ("TEAM", ["RUPTURE"]), ("LVL", 3), ("SUPER", "shop"),

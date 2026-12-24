@@ -9,8 +9,9 @@ pytest.importorskip("PySide6")
 
 from tests.test_basic_view import page, store  # noqa: E402,F401
 
-DEFAULT = ["swap", "buy", "fuse", "sell", "enhance"]
-MAO = ["swap", "buy", "enhance", "fuse", "enhance"]
+DEFAULT = ["swap", "heal", "buy", "fuse", "sell", "enhance"]
+MAO = ["swap", "heal", "buy", "enhance", "fuse", "enhance"]
+SAIKAI = ["swap", "buy", "fuse", "sell", "enhance"]     # its fallen stay down
 
 
 def _drop(stack, carried, y):
@@ -45,7 +46,7 @@ def test_the_box_starts_with_the_order_the_shop_always_had(page):
     import gui_v2.mirror_dungeon_page as M
     stack = page._action_stack
     assert stack.actions() == list(MARKET_ACTIONS) == DEFAULT
-    assert [c._rank.text() for c in stack._cards] == list("12345")
+    assert [c._rank.text() for c in stack._cards] == list("123456")
     assert sorted(M._ACTIONS) == sorted(page._action_chips) == sorted(DEFAULT)
     assert page._actions_reset.isHidden() and page.state()["market_actions"] == {}
     for card in stack._cards:                          # every mark paints
@@ -62,9 +63,9 @@ def test_a_click_adds_an_action_last_and_a_drag_puts_it_in_between(page, store):
     assert not page._actions_reset.isHidden()
     assert page._action_chips["enhance"].carries() == "new:enhance"
     mids = _laid_out(stack)
-    _drop(stack, "new:enhance", mids[1] + 3)           # under Buy, over Fuse
-    assert stack.actions() == ["swap", "buy", "enhance", "fuse", "sell", "enhance", "buy"]
-    assert [c._rank.text() for c in stack._cards] == list("1234567")
+    _drop(stack, "new:enhance", mids[2] + 3)           # under Buy, over Fuse
+    assert stack.actions() == ["swap", "heal", "buy", "enhance", "fuse", "sell", "enhance", "buy"]
+    assert [c._rank.text() for c in stack._cards] == list("12345678")
     assert store["mirror"]["market_actions"]["normal"] == stack.actions()
 
 
@@ -86,11 +87,11 @@ def test_with_every_action_taken_off_the_box_says_the_shop_is_left(page, store):
     from gui_v2.run_config import build_settings
     stack = page._action_stack
     stack._cards[2].remove.click()
-    assert stack.actions() == ["swap", "buy", "sell", "enhance"]
+    assert stack.actions() == ["swap", "heal", "fuse", "sell", "enhance"]
     while stack._cards:
         stack._cards[0].remove.click()
     assert stack.actions() == [] and not stack._none.isHidden()
-    assert "leaves the shop" in stack._none.TEXT
+    assert "the shop is left right away" in stack._none.TEXT
     stack._none.grab()
     assert store["mirror"]["market_actions"] == {"normal": []}
     assert build_settings(page.state())["market_actions"] == []
@@ -126,9 +127,10 @@ def test_every_run_has_an_order_of_its_own(page, store):
     stack._cards[0].remove.click()
     assert page.state()["market_actions"] == {"normal": own, "mao": MAO[1:]}
     assert build_settings(page.state())["market_actions"] == MAO[1:]
-    for label in (HOLLOW_LABEL, SAIKAI_LABEL):
+    for label, start in ((HOLLOW_LABEL, DEFAULT), (SAIKAI_LABEL, SAIKAI)):
         _pick(page, label)
-        assert stack.actions() == DEFAULT == build_settings(page.state())["market_actions"]
+        assert stack.actions() == start == build_settings(page.state())["market_actions"]
+        assert page._actions_reset.isHidden()
     _pick(page, None)
     assert stack.actions() == own
     page._actions_reset.click()                        # this run's order only
@@ -287,5 +289,61 @@ def test_a_saved_config_keeps_its_name_over_the_change(store, switch):
     pg = M.MirrorDungeonPage()                          # it had been changed since
     try:
         assert pg._config_plate.text() == "CUSTOM"
+    finally:
+        destroy(pg)
+
+
+# --- lists from before Heal was an action --------------------------------------
+
+def test_an_older_list_keeps_healing_where_it_did():
+    from copy import deepcopy
+    from gui_v2 import run_config as RC
+    saved = {"market_controls": {"own_keywords": True},
+             "market_actions": {"normal": ["swap", "swap", "sell", "buy"], "mao": ["buy"],
+                                "hollow": [], "saikai": ["buy", "swap"], "x": None}}
+    was = deepcopy(saved)
+    got = RC.upgraded_market(saved)
+    assert saved == was
+    assert got["market_actions"] == {
+        "normal": ["swap", "swap", "heal", "sell", "buy"],     # after the swaps that lead
+        "mao": ["heal", "buy"], "hollow": ["heal"],            # it used to heal and leave
+        "saikai": ["buy", "swap"], "x": None}
+    assert RC.upgraded_market(got) is got                      # and once is enough
+    # A list made since then says itself whether it heals.
+    now = dict(saved, heal_in_actions=True)
+    assert RC.upgraded_market(now) is now
+
+
+def test_a_list_without_heal_stays_without_it(page, store):
+    from tests.conftest import destroy
+    import gui_v2.mirror_dungeon_page as M
+    stack = page._action_stack
+    stack._cards[1].remove.click()
+    assert stack.actions() == SAIKAI
+    pg = M.MirrorDungeonPage()
+    try:
+        assert pg._action_stack.actions() == SAIKAI
+        assert pg.state()["market_actions"] == {"normal": SAIKAI}
+    finally:
+        destroy(pg)
+
+
+def test_a_config_from_before_the_heal_keeps_its_name(store):
+    from tests.conftest import destroy
+    import gui_v2.mirror_dungeon_page as M
+    pg = M.MirrorDungeonPage()
+    old = pg.state()
+    old["market_actions"] = {"normal": ["buy", "swap"]}
+    old.pop("heal_in_actions")
+    mark = pg._fingerprint(old)
+    destroy(pg)
+    store["mirror"] = old
+    store["md_config"] = {"saved": "Mine", "fingerprint": mark}
+    pg = M.MirrorDungeonPage()
+    try:
+        assert pg._action_stack.actions() == ["heal", "buy", "swap"]
+        assert pg._config_plate.text() == "MINE"
+        pg._action_stack._cards[0].remove.click()              # a change of one's own
+        assert pg._config_plate.text() != "MINE"
     finally:
         destroy(pg)

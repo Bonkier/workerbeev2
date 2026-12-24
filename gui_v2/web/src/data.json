@@ -1,0 +1,5929 @@
+{
+"version": "",
+"record": {
+"done": 0,
+"total": 0,
+"failed": 0,
+"success": "0%",
+"avg": "0s",
+"avgs": 0,
+"grind": "0m",
+"last": "never"
+},
+"runs": [],
+"overall": {
+"1": [],
+"2": [],
+"3": [],
+"4": [],
+"5": []
+},
+"packs": {
+"TheForgotten": "The Forgotten",
+"TheOutcast": "The Outcast",
+"FlatbrokeGamblers": "Flat-broke Gamblers",
+"AutomatedFactory": "Automated Factory",
+"TheUnloving": "The Unloving",
+"NagelundHammer": "Nagel und Hammer",
+"FaithErosion": "Faith & Erosion",
+"TheUnconfronting": "The Unconfronting",
+"NestWorkshopandTechnology": "Nest, Workshop, and Technology",
+"FallingFlowers": "Falling Flowers",
+"TearfulThings": "Tearful Things",
+"TheUnchanging": "The Unchanging",
+"LakeWorld": "Lake World",
+"CrawlingAbyss": "Crawling Abyss",
+"TheEvilDefining": "The Evil Defining",
+"DregsoftheManor": "Dregs of the Manor",
+"ACertainWorld": "A Certain World",
+"TheHeartbreaking": "The Heartbreaking",
+"LaManchalandReopening": "La Manchaland Re-opening",
+"TheInfiniteProcession": "The Infinite Procession",
+"TheDreamEnding": "The Dream Ending",
+"FourHousesandGreed": "Four Houses and Greed",
+"TheSurrenderedWitnessing": "The Surrendered Witnessing",
+"CharmWanderDoubt": "Charm, Wander, Doubt",
+"Textbook": "Textbook",
+"BladeandArtwork": "Blade and Artwork",
+"TheUnsevering": "The Unsevering",
+"StorefrontCampout": "Storefront Campout",
+"AnAnarchyofColors": "An Anarchy of Colors",
+"CreedofPreservation": "Creed of Preservation",
+"ReadventofGluttony": "Readvent of Gluttony",
+"HellsChicken": "Hell's Chicken",
+"SEA": "S.E.A.",
+"MiracleinDistrict20": "Miracle in District 20",
+"toClaimTheirBones": "To Claim Their Bones",
+"TimekillingTime": "Timekilling Time",
+"MurderontheWARPExpress": "Murder on the WARP Express",
+"TheNoonofViolet": "The Noon of Violet",
+"Line1": "Line 1",
+"Line2": "Line 2",
+"Line3": "Line 3",
+"Line4Sec3": "Line 4 - Section #3",
+"Line4Sec4": "Line 4 - Section #4",
+"MiracleinDistrict20BokGak": "Miracle in District 20 BokGak",
+"FullStoppedbyaBullet": "Full-Stopped by a Bullet",
+"LCBRegularCheckup": "LCB Regular Check-up",
+"toClaimTheirBonesBokGak": "To Claim Their Bones BokGak",
+"NocturnalSweeping": "Nocturnal Sweeping",
+"Line5": "Line 5",
+"HatredandDespair": "Hatred and Despair",
+"TimekillingTimeBokGak": "Timekilling Time BokGak",
+"SpringCultivation": "Spring Cultivation",
+"WARPExpressBokGak": "WARP Express BokGak",
+"TheDuskofAmber": "The Dusk of Amber",
+"LCBRegularCheckupBokGak": "LCB Regular Check-up BokGak",
+"TwiningThreads": "Twining Threads",
+"NocturnalSweepingBokGak": "Nocturnal Sweeping BokGak",
+"TheWedgeDawnbreak": "The Wedge in the Wake of Dawnbreak",
+"SlicersDicers": "Slicers & Dicers",
+"TobeCleaved": "To be Cleaved",
+"PiercersPenetrators": "Piercers & Penetrators",
+"TobePierced": "To be Pierced",
+"CrushersBreakers": "Crushers & Breakers",
+"TobeCrushed": "To be Crushed",
+"RepressedWrath": "Repressed Wrath",
+"UnboundWrath": "Unbound Wrath",
+"EmotionalRepression": "Emotional Repression",
+"AddictingLust": "Addicting Lust",
+"TanglingLust": "Tangling Lust",
+"EmotionalSeduction": "Emotional Seduction",
+"TreadwheelSloth": "Treadwheel Sloth",
+"InertSloth": "Inert Sloth",
+"EmotionalIndolence": "Emotional Indolence",
+"DevouredGluttony": "Devoured Gluttony",
+"ExcessiveGluttony": "Excessive Gluttony",
+"EmotionalCraving": "Emotional Craving",
+"DegradedGloom": "Degraded Gloom",
+"SunkGloom": "Sunk Gloom",
+"EmotionalFlood": "Emotional Flood",
+"VainPride": "Vain Pride",
+"TyrannicalPride": "Tyrannical Pride",
+"EmotionalSubservience": "Emotional Subservience",
+"InsignificantEnvy": "Insignificant Envy",
+"PitifulEnvy": "Pitiful Envy",
+"EmotionalJudgment": "Emotional Judgment",
+"BurningHaze": "Burning Haze",
+"SeasonoftheFlame": "Season of the Flame",
+"TrickledSanguineBlood": "Trickled Sanguine Blood",
+"MountainofCorpsesSeaofBlood": "Mountain of Corpses, Sea of Blood",
+"DizzyingWaves": "Dizzying Waves",
+"AbnormalSeismicZone": "Abnormal Seismic Zone",
+"CrushingExternalForce": "Crushing External Force",
+"UnrelentingMight": "Unrelenting Might",
+"SinkingPang": "Sinking Pang",
+"SinkingDeluge": "Sinking Deluge",
+"DeepSigh": "Deep Sigh",
+"PoisedBreathing": "Poised Breathing",
+"RisingPowerSupply": "Rising Power Supply",
+"ThunderandLightning": "Thunder and Lightning",
+"NCorp": "N Corp",
+"EfflorescingGreenery": "Efflorescing Greenery",
+"Line3Terminus": "Line 3 Terminus",
+"BridleofInfinity": "Bridle of Infinity",
+"SeaCR": "Sea CR",
+"ImpenetrablePath": "Impenetrable Path",
+"Bloodfiends": "Bloodfiends",
+"BeautifulVoice": "Beautiful Voice",
+"TheGreenDawn": "The Green Dawn",
+"CertainLibrary": "Certain Library",
+"CodePurple": "Code Purple",
+"BearersofWeight": "Bearers of Weight",
+"Line1Madness": "Line 1 Madness",
+"BlessedCarnival": "Blessed Carnival",
+"FairyTale": "Fairy Tale",
+"IchthyicOdor": "Ichthyic Odor",
+"CompleteExtermination": "Complete Extermination",
+"LaManchaMaster": "La Mancha Master",
+"Chachihu": "Chachihu",
+"MidspringDream2": "Midspring Dream 2",
+"The_BE": "The_BE",
+"PilgrimageofCompassion": "Pilgrimage of Compassion",
+"MnesticExperience": "Mnestic Experience",
+"Line4": "Line 4"
+},
+"pool": {
+"1": [
+"TheForgotten",
+"TheOutcast",
+"FlatbrokeGamblers",
+"AutomatedFactory",
+"TheUnloving",
+"NagelundHammer",
+"FaithErosion",
+"NestWorkshopandTechnology",
+"LakeWorld",
+"DregsoftheManor",
+"TobeCleaved",
+"TobePierced",
+"TobeCrushed"
+],
+"2": [
+"AutomatedFactory",
+"TheUnloving",
+"TheUnconfronting",
+"FallingFlowers",
+"HellsChicken",
+"SEA",
+"TobeCleaved",
+"TobePierced",
+"TobeCrushed",
+"EmotionalRepression",
+"EmotionalSeduction",
+"EmotionalIndolence",
+"EmotionalCraving",
+"EmotionalFlood",
+"EmotionalSubservience",
+"EmotionalJudgment"
+],
+"3": [
+"TheUnconfronting",
+"FallingFlowers",
+"TearfulThings",
+"CrawlingAbyss",
+"ACertainWorld",
+"CharmWanderDoubt",
+"StorefrontCampout",
+"SEA",
+"MiracleinDistrict20",
+"toClaimTheirBones",
+"TheNoonofViolet",
+"FullStoppedbyaBullet",
+"HatredandDespair",
+"RepressedWrath",
+"AddictingLust",
+"TreadwheelSloth",
+"DevouredGluttony",
+"DegradedGloom",
+"VainPride",
+"InsignificantEnvy",
+"BurningHaze",
+"TrickledSanguineBlood",
+"DizzyingWaves",
+"CrushingExternalForce",
+"SinkingPang",
+"DeepSigh",
+"RisingPowerSupply",
+"The_BE"
+],
+"4": [
+"TearfulThings",
+"TheUnchanging",
+"CrawlingAbyss",
+"TheEvilDefining",
+"ACertainWorld",
+"CharmWanderDoubt",
+"StorefrontCampout",
+"AnAnarchyofColors",
+"CreedofPreservation",
+"ReadventofGluttony",
+"MiracleinDistrict20",
+"toClaimTheirBones",
+"TimekillingTime",
+"MurderontheWARPExpress",
+"TheNoonofViolet",
+"Line2",
+"MiracleinDistrict20BokGak",
+"FullStoppedbyaBullet",
+"toClaimTheirBonesBokGak",
+"HatredandDespair",
+"TimekillingTimeBokGak",
+"WARPExpressBokGak",
+"TheDuskofAmber",
+"LCBRegularCheckupBokGak",
+"NocturnalSweepingBokGak",
+"SlicersDicers",
+"PiercersPenetrators",
+"CrushersBreakers",
+"RepressedWrath",
+"AddictingLust",
+"TreadwheelSloth",
+"DevouredGluttony",
+"DegradedGloom",
+"VainPride",
+"InsignificantEnvy",
+"SeasonoftheFlame",
+"MountainofCorpsesSeaofBlood",
+"AbnormalSeismicZone",
+"UnrelentingMight",
+"SinkingDeluge",
+"PoisedBreathing",
+"ThunderandLightning",
+"The_BE",
+"PilgrimageofCompassion"
+],
+"5": [
+"TheUnchanging",
+"TheEvilDefining",
+"TheHeartbreaking",
+"LaManchalandReopening",
+"TheInfiniteProcession",
+"TheDreamEnding",
+"FourHousesandGreed",
+"TheSurrenderedWitnessing",
+"Textbook",
+"BladeandArtwork",
+"TheUnsevering",
+"AnAnarchyofColors",
+"CreedofPreservation",
+"ReadventofGluttony",
+"TimekillingTime",
+"MurderontheWARPExpress",
+"Line1",
+"Line2",
+"Line3",
+"Line4Sec3",
+"Line4Sec4",
+"MiracleinDistrict20BokGak",
+"LCBRegularCheckup",
+"toClaimTheirBonesBokGak",
+"NocturnalSweeping",
+"Line5",
+"TimekillingTimeBokGak",
+"SpringCultivation",
+"WARPExpressBokGak",
+"TheDuskofAmber",
+"LCBRegularCheckupBokGak",
+"TwiningThreads",
+"NocturnalSweepingBokGak",
+"TheWedgeDawnbreak",
+"UnboundWrath",
+"TanglingLust",
+"InertSloth",
+"ExcessiveGluttony",
+"SunkGloom",
+"TyrannicalPride",
+"PitifulEnvy",
+"SeasonoftheFlame",
+"MountainofCorpsesSeaofBlood",
+"AbnormalSeismicZone",
+"UnrelentingMight",
+"SinkingDeluge",
+"PoisedBreathing",
+"ThunderandLightning",
+"The_BE",
+"PilgrimageofCompassion",
+"MnesticExperience"
+]
+},
+"npool": {
+"1": [
+"TheForgotten",
+"TheOutcast",
+"FlatbrokeGamblers",
+"AutomatedFactory",
+"TheUnloving",
+"NagelundHammer",
+"FaithErosion",
+"NestWorkshopandTechnology"
+],
+"2": [
+"FlatbrokeGamblers",
+"AutomatedFactory",
+"TheUnloving",
+"FaithErosion",
+"NestWorkshopandTechnology",
+"LakeWorld",
+"HellsChicken",
+"SEA",
+"TobeCleaved",
+"TobePierced",
+"TobeCrushed"
+],
+"3": [
+"TheUnconfronting",
+"FallingFlowers",
+"DregsoftheManor",
+"StorefrontCampout",
+"HatredandDespair",
+"TobeCleaved",
+"TobePierced",
+"TobeCrushed",
+"EmotionalRepression",
+"EmotionalSeduction",
+"EmotionalIndolence",
+"EmotionalCraving",
+"EmotionalFlood",
+"EmotionalSubservience",
+"EmotionalJudgment"
+],
+"4": [
+"TearfulThings",
+"CrawlingAbyss",
+"ACertainWorld",
+"CharmWanderDoubt",
+"StorefrontCampout",
+"MiracleinDistrict20",
+"toClaimTheirBones",
+"TimekillingTime",
+"MurderontheWARPExpress",
+"TheNoonofViolet",
+"FullStoppedbyaBullet",
+"HatredandDespair",
+"TheDuskofAmber",
+"RepressedWrath",
+"AddictingLust",
+"TreadwheelSloth",
+"DevouredGluttony",
+"DegradedGloom",
+"VainPride",
+"InsignificantEnvy",
+"PilgrimageofCompassion"
+],
+"5": [
+"TearfulThings",
+"CrawlingAbyss",
+"ACertainWorld",
+"CharmWanderDoubt",
+"toClaimTheirBones",
+"TimekillingTime",
+"MurderontheWARPExpress",
+"LCBRegularCheckup",
+"NocturnalSweeping",
+"SpringCultivation",
+"TheDuskofAmber",
+"TwiningThreads",
+"TheWedgeDawnbreak",
+"SlicersDicers",
+"PiercersPenetrators",
+"CrushersBreakers",
+"RepressedWrath",
+"AddictingLust",
+"TreadwheelSloth",
+"DevouredGluttony",
+"DegradedGloom",
+"VainPride",
+"InsignificantEnvy",
+"PilgrimageofCompassion",
+"MnesticExperience"
+]
+},
+"all": [
+"TheForgotten",
+"TheOutcast",
+"FlatbrokeGamblers",
+"AutomatedFactory",
+"TheUnloving",
+"NagelundHammer",
+"FaithErosion",
+"TheUnconfronting",
+"NestWorkshopandTechnology",
+"FallingFlowers",
+"TearfulThings",
+"TheUnchanging",
+"LakeWorld",
+"CrawlingAbyss",
+"TheEvilDefining",
+"DregsoftheManor",
+"ACertainWorld",
+"TheHeartbreaking",
+"LaManchalandReopening",
+"TheInfiniteProcession",
+"TheDreamEnding",
+"FourHousesandGreed",
+"TheSurrenderedWitnessing",
+"CharmWanderDoubt",
+"Textbook",
+"BladeandArtwork",
+"TheUnsevering",
+"StorefrontCampout",
+"AnAnarchyofColors",
+"CreedofPreservation",
+"ReadventofGluttony",
+"HellsChicken",
+"SEA",
+"MiracleinDistrict20",
+"toClaimTheirBones",
+"TimekillingTime",
+"MurderontheWARPExpress",
+"TheNoonofViolet",
+"Line1",
+"Line2",
+"Line3",
+"Line4Sec3",
+"Line4Sec4",
+"MiracleinDistrict20BokGak",
+"FullStoppedbyaBullet",
+"LCBRegularCheckup",
+"toClaimTheirBonesBokGak",
+"NocturnalSweeping",
+"Line5",
+"HatredandDespair",
+"TimekillingTimeBokGak",
+"SpringCultivation",
+"WARPExpressBokGak",
+"TheDuskofAmber",
+"LCBRegularCheckupBokGak",
+"TwiningThreads",
+"NocturnalSweepingBokGak",
+"TheWedgeDawnbreak",
+"SlicersDicers",
+"TobeCleaved",
+"PiercersPenetrators",
+"TobePierced",
+"CrushersBreakers",
+"TobeCrushed",
+"RepressedWrath",
+"UnboundWrath",
+"EmotionalRepression",
+"AddictingLust",
+"TanglingLust",
+"EmotionalSeduction",
+"TreadwheelSloth",
+"InertSloth",
+"EmotionalIndolence",
+"DevouredGluttony",
+"ExcessiveGluttony",
+"EmotionalCraving",
+"DegradedGloom",
+"SunkGloom",
+"EmotionalFlood",
+"VainPride",
+"TyrannicalPride",
+"EmotionalSubservience",
+"InsignificantEnvy",
+"PitifulEnvy",
+"EmotionalJudgment",
+"BurningHaze",
+"SeasonoftheFlame",
+"TrickledSanguineBlood",
+"MountainofCorpsesSeaofBlood",
+"DizzyingWaves",
+"AbnormalSeismicZone",
+"CrushingExternalForce",
+"UnrelentingMight",
+"SinkingPang",
+"SinkingDeluge",
+"DeepSigh",
+"PoisedBreathing",
+"RisingPowerSupply",
+"ThunderandLightning",
+"The_BE",
+"PilgrimageofCompassion",
+"MnesticExperience"
+],
+"presets": [
+{
+"key": "hollow",
+"name": "Hollow",
+"code": "4N1H",
+"kw": "Rupture",
+"ident": [
+"mao_faust"
+],
+"who": [
+"Faust"
+],
+"packs": [
+[
+"FlatbrokeGamblers"
+],
+[
+"HellsChicken"
+],
+[
+"TobeCleaved"
+],
+[
+"HatredandDespair"
+],
+[
+"Line2"
+]
+],
+"starter": "Torn Bandolier",
+"search": [
+"Sharp Needle & Thread",
+"Grand Welcome"
+],
+"graces": [
+"Star of the Beginning",
+"Interstellar Travel"
+],
+"tag": "This new farming strategy has very cheap investment requirements, and competitively fast as well! The caveat is that this strategy is Starlight Negative.",
+"need": "Yes, you just need a single Faust. Only field her solo, and rotate all other Sinners for Rest Bonus."
+},
+{
+"key": "saikai",
+"name": "SAIKAI",
+"run": "SAIKAI [Ryoshu]",
+"code": "3N2H",
+"kw": "Poise",
+"ident": [
+"blade_ryoshu",
+"pinky_apprentice_sinclair",
+"ring_nursefather_hong_lu",
+"middle_nursefather_outis",
+"index_nursefather_yi_sang",
+"index_apprentice_don_quixote",
+"thumb_nursefather_rodion"
+],
+"who": [
+"Ryōshū",
+"Sinclair",
+"Hong Lu",
+"Outis",
+"Yi Sang",
+"Don Quixote",
+"Rodion"
+],
+"packs": [
+[
+"FlatbrokeGamblers"
+],
+[
+"HellsChicken"
+],
+[
+"HatredandDespair",
+"TobeCleaved"
+],
+[
+"HatredandDespair",
+"Line2"
+],
+[
+"Line2",
+"Line4Sec3",
+"Line1"
+]
+],
+"starter": "Stone Tomb",
+"search": [
+"Spiderweb Entangled in Red"
+],
+"graces": [
+"Star of the Beginning",
+"Interstellar Travel",
+"Star Shower"
+],
+"tag": "Abusing House of Spider Ryoshu with her new ego gift, we can achieve crazy times with minimum effort with her technically the only one on the field.",
+"need": "You can use any of the 6 HoS ID + Ryoshu for the team, although at least you need 1 Nursefather ID."
+},
+{
+"key": "mao",
+"name": "Hard Mao",
+"code": "5H",
+"kw": "Rupture",
+"ident": [
+"hongyuan_hong_lu",
+"mao_outis",
+"si_adept_meursault",
+"mao_ryoshu",
+"mao_faust",
+"drunken_palm_sinclair",
+"you_adept_heathcliff"
+],
+"who": [
+"Hong Lu",
+"Outis",
+"Meursault",
+"Ryōshū",
+"Faust",
+"Sinclair",
+"Heathcliff"
+],
+"packs": [
+[
+"FlatbrokeGamblers"
+],
+[
+"HellsChicken"
+],
+[
+"SEA"
+],
+[
+"HatredandDespair"
+],
+[
+"Line2"
+]
+],
+"starter": "Smoking Gunpowder",
+"search": [
+"Heishou Bolus - Mao"
+],
+"graces": [
+"Star of the Beginning",
+"Interstellar Travel",
+"Star Shower"
+],
+"tag": "If you're sick of holding down your mouse button playing Rabbit Hole, this team can offer similarly competitive times while being noticeably more comfortable to play~",
+"need": "Bring a 7th ID on MDH so that you're more likely to kill bosses on Turn 1. It'll also help a bit with clearing early floors."
+}
+],
+"maoavoid": {
+"1": [
+"AutomatedFactory",
+"TheUnloving",
+"FaithErosion",
+"TobeCrushed"
+],
+"2": [
+"AutomatedFactory",
+"TheUnloving",
+"TobeCrushed",
+"EmotionalFlood"
+],
+"3": [
+"CrawlingAbyss",
+"CharmWanderDoubt",
+"toClaimTheirBones",
+"TheNoonofViolet",
+"FullStoppedbyaBullet",
+"TreadwheelSloth",
+"VainPride"
+],
+"4": [
+"TheUnchanging",
+"CrawlingAbyss",
+"TheEvilDefining",
+"CharmWanderDoubt",
+"toClaimTheirBones",
+"TimekillingTime",
+"MurderontheWARPExpress",
+"TheNoonofViolet",
+"FullStoppedbyaBullet",
+"toClaimTheirBonesBokGak",
+"TheDuskofAmber",
+"TreadwheelSloth",
+"VainPride",
+"UnrelentingMight",
+"SinkingDeluge",
+"PoisedBreathing"
+],
+"5": [
+"TheUnchanging",
+"TheEvilDefining",
+"TheSurrenderedWitnessing",
+"Textbook",
+"BladeandArtwork",
+"TheUnsevering",
+"TimekillingTime",
+"MurderontheWARPExpress",
+"Line3",
+"Line4Sec3",
+"Line4Sec4",
+"toClaimTheirBonesBokGak",
+"NocturnalSweeping",
+"Line5",
+"TheDuskofAmber",
+"InertSloth",
+"ExcessiveGluttony",
+"TyrannicalPride",
+"PitifulEnvy",
+"UnrelentingMight",
+"SinkingDeluge",
+"PoisedBreathing"
+]
+},
+"maopri": {
+"1": [
+"FlatbrokeGamblers"
+],
+"2": [
+"HellsChicken"
+],
+"3": [
+"SEA"
+],
+"4": [
+"HatredandDespair"
+],
+"5": [
+"Line2"
+]
+},
+"teams": [
+{
+"name": "Burn",
+"kw": [
+"Burn",
+"Wrath"
+]
+},
+{
+"name": "Rupture",
+"kw": [
+"Rupture",
+"Envy"
+]
+},
+{
+"name": "Slash",
+"kw": [
+"Slash"
+]
+}
+],
+"behaviour": [
+[
+"Run",
+[
+[
+"bonus",
+"Claim bonus",
+true,
+"Uses the weekly bonuses on finished runs."
+],
+[
+"bonus_one",
+"One weekly bonus per run",
+false,
+"Uses one weekly bonus per run, instead of all of them at once."
+],
+[
+"enkephalin",
+"Convert enkephalin to modules",
+true,
+"Turns enkephalin into modules when it's full, so nothing goes to waste."
+],
+[
+"skip",
+"Skip dialogue",
+true,
+"Skips the story and the event dialogue. Sorry, Dante."
+],
+[
+"winrate",
+"Always pick winrate",
+true,
+"Presses Win Rate every turn, no matter the fight."
+],
+[
+"swap_max_energy",
+"Swap for max energy",
+false,
+"Switches a sinner who is out of energy to another identity that's at +5."
+],
+[
+"wishmaking",
+"Wishmaking",
+false,
+"Turns Wishmaking on for fusions, so two gifts are enough."
+],
+[
+"pack_refreshes",
+"Pack refreshes",
+7,
+"How often the packs on a floor may be refreshed when nothing good is there."
+]
+]
+],
+[
+"On defeat",
+[
+[
+"restart",
+"Restart on failure",
+true,
+"Starts a new run after a lost one."
+],
+[
+"retry_count",
+"Retry count on defeat",
+0,
+"How many lost runs to try again before stopping. 0 means never giving up."
+],
+[
+"claim_on_defeat",
+"Claim rewards on defeat",
+false,
+"Claims the rewards of lost runs too. That costs modules like always, but never a weekly bonus."
+]
+]
+],
+[
+"When finished",
+[
+[
+"bank_last",
+"Bank last run",
+false,
+"Leaves the last run's rewards waiting in the game. The next start claims them first."
+],
+[
+"altf4",
+"Close Limbus when finished",
+false,
+"Closes the game when everything is done. Lights out!"
+],
+[
+"logout_on_finish",
+"Log out of Windows when finished",
+false,
+"Logs out of Windows when everything is done."
+]
+]
+]
+],
+"runs_scripted": [
+[
+"SAIKAI [Ryoshu]",
+"ryoshu"
+],
+[
+"Hollow",
+"faust"
+],
+[
+"Hard Mao",
+"outis"
+]
+],
+"sinners": [
+[
+"Yi Sang",
+"yisang"
+],
+[
+"Faust",
+"faust"
+],
+[
+"Don Quixote",
+"donquixote"
+],
+[
+"Ryōshū",
+"ryoshu"
+],
+[
+"Meursault",
+"meursault"
+],
+[
+"Hong Lu",
+"honglu"
+],
+[
+"Heathcliff",
+"heathcliff"
+],
+[
+"Ishmael",
+"ishmael"
+],
+[
+"Rodion",
+"rodion"
+],
+[
+"Sinclair",
+"sinclair"
+],
+[
+"Outis",
+"outis"
+],
+[
+"Gregor",
+"gregor"
+]
+],
+"swaps": [
+[
+"Skill 1",
+"Skill 3",
+0
+],
+[
+"Skill 2",
+"Skill 3",
+0
+],
+[
+"Skill 1",
+"Skill 2",
+0
+]
+],
+"actions": {
+"Swap": "Swaps the skills set under Skill swaps.",
+"Buy": "Buys the gifts tagged Buy priority.",
+"Fuse": "Fuses until the gifts tagged Fuse target are there.",
+"Sell": "Sells the gifts tagged Sell.",
+"Enhance": "Enhances the gifts tagged Enhance once or Enhance twice.",
+"Heal": "Brings back anyone who went down, and heals the team."
+},
+"order": [
+"Swap",
+"Heal",
+"Buy",
+"Fuse",
+"Sell",
+"Enhance"
+],
+"orders": {
+"SAIKAI [Ryoshu]": [
+"Swap",
+"Buy",
+"Fuse",
+"Sell",
+"Enhance"
+],
+"Hard Mao": [
+"Swap",
+"Heal",
+"Buy",
+"Enhance",
+"Fuse",
+"Enhance"
+]
+},
+"buying": [
+[
+"refresh",
+"Refresh count",
+2,
+"How often the shelf in one shop gets refreshed while buying."
+],
+[
+"until",
+"Refresh until cost available",
+false,
+"Keeps refreshing for as long as there is cost left."
+],
+[
+"fuel",
+"Buy EGO fuel",
+true,
+"Buys spare gifts, so there is something to fuse with."
+],
+[
+"own",
+"Skip other teams' gifts",
+true,
+"With more than one team, every run only goes for its own team's gifts."
+]
+],
+"steps": [
+[
+"Visit the rest shop",
+true
+],
+[
+"Check owned gifts",
+true
+],
+[
+"Fuse gifts",
+true
+],
+[
+"Enhance gifts",
+true
+],
+[
+"Buy gifts",
+true
+],
+[
+"Heal sinners",
+true
+]
+],
+"modes": [
+[
+"keep_fuse",
+"Keep, no fuse"
+],
+[
+"keep_sell",
+"Keep, no sell"
+],
+[
+"sell",
+"Sell"
+],
+[
+"buy",
+"Buy priority"
+],
+[
+"fuse",
+"Fuse target"
+],
+[
+"enhance1",
+"Enhance once"
+],
+[
+"enhance2",
+"Enhance twice"
+]
+],
+"tags": {
+"keep_fuse": [],
+"keep_sell": [],
+"sell": [],
+"enhance1": [],
+"buy": [
+"Glimpse of Flames",
+"Hot ‘n Juicy Drumstick",
+"Dust to Dust",
+"Decamillennial Stewpot",
+"Melted Paraffin",
+"Ashes to Ashes",
+"Charred Disk",
+"Decamillennial Hearthflame",
+"Burning Intellect",
+"Hellterfly’s Dream",
+"Fiery Down",
+"Thrill",
+"Dry-to-the-Bone Breast",
+"Thunderbranch",
+"Standard-duty Battery",
+"Thorny Rope Cuffs",
+"Shard of Apocalypse",
+"Talisman Bundle",
+"Bone Stake",
+"Broken Revolver",
+"Ragged Umbrella",
+"Fluorescent Lamp",
+"Sundered Memory",
+"Broken Greatsword",
+"Old Dopo Robe",
+"Swarmcloud",
+"Cloudpattern Gourd Bottle",
+"Moment of Sentencing",
+"Red Cloth that Closes the Heart",
+"Red Tassel",
+"Rusted Hilt",
+"Shadow Bamboo Hat",
+"Worn Hilt",
+"Crushed Wooden Manacle",
+"Dreaming Electric Sheep",
+"Flagroot Cane Sword",
+"Resolution",
+"Short Cane Sword",
+"Tailor's Scissors",
+"Deceptive Accord",
+"Overused Whetstone",
+"Scalpel",
+"Unadorned Sword-guard"
+],
+"fuse": [
+"Glimpse of Flames",
+"Soothe the Dead",
+"Purloined Flame",
+"Thrill",
+"Enrapturing Trance",
+"Ruin",
+"Sundered Memory"
+],
+"enhance2": [
+"Glimpse of Flames",
+"Hellterfly’s Dream",
+"Fiery Down",
+"Thrill",
+"Fluorescent Lamp",
+"Thunderbranch",
+"Talisman Bundle",
+"Sundered Memory",
+"Short Cane Sword"
+]
+},
+"maotags": {
+"keep_fuse": [
+"Heishou Bolus - Mao",
+"Talisman Bundle",
+"Smoking Gunpowder",
+"Thrill",
+"Thunderbranch",
+"Standard-duty Battery",
+"Trash Crab Brain Wine",
+"Deathseeker"
+],
+"keep_sell": [
+"Heishou Bolus - Mao",
+"Talisman Bundle",
+"Smoking Gunpowder",
+"Thrill",
+"Thunderbranch",
+"Standard-duty Battery",
+"Trash Crab Brain Wine",
+"Deathseeker"
+],
+"sell": [],
+"buy": [
+"Talisman Bundle",
+"Trash Crab Brain Wine",
+"Deathseeker"
+],
+"fuse": [
+"Thrill",
+"Thunderbranch",
+"Standard-duty Battery"
+],
+"enhance1": [],
+"enhance2": [
+"Talisman Bundle",
+"Smoking Gunpowder",
+"Thrill",
+"Thunderbranch"
+]
+},
+"keywords": [
+"Burn",
+"Bleed",
+"Tremor",
+"Rupture",
+"Sinking",
+"Poise",
+"Charge",
+"Slash",
+"Pierce",
+"Blunt",
+"Keywordless"
+],
+"shelf": {
+"Burn": {
+"4": [
+"Fragment of Hellfire",
+"Glimpse of Flames",
+"Purloined Flame",
+"Searing Brass",
+"Soothe the Dead"
+],
+"3": [
+"Ardent Flower",
+"Charred Disk",
+"Combustion Gloves",
+"Dust to Dust",
+"Embers",
+"Hot ‘n Juicy Drumstick",
+"Re-ignition Plug",
+"Red Necktie",
+"Royal Jelly Perfume",
+"Secret Cookbook",
+"Trial Extraction A.B.S"
+],
+"2": [
+"Bloodflame Sword",
+"Decamillennial Hearthflame",
+"Decamillennial Stewpot",
+"Fiery Down",
+"Hellterfly’s Dream",
+"Pain of Stifled Rage",
+"Pinpoint Logic Circuit"
+],
+"1": [
+"Ashes to Ashes",
+"Burning Intellect",
+"Melted Paraffin",
+"Polarization"
+]
+},
+"Bleed": {
+"4": [
+"A Maestro's Ring-Turned-Artwork",
+"Bloody Mist",
+"Coveting Thorn",
+"Fragment of Allurement",
+"Hemorrhagic Shock",
+"Red-stained Gossypium",
+"The Family's Resentment"
+],
+"3": [
+"Beak-shaped Necklace",
+"Bloody Flesh, Fleshy Blood",
+"Contained Maggots",
+"Devotion",
+"Fractured Blade",
+"Hardblood Glaive",
+"Harmonics",
+"La Manchaland All-day Pass",
+"Respite",
+"Ruptured Blood Sac",
+"Rusted Cutting Knife",
+"Sanguine Fragrance Descends",
+"Smokes and Wires",
+"Thermal Weapon",
+"Token of Victory"
+],
+"2": [
+"Average Artwork",
+"Awe",
+"Contaminated Needle & Thread",
+"Crystallized Blood",
+"Filial Love",
+"Little and To-be-Naughty Plushie",
+"Millarca",
+"N Corp. Service des Clous Briefcase",
+"Nagel und Hammer Scriptures",
+"Pure-white Canvas",
+"Squalidity",
+"Universal Instinct",
+"Universal Skeleton",
+"Walking Bass",
+"WB Flask",
+"White Gossypium",
+"Wound Clerid"
+],
+"1": [
+"Arrested Hymn",
+"Grimy Iron Stake",
+"Layered Bandages",
+"Rusted Muzzle",
+"Tangled Bundle"
+]
+},
+"Tremor": {
+"4": [
+"Coupled Oscillation",
+"Downpour",
+"For the Capo",
+"Fragment of Inertia",
+"Microprecision Time Accelerator",
+"Omnivibro-octovecti-bell"
+],
+"3": [
+"Backup Body Adaptation Device",
+"Bell of Truth",
+"Bio-venom Vial",
+"Chalice of Trickle-down",
+"Clockwork Spring",
+"Entanglement Override Sequencer",
+"Epicenter",
+"Handheld Mirror",
+"Maison du Noir Slacks",
+"Melted Eyeball",
+"Searing Hammer",
+"Shadow Monster"
+],
+"2": [
+"Black Tricorne",
+"Blackiron Barding",
+"Blood, Sweat, and Tears",
+"Etched Clock Hands",
+"Faded Watch Case",
+"Interlinked Time",
+"Interlocked Cogs",
+"Made-to-Order",
+"Mirror Tactile Synaesthesia",
+"Oscillating Bracelet",
+"Reverberation",
+"Rusted Clock Hands",
+"Silver Watch Case",
+"Sour Liquor Aroma",
+"Wobbling Keg"
+],
+"1": [
+"Gemstone Oscillator",
+"Green Spirit",
+"Nixie Divergence",
+"Oil-gunked Spanner",
+"Snuffed Lantern",
+"Venomous Skin"
+]
+},
+"Rupture": {
+"4": [
+"Cultivation Cut, File, Carve, Polish",
+"Enrapturing Trance",
+"Fragment of Desire",
+"Glyph of Glass Shards",
+"Ruin",
+"Thrill",
+"Unmailed Letter"
+],
+"3": [
+"Deathseeker",
+"Dry-to-the-Bone Breast",
+"Eerie Effigy",
+"Enhancer Mk.4",
+"Flower in the Mirror",
+"Spiked Combat Boots",
+"Standard-duty Battery",
+"Strange Glyph Inscriptions",
+"Thunderbranch",
+"Trash Crab Brain Wine",
+"Twigs"
+],
+"2": [
+"Barbed Lasso",
+"Ebony Brooch",
+"Fluorescent Lamp",
+"Harestride",
+"Heishou Bolus - Mao",
+"Ragged Umbrella",
+"Shard of Apocalypse",
+"Smoking Gunpowder",
+"Strange Glyph Talisman",
+"Thorny Rope Cuffs",
+"Virtue - Ren (仁)",
+"Virtue - Yong (勇)",
+"Virtue - Zhi (智)"
+],
+"1": [
+"Bone Stake",
+"Broken Revolver",
+"Crown of Roses",
+"Talisman Bundle"
+]
+},
+"Sinking": {
+"4": [
+"Artistic Sense",
+"Black Sheet Music",
+"Fragment of Decay",
+"Hoarfrost Footprint",
+"Impending Wave",
+"The Abandoned Oracle"
+],
+"3": [
+"Artwork Ferity",
+"Blue Starshard",
+"Broken Compass",
+"Distant Star",
+"Manor-shaped Music Box",
+"Midwinter Nightmare",
+"Pink Petals",
+"Rest",
+"Someone's Device",
+"Staticky Two-way Radio",
+"Surging Globe",
+"Sword Sharpened with Tears"
+],
+"2": [
+"Faded Overcoat",
+"Frozen Cries",
+"Grandeur",
+"Haunted Shoes",
+"Leaked Enkephalin",
+"Melted Spring",
+"Mental Corruption Boosting Gas",
+"Red Order",
+"Skeletal Crumbs",
+"Tangled Bones",
+"The Unchosen"
+],
+"1": [
+"Cantabile",
+"Eldtree Snare",
+"Headless Portrait",
+"Rags",
+"Thorny Path"
+]
+},
+"Poise": {
+"4": [
+"Cask Spirits",
+"Cetacean Heart",
+"Clear Mirror, Calm Water",
+"Fragment of Conceit",
+"Guiding Gas Lamp",
+"Jolly Plushie",
+"Lucky Pouch",
+"Ragged Bamboo Hat",
+"Sorrowful Exhale"
+],
+"3": [
+"Broken Blade",
+"CQC Manual",
+"Endorphin Kit",
+"Finifugality",
+"Four-leaf Clover",
+"Moon in the Water",
+"Ohra Bond",
+"Providence of the Prescript",
+"Reminiscence"
+],
+"2": [
+"Angel's Cut",
+"Cigarette Holder",
+"Gear Shrapnel",
+"Harpoon Prosthetic Leg",
+"Huge Gift Sack",
+"Nebulizer",
+"Old Wooden Doll",
+"Recollection of a Certain Day",
+"Someone's Azure Blade",
+"Stone Tomb"
+],
+"1": [
+"Devil's Share",
+"Emerald Elytra",
+"Ornamental Horseshoe",
+"Pendant of Nostalgia",
+"Pom-pom Hat"
+]
+},
+"Charge": {
+"4": [
+"Charge-type Gloves",
+"Fragment of Friction",
+"T-1 Perpetual Motion Machine",
+"T-5 Perpetual Motion Machine"
+],
+"3": [
+"Artwork Pulsation",
+"Cartilage",
+"Discarded Dimensional Gauntlet",
+"E-Type Dimensional Dagger",
+"Imitative Generator",
+"Insulator",
+"Le Noir Mary Janes",
+"Lightning Rod",
+"Material Interference Force Field",
+"Portable Barrier Battery",
+"Spent Use, Forming Hate",
+"Straight Pin of the King of Needleworks"
+],
+"2": [
+"Biogenerative Battery",
+"Blanket",
+"Blossom Scissors",
+"Cardiovascular Reactive Module",
+"Employee Card",
+"Lightning Axe",
+"Magical Girl's Lovely Gift",
+"Miniature Telepole",
+"Misaligned Transistor",
+"Nightvision Goggles",
+"Patrolling Flashlight",
+"Portable Battery Socket",
+"Prosthetic Joint Servos",
+"T-1B Octagonal Bolt",
+"W Corp. Standard Issue Cap"
+],
+"1": [
+"Curriculum Vitae",
+"Uncapped Defibrilator",
+"UPS System",
+"Wrist Guards"
+]
+},
+"Slash": {
+"4": [
+"Broken Greatsword",
+"Old Dopo Robe",
+"Sundered Memory",
+"Swarmcloud"
+],
+"3": [
+"Cloudpattern Gourd Bottle",
+"Moment of Sentencing",
+"Red Cloth that Closes the Heart",
+"Red Tassel",
+"Rusted Hilt",
+"Shadow Bamboo Hat",
+"Worn Hilt"
+],
+"2": [
+"Crushed Wooden Manacle",
+"Dreaming Electric Sheep",
+"Flagroot Cane Sword",
+"Resolution",
+"Short Cane Sword",
+"Tailor's Scissors"
+],
+"1": [
+"Deceptive Accord",
+"Overused Whetstone",
+"Scalpel",
+"Unadorned Sword-guard"
+]
+},
+"Pierce": {
+"4": [
+"Dueling Manual Book 3",
+"Punctured Memory"
+],
+"3": [
+"Carefully-selected Medicinal Herbs",
+"Darkflame Smoking Pipe",
+"Equalizer",
+"Keenbranch",
+"Torn Hems",
+"White Cravat"
+],
+"2": [
+"Broken Spearhead",
+"Gathering Skulls",
+"Once, A Blessing",
+"Plume of Proof",
+"Torn Bandolier"
+],
+"1": [
+"Carpenter's Nail",
+"High-tensility Shoes",
+"Sticky Muck"
+]
+},
+"Blunt": {
+"4": [
+"Crushed Memory",
+"Everlasting Chains of Bond",
+"Rules of the Middle",
+"The Book of Vengeance"
+],
+"3": [
+"Chains of Loyalty",
+"Clasped Sculpture",
+"Dimensional Perception Modifier",
+"Stolen Fixer Magazine",
+"The Middle Styled Knuckle-dusters"
+],
+"2": [
+"Boombox of Dramatic Entrances",
+"Compression Bandage",
+"Enh. Tattoos - The Middle",
+"Lowest Star",
+"Pocket Flashcards",
+"Temporal Bridle",
+"Today’s Expression"
+],
+"1": [
+"Burial Curse",
+"Dimensional Recycle Bin",
+"Meat Tenderizer"
+]
+},
+"Keywordless": {
+"6": [
+"Wealth"
+],
+"5": [
+"Lunar Memory"
+],
+"4": [
+"Ancient Effigy",
+"Bridle",
+"Chance & Choice",
+"Faith",
+"False Halo",
+"For You Who Love the City",
+"Gift",
+"Kkomi's Mini-Gift",
+"Non-disclosure Agreement",
+"Piece of Relationship",
+"Shatterbound Cannon",
+"Someone's Dropped Employee Card",
+"Vestiges of the King"
+],
+"3": [
+"Ashen Constellation's Blessing",
+"Baekja Water Dropper",
+"Broken Violin",
+"Chief Butler's Secret Arts",
+"Crown of Thorns",
+"Disk Fragment",
+"First-aid Kit",
+"Grand Welcome",
+"Hardship",
+"Hardwood Liquor Cup",
+"Illusory Hunt",
+"Implicit Contract Renewal",
+"Imposed Weight",
+"Kaleidoscope",
+"Omni-tool",
+"Operation Authorization Card",
+"Out-of-style Rouge Clothing",
+"Packaging Ribbon",
+"Phantom Pain",
+"Pre-order Discount",
+"Prepaid Time Receipt",
+"Prestige Card",
+"Pride of the Knight",
+"Regular Operational Gear",
+"Renewed Merch",
+"Role Model",
+"Rusty Commemorative Coin",
+"Sad Plushie",
+"Sharp Needle & Thread",
+"Special Contract",
+"Spicebush Branch",
+"Spiderweb Entangled in Red",
+"Sunshower",
+"Swishing Fuel Tank",
+"Tango Marinade",
+"The Measure of Frost",
+"Trial Plan Guide"
+],
+"2": [
+"Anti-Ovine Grounding Plug",
+"Black Ledger",
+"Blood-red Mane",
+"Broken Glasses",
+"Butler Style Binding Arts",
+"Canned Ice Cream",
+"Carmilla",
+"Child within a Flask",
+"Coffee and Cranes",
+"Contempt of the Gaze of Contempt",
+"Devouring Cube",
+"Eclipse of Scarlet Moths",
+"Emergency Investigator Badge",
+"Golden Urn",
+"Grey Coat",
+"Homeward",
+"Late-bloomer’s Tattoo",
+"Metronome",
+"Milepost of Survival",
+"New Release Pamphlet",
+"Oracle",
+"Painkiller",
+"Rebate Token",
+"Shaoxing Wine",
+"Snake Slough",
+"Snuffed Candlestick",
+"Soda Pop",
+"Special Catalogue",
+"Swift Command",
+"Tenacity Bolus",
+"Town-protecting Harpoon",
+"Trauma Shield",
+"Twinkling Scrap",
+"Unoccupied Birdcage",
+"Value Disposal",
+"Voracious Hammer",
+"Warning Notice"
+],
+"1": [
+"Baleful Hwando",
+"Bloody Gadget",
+"Blue Zippo Lighter",
+"Economy Class Discount Voucher",
+"Hollow Pride",
+"Lithograph",
+"Packaging Box",
+"Perversion",
+"Phlebotomy Pack",
+"Prejudice",
+"Tarnished Gauntlet",
+"The Spider's Thread",
+"Tomorrow’s Fortune",
+"Voodoo Doll"
+]
+}
+},
+"tips": {
+"runs": "How many runs to play.",
+"loop": "Keeps going until {stop} is pressed. Bees don't get tired.",
+"hard": "Turn this on to play this floor and all the floors after it on Hard.",
+"extreme": "Extreme can't be played yet. It's in the works!",
+"custom": "A run that follows a plan from start to finish. It has its own gifts and its own shop list.",
+"search": "Looks for it with the game's Pack Search, which costs a bit of starlight.",
+"forfeit": "Gives the run up on this floor and starts the next one. Its rewards are only claimed if Claim rewards on defeat is on.",
+"swapf": "Turn this off to swap no skills in this floor's shop.",
+"starter": "Brings back the gift tags this run comes with.",
+"rotation": "The teams take turns, one per run. Their keywords decide which sinners get picked.",
+"apply": "Sets everything up for this run. All other Mirror Dungeon settings go back to normal first, only the run count stays.",
+"step": "Default means the setting under All floors counts.",
+"log": "Everything written down during this run. It stays with the run.",
+"csv": "Saves the runs as a file that opens in Excel.",
+"clear": "Deletes all runs and their logs, after asking first."
+},
+"graces": [
+{
+"k": "Star of the Beginning",
+"n": "Star of the Beginning",
+"c": 10,
+"fx": [
+[
+"Starting Cost +150",
+"Theme Pack Selection +1",
+"Shop E.G.O Gift Selection +1",
+"One Free Normal Refresh for Shops"
+],
+[
+"Starting Cost +250",
+"Theme Pack Selection +1",
+"Shop E.G.O Gift Selection +1",
+"One Free Normal Refresh for Shops"
+],
+[
+"Starting Cost +250",
+"Theme Pack Selection +1",
+"Shop E.G.O Gift Selection +1",
+"Two Free Normal Refreshes for Shops"
+]
+],
+"a": "starofthebeginning"
+},
+{
+"k": "Cumulating Starcloud",
+"n": "Cumulating Starcloud",
+"c": 10,
+"fx": [
+[
+"When moving to the next Floor, increase current Cost balance by 10% (max 100)",
+"Increase E.G.O Gift sale price by 50% (once per Shop)"
+],
+[
+"When moving to the next Floor, increase current Cost balance by 20% (max 125)",
+"Increase E.G.O Gift sale price by 75% (once per Shop)"
+],
+[
+"When moving to the next Floor, increase current Cost balance by 30% (max 150)",
+"Increase E.G.O Gift sale price by 100% (once per Shop)"
+]
+],
+"a": "cumulatingstarcloud"
+},
+{
+"k": "Interstellar Travel",
+"n": "Interstellar Travel",
+"c": 20,
+"fx": [
+[
+"Theme Pack Selection +1",
+"Theme Pack Refresh Chance +2",
+"When choosing a new Theme Pack for the first time, all Identities gain +3 Levels (max 9)"
+],
+[
+"Theme Pack Selection +1",
+"Theme Pack Refresh Chance +3",
+"When choosing a new Theme Pack for the first time, all Identities gain +3 Levels (max 9)",
+"If 45+ Theme Packs are unlocked in the Theme Pack Compendium, gain 1 Clash Power Up"
+],
+[
+"Theme Pack Selection +1",
+"Theme Pack Refresh Chance +4",
+"When choosing a new Theme Pack for the first time, all Identities gain +3 Levels (max 9)",
+"If 45+ Theme Packs are unlocked in the Theme Pack Compendium, gain 2 Clash Power Up"
+]
+],
+"a": "interstellartravel"
+},
+{
+"k": "Star Shower",
+"n": "Star-shower",
+"c": 20,
+"fx": [
+[
+"Starting Cost +400",
+"Starting E.G.O Gift Choice +1"
+],
+[
+"Starting Cost +500",
+"Starting E.G.O Gift Choice +1",
+"When Choosing Starlight from Encounter Reward Cards, Cost +75"
+],
+[
+"Starting Cost +700",
+"Starting E.G.O Gift Choice +1",
+"When Choosing Starlight from Encounter Reward Cards, Cost +150"
+]
+],
+"a": "starshower"
+},
+{
+"k": "Binary Star Shop",
+"n": "Binary Star-shop",
+"c": 30,
+"fx": [
+[
+"Shop E.G.O Gift Selection +1",
+"Encounter Reward Cost +20%",
+"Greater chance for high Tier E.G.O Gifts to appear in Shops"
+],
+[
+"Shop E.G.O Gift Selection +1",
+"Encounter Reward Cost +30%",
+"Greater chance for high Tier E.G.O Gifts to appear in Shops",
+"Upon entering a Shop, add up all the Tier numbers of currently owned E.G.O Gifts and gain it as Cost (max 75)"
+],
+[
+"Shop E.G.O Gift Selection +1",
+"Encounter Reward Cost +40%",
+"Greater chance for high Tier E.G.O Gifts to appear in Shops",
+"Upon entering a Shop, add up all the Tier numbers of currently owned E.G.O Gifts and gain it as Cost (max 150)"
+]
+],
+"a": "binarystarshop"
+},
+{
+"k": "Moon Star Shop",
+"n": "Moon Star-shop",
+"c": 30,
+"fx": [
+[
+"One Free Keyword Refresh for Shops",
+"Upon entering Floor 1, gain 1 random Tier 1 E.G.O Gift"
+],
+[
+"One Free Keyword Refresh for Shops",
+"Upon entering Floor 1, gain 2 random Tier 1 E.G.O Gifts",
+"+10% chance for Super Shop to appear"
+],
+[
+"Two Free Keyword Refreshes for Shops",
+"Upon entering Floor 1, gain 3 random Tier 1 E.G.O Gifts",
+"+25% chance for Super Shop to appear"
+]
+],
+"a": "moonstarshop"
+},
+{
+"k": "Favor of the Nebula",
+"n": "Favor of the Nebulae",
+"c": 40,
+"fx": [
+[
+"Upon entry, all Identities gain 3 Levels",
+"Upon Floor clear, all Identities gain 1 Level (max 5)"
+],
+[
+"Upon entry, all Identities gain 3 Levels",
+"Upon Floor clear, all Identities gain 1 Level (max 9)"
+],
+[
+"Upon entry, all Identities gain 3 Level(s)",
+"Upon entering Floor 6, all Identities gain 3 Levels",
+"Upon Floor clear, all Identities gain 1 Level (max 9)"
+]
+],
+"a": "favorofthenebula"
+},
+{
+"k": "Starlight Guidance",
+"n": "Starlight Guidance",
+"c": 40,
+"fx": [
+[
+"Max Speed +2",
+"Gain 1 Clash Power Up",
+"Gain 1 Damage Up",
+"Gain 1 Protection"
+],
+[
+"Max Speed +3",
+"Gain 2 Clash Power Up",
+"Gain 1 Damage Up",
+"Gain 1 Protection"
+],
+[
+"Max Speed +3",
+"Gain 2 Clash Power Up",
+"Gain 2 Damage Up",
+"Gain 2 Protection"
+]
+],
+"a": "starlightguidance"
+},
+{
+"k": "Chance Comet",
+"n": "Chance Comet",
+"c": 50,
+"fx": [
+[
+"Upon entering a Shop, gain 1 random Tier 3 or less For Fuse or Sale only E.G.O Gift",
+"Upon entering Floor 3, gain 1 random Tier 3 E.G.O Gift",
+"When fusing, gain a random additional E.G.O Gift 2 Tiers below the Fusion result(must be Tier 3 or higher) (once per Shop)"
+],
+[
+"Upon entering a Shop, gain 1 'For Fuse or Sale only E.G.O Gift'; Floor 5 or lower: Tier 1~3; Floor 6 or higher: Tier 2~3",
+"Upon entering Floor 3/Floor 5, gain 1 Tier 3 E.G.O Gift from the selected Keyword category",
+"When fusing, gain a random additional E.G.O Gift 2 Tiers below the Fusion result(must be Tier 3 or higher) (once per Shop)"
+],
+[
+"Upon entering a Shop, gain 1 'For Fuse or Sale only E.G.O Gift'; Floor 5 or lower: Tier 2~3; Floor 6 or higher: Tier 3~4",
+"Upon entering Floor 3/Floor 5/Floor 7, gain 1 random Tier 4 E.G.O Gift from the selected Keyword category",
+"When fusing, gain a random additional E.G.O Gift 1 Tier below the Fusion result(must be Tier 3 or higher) (once per Shop)"
+]
+],
+"a": "chancecomet"
+},
+{
+"k": "Perfected Possibility",
+"n": "Perfected Possibility",
+"c": 60,
+"fx": [
+[
+"Theme Pack Selection +1",
+"Starting E.G.O Gift Choice +1",
+"Upon entry, gain 1 Tier 3 E.G.O Gift of your choice for the selected Keyword (if no remaining Gifts meet the conditions, a lower Tier one will appear instead)",
+"Upon entry, gain 1 Dark Vestige"
+],
+[
+"Theme Pack Selection +1",
+"Starting E.G.O Gift Choice +1",
+"Upon entry, gain 2 Tier 3 E.G.O Gifts of your choice for the selected Keyword (if no remaining Gifts meet the conditions, a lower Tier one will appear instead)",
+"Upon entry, gain 1 Dark Vestige and 1 Faint Vestige each"
+],
+[
+"Theme Pack Selection +1",
+"Starting E.G.O Gift Choice +1",
+"Upon entry, gain 3 Tier 3 E.G.O Gift of your choice for the selected Keyword (if no remaining Gifts meet the conditions, a lower Tier one will appear instead)",
+"Upon entry, gain 1 Dark Vestige, 1 Faint Vestige, and 1 Twinkling Vestige each"
+]
+],
+"a": "perfectedpossibility"
+}
+],
+"cards": [
+[
+"Cost + Gift",
+"costgift",
+"Cost and an E.G.O gift"
+],
+[
+"Cost",
+"cost",
+"Cost"
+],
+[
+"Gift",
+"gift",
+"An E.G.O gift"
+],
+[
+"Resource",
+"resource",
+"Resources"
+],
+[
+"Starlight",
+"starlight",
+"Starlight"
+]
+],
+"lux": {
+"thread": [
+"Wrath",
+"",
+[]
+],
+"damage": [
+"Slash",
+"",
+[]
+]
+},
+"settings": [
+[
+"Input backend",
+[
+"Logitech bridge",
+"Check connection"
+]
+],
+[
+"Display",
+[
+"Monitor"
+]
+],
+[
+"Appearance",
+[
+"Theme",
+"Accent colour",
+"Background",
+"Text colour",
+"Seasonal theme (JollyBee)",
+"Legacy v2 UI",
+"Reset theme"
+]
+],
+[
+"Configs",
+[
+"Load",
+"Save",
+"Import",
+"Export",
+"Delete"
+]
+],
+[
+"Sinners",
+[
+"Order per team type",
+"Swap exclusion"
+]
+],
+[
+"Custom run teams",
+[
+"SAIKAI",
+"Hollow",
+"Hard Mao"
+]
+],
+[
+"Humanized input",
+[
+"Safe, Fast, Chaotic",
+"Rhythm pauses",
+"Mouse speed",
+"Capture through DXGI"
+]
+],
+[
+"Advanced",
+[
+"Skip EGO battles",
+"Good PC timing",
+"Debug image matches",
+"Grayscale matching",
+"Reconnect",
+"UI animations"
+]
+],
+[
+"Run overlay",
+[
+"HUD",
+"Vision boxes",
+"Path",
+"Opacity"
+]
+],
+[
+"Keyboard shortcuts",
+[
+"Start Mirror Dungeon  Ctrl+Q",
+"Start EXP  Ctrl+E",
+"Start Thread  Ctrl+R",
+"Pause  F9",
+"Stop  F2"
+]
+],
+[
+"Integrations",
+[
+"Discord bot token",
+"Channel",
+"How often"
+]
+],
+[
+"Application",
+[
+"Update check on launch",
+"Reset every setting"
+]
+]
+],
+"tasks": [
+"Mirror Dungeon",
+"EXP Luxcavation",
+"Thread Luxcavation",
+"Wait",
+"Convert Enkephalin"
+],
+"overlay": {
+"run": "2/5",
+"phase": "Floor 3",
+"floor": 3,
+"pack": "HatredandDespair",
+"packn": "Hatred and Despair",
+"target": "1284, 622",
+"tracer": "OFF",
+"time": "12:34",
+"recent": [
+"Picked pack: Hatred and Despair",
+"Skill 2 to Skill 3 (Ryoshu)",
+"Won clash 4/4",
+"Claimed floor bonus",
+"Entering Floor 3"
+],
+"say": [
+"pollinating...",
+"to the hive!",
+"just one more run",
+"stay golden",
+"busy busy busy",
+"another floor down",
+"nectar acquired"
+]
+},
+"starters": {
+"Burn": [
+"Hellterfly's Dream",
+"Fiery Down",
+"Pain of Stifled Rage"
+],
+"Bleed": [
+"Wound Clerid",
+"Little and To-be-Naughty Plushie",
+"Awe"
+],
+"Tremor": [
+"Oscillating Bracelet",
+"Reverberation",
+"Sour Liquor Aroma"
+],
+"Rupture": [
+"Barbed Lasso",
+"Fluorescent Lamp",
+"Smoking Gunpowder"
+],
+"Sinking": [
+"Red Order",
+"Melted Spring",
+"Grandeur"
+],
+"Poise": [
+"Cigarette Holder",
+"Stone Tomb",
+"Old Wooden Doll"
+],
+"Charge": [
+"Employee Card",
+"Portable Battery Socket",
+"Patrolling Flashlight"
+],
+"Slash": [
+"Dreaming Electric Sheep",
+"Short Cane Sword",
+"Resolution"
+],
+"Pierce": [
+"Gathering Skulls",
+"Plume of Proof",
+"Torn Bandolier"
+],
+"Blunt": [
+"Today’s Expression",
+"Pocket Flashcards",
+"Temporal Bridle"
+]
+},
+"phrases": {
+"settings": "stay golden",
+"help": "good luck!",
+"logs": "worker bee reporting",
+"scheduler": "hard at work"
+},
+"ic": {
+"fuse": "",
+"keep_fuse": "",
+"sell": "",
+"keep_sell": "",
+"buy": "",
+"enhance1": "",
+"enhance2": "",
+"swap": "",
+"grip": "",
+"cross": "",
+"plus": "",
+"lens": "",
+"gift": "",
+"one": "",
+"bolt": "",
+"skip": "",
+"trophy": "",
+"energy": "",
+"sparkle": "",
+"loop": "",
+"chest": "",
+"bank": "",
+"close": "",
+"hash": "",
+"dice": "",
+"door": "",
+"md": "",
+"exp": "",
+"thread": "",
+"wait": "",
+"trash": "",
+"pen": "",
+"copy": "",
+"up": "",
+"down": "",
+"shield": "",
+"heart": "",
+"wrench": "",
+"eye": "",
+"check": "",
+"refresh": "",
+"restart": "",
+"schema": "",
+"beta": "",
+"fight": "",
+"elite": "",
+"boss": "",
+"rest": "",
+"apple": "",
+"event": ""
+},
+"hunt": {
+"Burn": {
+"3": [
+"Ardent Flower",
+"Charred Disk",
+"Combustion Gloves",
+"Dust to Dust",
+"Embers",
+"Hot ‘n Juicy Drumstick",
+"Re-ignition Plug",
+"Red Necktie",
+"Royal Jelly Perfume",
+"Trial Extraction A.B.S",
+"Wing-shaped Waxen Candle"
+],
+"2": [
+"Bloodflame Sword",
+"Decamillennial Hearthflame",
+"Decamillennial Stewpot",
+"Fiery Down",
+"Hellterfly's Dream",
+"Pain of Stifled Rage",
+"Pinpoint Logic Circuit"
+],
+"1": [
+"Ashes to Ashes",
+"Burning Intellect",
+"Melted Paraffin",
+"Polarization"
+]
+},
+"Bleed": {
+"3": [
+"Beak-shaped Necklace",
+"Bloody Flesh, Fleshy Blood",
+"Contained Maggots",
+"Fractured Blade",
+"Hardblood Glaive",
+"Harmonics",
+"La Manchaland All-day Pass",
+"Respite",
+"Ruptured Blood Sac",
+"Rusted Cutting Knife",
+"Sanguine Fragrance Descends",
+"Smokes and Wires",
+"Thermal Weapon",
+"Token of Victory"
+],
+"2": [
+"Average Artwork",
+"Awe",
+"Contaminated Needle & Thread",
+"Crystallized Blood",
+"Filial Love",
+"Little and To-be-Naughty Plushie",
+"Millarca",
+"N Corp. Service des Clous Briefcase",
+"Nagel und Hammer Scriptures",
+"Pure-white Canvas",
+"Squalidity",
+"Universal Instinct",
+"Universal Skeleton",
+"Walking Bass",
+"WB Flask",
+"White Gossypium",
+"Wound Clerid"
+],
+"1": [
+"Arrested Hymn",
+"Grimy Iron Stake",
+"Layered Bandages",
+"Rusted Muzzle",
+"Tangled Bundle"
+]
+},
+"Tremor": {
+"3": [
+"Bell of Truth",
+"Bio-venom Vial",
+"Chalice of Trickle-down",
+"Clockwork Spring",
+"Entanglement Override Sequencer",
+"Maison du Noir Slacks",
+"Melted Eyeball",
+"Searing Hammer"
+],
+"2": [
+"Blackiron Barding",
+"Blood, Sweat, and Tears",
+"Etched Clock Hands",
+"Faded Watch Case",
+"Interlinked Time",
+"Interlocked Cogs",
+"Made-to-Order",
+"Mirror Tactile Synaesthesia",
+"Oscillating Bracelet",
+"Reverberation",
+"Rusted Clock Hands",
+"Silver Watch Case",
+"Sour Liquor Aroma",
+"Wobbling Keg"
+],
+"1": [
+"Gemstone Oscillator",
+"Green Spirit",
+"Nixie Divergence",
+"Oil-gunked Spanner",
+"Snuffed Lantern",
+"Venomous Skin"
+]
+},
+"Rupture": {
+"3": [
+"Deathseeker",
+"Dry-to-the-Bone Breast",
+"Enhancer Mk.4",
+"Flower in the Mirror",
+"Spiked Combat Boots",
+"Standard-duty Battery",
+"Strange Glyph Inscriptions",
+"Thunderbranch",
+"Trash Crab Brain Wine",
+"Trial Extraction Lantern",
+"Twigs"
+],
+"2": [
+"Barbed Lasso",
+"Ebony Brooch",
+"Fluorescent Lamp",
+"Harestride",
+"Heishou Bolus - Mao",
+"Ragged Umbrella",
+"Shard of Apocalypse",
+"Smoking Gunpowder",
+"Strange Glyph Talisman",
+"Thorny Rope Cuffs",
+"Virtue - Ren (仁)",
+"Virtue - Yong (勇)",
+"Virtue - Zhi (智)"
+],
+"1": [
+"Bone Stake",
+"Broken Revolver",
+"Crown of Roses",
+"Talisman Bundle"
+]
+},
+"Sinking": {
+"3": [
+"Artwork Ferity",
+"Blue Starshard",
+"Broken Compass",
+"Distant Star",
+"Manor-shaped Music Box",
+"Midwinter Nightmare",
+"Pink Petals",
+"Rest",
+"Someone's Device",
+"Staticky Two-way Radio",
+"Sword Sharpened with Tears"
+],
+"2": [
+"Faded Overcoat",
+"Frozen Cries",
+"Grandeur",
+"Haunted Shoes",
+"Leaked Enkephalin",
+"Melted Spring",
+"Mental Corruption Boosting Gas",
+"Red Order",
+"Skeletal Crumbs",
+"Tangled Bones",
+"The Unchosen"
+],
+"1": [
+"Cantabile",
+"Eldtree Snare",
+"Headless Portrait",
+"Rags",
+"Thorny Path"
+]
+},
+"Poise": {
+"3": [
+"Broken Blade",
+"CQC Manual",
+"Endorphin Kit",
+"Finifugality",
+"Four-leaf Clover",
+"Moon in the Water",
+"Ohra Bond",
+"Providence of the Prescript"
+],
+"2": [
+"Angel's Cut",
+"Cigarette Holder",
+"Gear Shrapnel",
+"Harpoon Prosthetic Leg",
+"Huge Gift Sack",
+"Nebulizer",
+"Old Wooden Doll",
+"Recollection of a Certain Day",
+"Someone's Azure Blade",
+"Stone Tomb"
+],
+"1": [
+"Devil's Share",
+"Emerald Elytra",
+"Ornamental Horseshoe",
+"Pendant of Nostalgia",
+"Pom-pom Hat"
+]
+},
+"Charge": {
+"3": [
+"Artwork Pulsation",
+"Cartilage",
+"Discarded Dimensional Gauntlet",
+"E-Type Dimensional Dagger",
+"Imitative Generator",
+"Le Noir Mary Janes",
+"Lightning Rod",
+"Material Interference Force Field",
+"Modified Extraction AEDD",
+"Portable Barrier Battery",
+"Spent Use, Forming Hate",
+"Straight Pin of the King of Needleworks"
+],
+"2": [
+"Biogenerative Battery",
+"Blanket",
+"Blossom Scissors",
+"Cardiovascular Reactive Module",
+"Employee Card",
+"Lightning Axe",
+"Magical Girl's Lovely Gift",
+"Miniature Telepole",
+"Misaligned Transistor",
+"Nightvision Goggles",
+"Patrolling Flashlight",
+"Portable Battery Socket",
+"Prosthetic Joint Servos",
+"T-1B Octagonal Bolt",
+"W Corp. Standard Issue Cap"
+],
+"1": [
+"Curriculum Vitae",
+"Uncapped Defibrilator",
+"UPS System",
+"Wrist Guards"
+]
+},
+"Slash": {
+"3": [
+"Cloudpattern Gourd Bottle",
+"Moment of Sentencing",
+"Red Cloth that Closes the Heart",
+"Red Tassel",
+"Rusted Hilt",
+"Shadow Bamboo Hat",
+"Worn Hilt"
+],
+"2": [
+"Crushed Wooden Manacle",
+"Dreaming Electric Sheep",
+"Flagroot Cane Sword",
+"Resolution",
+"Short Cane Sword",
+"Tailor's Scissors"
+],
+"1": [
+"Deceptive Accord",
+"Overused Whetstone",
+"Scalpel",
+"Unadorned Sword-guard"
+]
+},
+"Pierce": {
+"3": [
+"Darkflame Smoking Pipe",
+"Equalizer",
+"Keenbranch",
+"Torn Hems"
+],
+"2": [
+"Gathering Skulls",
+"Once, A Blessing",
+"Plume of Proof",
+"Torn Bandolier"
+],
+"1": [
+"Carpenter's Nail",
+"High-tensility Shoes",
+"Sticky Muck"
+]
+},
+"Blunt": {
+"3": [
+"Chains of Loyalty",
+"Clasped Sculpture",
+"Dimensional Perception Modifier",
+"Stolen Fixer Magazine",
+"The Middle Styled Knuckle-dusters"
+],
+"2": [
+"Boombox of Dramatic Entrances",
+"Compression Bandage",
+"Enh. Tattoos - The Middle",
+"Lowest Star",
+"Pocket Flashcards",
+"Temporal Bridle",
+"Today’s Expression"
+],
+"1": [
+"Burial Curse",
+"Dimensional Recycle Bin",
+"Meat Tenderizer"
+]
+},
+"Keywordless": {
+"3": [
+"Ashen Constellation's Blessing",
+"Baekja Water Dropper",
+"Broken Violin",
+"Chief Butler's Secret Arts",
+"Crown of Thorns",
+"Disk Fragment",
+"First-aid Kit",
+"Grand Welcome",
+"Hardship",
+"Hardwood Liquor Cup",
+"Illusory Hunt",
+"Implicit Contract Renewal",
+"Imposed Weight",
+"Kaleidoscope",
+"Omni-tool",
+"Operation Authorization Card",
+"Packaging Ribbon",
+"Phantom Pain",
+"Pre-order Discount",
+"Prepaid Time Receipt",
+"Prestige Card",
+"Regular Operational Gear",
+"Renewed Merch",
+"Rusty Commemorative Coin",
+"Sad Plushie",
+"Sharp Needle & Thread",
+"Special Contract",
+"Spicebush Branch",
+"Spiderweb Entangled in Red",
+"Sunshower",
+"Swishing Fuel Tank",
+"Tango Marinade",
+"Trial Plan Guide"
+],
+"2": [
+"Anti-Ovine Grounding Plug",
+"Black Ledger",
+"Blood-red Mane",
+"Broken Glasses",
+"Butler Style Binding Arts",
+"Canned Ice Cream",
+"Carmilla",
+"Child within a Flask",
+"Coffee and Cranes",
+"Contempt of the Gaze of Contempt",
+"Devouring Cube",
+"Eclipse of Scarlet Moths",
+"Emergency Investigator Badge",
+"Golden Urn",
+"Grey Coat",
+"Homeward",
+"Late-bloomer’s Tattoo",
+"Metronome",
+"Milepost of Survival",
+"New Release Pamphlet",
+"Oracle",
+"Painkiller",
+"Rebate Token",
+"Shaoxing Wine",
+"Snake Slough",
+"Snuffed Candlestick",
+"Soda Pop",
+"Special Catalogue",
+"Swift Command",
+"Tenacity Bolus",
+"Town-protecting Harpoon",
+"Trauma Shield",
+"Twinkling Scrap",
+"Unoccupied Birdcage",
+"Value Disposal",
+"Voracious Hammer",
+"Warning Notice"
+],
+"1": [
+"Bloody Gadget",
+"Blue Zippo Lighter",
+"Economy Class Discount Voucher",
+"Lithograph",
+"Packaging Box",
+"Perversion",
+"Phlebotomy Pack",
+"Prejudice",
+"The Spider's Thread",
+"Tomorrow’s Fortune",
+"Voodoo Doll"
+]
+}
+},
+"tip": {
+"Arrested Hymn": [
+"Goes into Devotion"
+],
+"Grimy Iron Stake": [
+"Goes into Hemorrhagic Shock"
+],
+"Rusted Muzzle": [
+"Goes into Bloody Mist"
+],
+"Millarca": [
+"Goes into Devotion"
+],
+"Devotion": [
+"Fused from Millarca + Arrested Hymn",
+"Goes into Bloody Mist"
+],
+"Ruptured Blood Sac": [
+"Goes into Hemorrhagic Shock"
+],
+"Rusted Cutting Knife": [
+"Goes into Hemorrhagic Shock"
+],
+"Smokes and Wires": [
+"Goes into Bloody Mist"
+],
+"Bloody Mist": [
+"Fused from Devotion + Smokes and Wires + Rusted Muzzle"
+],
+"Hemorrhagic Shock": [
+"Fused from Ruptured Blood Sac + Rusted Cutting Knife + Grimy Iron Stake"
+],
+"Enh. Tattoos - The Middle": [
+"Goes into Everlasting Chains of Bond"
+],
+"Chains of Loyalty": [
+"Goes into Everlasting Chains of Bond"
+],
+"Everlasting Chains of Bond": [
+"Fused from Enh. Tattoos - The Middle + Chains of Loyalty"
+],
+"Ashes to Ashes": [
+"Goes into Soothe the Dead"
+],
+"Burning Intellect": [
+"Goes into Purloined Flame"
+],
+"Melted Paraffin": [
+"Goes into Secret Cookbook"
+],
+"Decamillennial Hearthflame": [
+"Goes into Purloined Flame"
+],
+"Decamillennial Stewpot": [
+"Goes into Secret Cookbook"
+],
+"Charred Disk": [
+"Goes into Purloined Flame"
+],
+"Dust to Dust": [
+"Goes into Soothe the Dead"
+],
+"Secret Cookbook": [
+"Fused from Decamillennial Stewpot + Melted Paraffin",
+"Goes into Soothe the Dead"
+],
+"Purloined Flame": [
+"Fused from Charred Disk + Decamillennial Hearthflame + Burning Intellect"
+],
+"Soothe the Dead": [
+"Fused from Secret Cookbook + Dust to Dust + Ashes to Ashes"
+],
+"Curriculum Vitae": [
+"Goes into T-5 Perpetual Motion Machine"
+],
+"UPS System": [
+"Goes into Insulator"
+],
+"Wrist Guards": [
+"Goes into T-1 Perpetual Motion Machine"
+],
+"Miniature Telepole": [
+"Goes into Insulator"
+],
+"T-1B Octagonal Bolt": [
+"Goes into T-1 Perpetual Motion Machine"
+],
+"Insulator": [
+"Fused from Miniature Telepole + UPS System",
+"Goes into T-5 Perpetual Motion Machine"
+],
+"Lightning Rod": [
+"Goes into T-5 Perpetual Motion Machine"
+],
+"Material Interference Force Field": [
+"Goes into T-1 Perpetual Motion Machine"
+],
+"T-1 Perpetual Motion Machine": [
+"Fused from Material Interference Force Field + T-1B Octagonal Bolt + Wrist Guards"
+],
+"T-5 Perpetual Motion Machine": [
+"Fused from Insulator + Lightning Rod + Curriculum Vitae"
+],
+"Packaging Box": [
+"Goes into Gift"
+],
+"Broken Glasses": [
+"Goes into Unmailed Letter"
+],
+"Snuffed Candlestick": [
+"Goes into Shadow Monster"
+],
+"Chief Butler's Secret Arts": [
+"Goes into Handheld Mirror"
+],
+"Packaging Ribbon": [
+"Goes into Gift"
+],
+"Sad Plushie": [
+"Goes into Jolly Plushie"
+],
+"Gift": [
+"Fused from Packaging Box + Packaging Ribbon"
+],
+"Devil's Share": [
+"Goes into Cask Spirits"
+],
+"Ornamental Horseshoe": [
+"Goes into Lucky Pouch"
+],
+"Pendant of Nostalgia": [
+"Goes into Reminiscence"
+],
+"Pom-pom Hat": [
+"Goes into Jolly Plushie"
+],
+"Angel's Cut": [
+"Goes into Cask Spirits"
+],
+"Harpoon Prosthetic Leg": [
+"Goes into Guiding Gas Lamp"
+],
+"Huge Gift Sack": [
+"Goes into Jolly Plushie"
+],
+"Nebulizer": [
+"Goes into Guiding Gas Lamp"
+],
+"Recollection of a Certain Day": [
+"Goes into Reminiscence"
+],
+"Endorphin Kit": [
+"Goes into Cask Spirits"
+],
+"Four-leaf Clover": [
+"Goes into Lucky Pouch"
+],
+"Reminiscence": [
+"Fused from Recollection of a Certain Day + Pendant of Nostalgia",
+"Goes into Lucky Pouch"
+],
+"Cask Spirits": [
+"Fused from Endorphin Kit + Angel's Cut + Devil's Share"
+],
+"Guiding Gas Lamp": [
+"Fused from Nebulizer + Harpoon Prosthetic Leg"
+],
+"Jolly Plushie": [
+"Fused from Pom-pom Hat + Huge Gift Sack + Sad Plushie"
+],
+"Lucky Pouch": [
+"Fused from Reminiscence + Four-leaf Clover + Ornamental Horseshoe"
+],
+"Bone Stake": [
+"Goes into Eerie Effigy"
+],
+"Broken Revolver": [
+"Goes into Ruin"
+],
+"Talisman Bundle": [
+"Goes into Enrapturing Trance"
+],
+"Ragged Umbrella": [
+"Goes into Unmailed Letter"
+],
+"Shard of Apocalypse": [
+"Goes into Eerie Effigy"
+],
+"Strange Glyph Talisman": [
+"Goes into Glyph of Glass Shards"
+],
+"Thorny Rope Cuffs": [
+"Goes into Enrapturing Trance"
+],
+"Virtue - Ren (仁)": [
+"Goes into Cultivation Cut, File, Carve, Polish"
+],
+"Virtue - Yong (勇)": [
+"Goes into Cultivation Cut, File, Carve, Polish"
+],
+"Virtue - Zhi (智)": [
+"Goes into Cultivation Cut, File, Carve, Polish"
+],
+"Eerie Effigy": [
+"Fused from Shard of Apocalypse + Bone Stake",
+"Goes into Ruin"
+],
+"Standard-duty Battery": [
+"Goes into Enrapturing Trance"
+],
+"Strange Glyph Inscriptions": [
+"Goes into Glyph of Glass Shards"
+],
+"Thunderbranch": [
+"Goes into Ruin"
+],
+"Cultivation Cut, File, Carve, Polish": [
+"Fused from Virtue - Zhi (智) + Virtue - Yong (勇) + Virtue - Ren (仁)"
+],
+"Enrapturing Trance": [
+"Fused from Standard-duty Battery + Thorny Rope Cuffs + Talisman Bundle"
+],
+"Glyph of Glass Shards": [
+"Fused from Strange Glyph Talisman + Strange Glyph Inscriptions"
+],
+"Ruin": [
+"Fused from Eerie Effigy + Thunderbranch + Broken Revolver"
+],
+"Unmailed Letter": [
+"Fused from Ragged Umbrella + Broken Glasses"
+],
+"Cantabile": [
+"Goes into Surging Globe"
+],
+"Headless Portrait": [
+"Goes into Black Sheet Music"
+],
+"Thorny Path": [
+"Goes into Impending Wave"
+],
+"Faded Overcoat": [
+"Goes into Surging Globe"
+],
+"Frozen Cries": [
+"Goes into Hoarfrost Footprint"
+],
+"Haunted Shoes": [
+"Goes into Hoarfrost Footprint"
+],
+"Tangled Bones": [
+"Goes into Black Sheet Music"
+],
+"Distant Star": [
+"Goes into Impending Wave"
+],
+"Midwinter Nightmare": [
+"Goes into Black Sheet Music"
+],
+"Surging Globe": [
+"Fused from Faded Overcoat + Cantabile",
+"Goes into Impending Wave"
+],
+"Black Sheet Music": [
+"Fused from Midwinter Nightmare + Tangled Bones + Headless Portrait"
+],
+"Hoarfrost Footprint": [
+"Fused from Haunted Shoes + Frozen Cries"
+],
+"Impending Wave": [
+"Fused from Surging Globe + Distant Star + Thorny Path"
+],
+"Gemstone Oscillator": [
+"Goes into Epicenter"
+],
+"Nixie Divergence": [
+"Goes into Coupled Oscillation"
+],
+"Snuffed Lantern": [
+"Goes into Shadow Monster"
+],
+"Venomous Skin": [
+"Goes into Omnivibro-octovecti-bell"
+],
+"Interlocked Cogs": [
+"Goes into Coupled Oscillation"
+],
+"Mirror Tactile Synaesthesia": [
+"Goes into Handheld Mirror"
+],
+"Wobbling Keg": [
+"Goes into Epicenter"
+],
+"Bell of Truth": [
+"Goes into Coupled Oscillation"
+],
+"Clockwork Spring": [
+"Goes into Omnivibro-octovecti-bell"
+],
+"Epicenter": [
+"Fused from Wobbling Keg + Gemstone Oscillator",
+"Goes into Omnivibro-octovecti-bell"
+],
+"Handheld Mirror": [
+"Fused from Chief Butler's Secret Arts + Mirror Tactile Synaesthesia"
+],
+"Shadow Monster": [
+"Fused from Snuffed Lantern + Snuffed Candlestick"
+],
+"Coupled Oscillation": [
+"Fused from Bell of Truth + Interlocked Cogs + Nixie Divergence"
+],
+"Omnivibro-octovecti-bell": [
+"Fused from Epicenter + Clockwork Spring + Venomous Skin"
+]
+},
+"nart": [
+"A Maestro's Ring-Turned-Artwork",
+"Ancient Effigy",
+"Angel's Cut",
+"Anti-Ovine Grounding Plug",
+"Ardent Flower",
+"Arrested Hymn",
+"Artistic Sense",
+"Artwork Ferity",
+"Artwork Pulsation",
+"Ashen Constellation's Blessing",
+"Ashes to Ashes",
+"Average Artwork",
+"Awe",
+"Backup Body Adaptation Device",
+"Baekja Water Dropper",
+"Baleful Hwando",
+"Barbed Lasso",
+"Beak-shaped Necklace",
+"Bell of Truth",
+"Bio-venom Vial",
+"Biogenerative Battery",
+"Black Ledger",
+"Black Sheet Music",
+"Black Tricorne",
+"Blackiron Barding",
+"Blanket",
+"Blood, Sweat, and Tears",
+"Blood-red Mane",
+"Bloodflame Sword",
+"Bloody Flesh, Fleshy Blood",
+"Bloody Gadget",
+"Bloody Mist",
+"Blossom Scissors",
+"Blue Starshard",
+"Blue Zippo Lighter",
+"Bone Stake",
+"Boombox of Dramatic Entrances",
+"Bridle",
+"Broken Blade",
+"Broken Compass",
+"Broken Glasses",
+"Broken Greatsword",
+"Broken Revolver",
+"Broken Spearhead",
+"Broken Violin",
+"Burial Curse",
+"Burning Intellect",
+"Butler Style Binding Arts",
+"CQC Manual",
+"Canned Ice Cream",
+"Cantabile",
+"Cardiovascular Reactive Module",
+"Carefully-selected Medicinal Herbs",
+"Carmilla",
+"Carpenter's Nail",
+"Cartilage",
+"Cask Spirits",
+"Cetacean Heart",
+"Chains of Loyalty",
+"Chalice of Trickle-down",
+"Chance & Choice",
+"Charge-type Gloves",
+"Charred Disk",
+"Chief Butler's Secret Arts",
+"Child within a Flask",
+"Cigarette Holder",
+"Clasped Sculpture",
+"Clear Mirror, Calm Water",
+"Clockwork Spring",
+"Cloudpattern Gourd Bottle",
+"Coffee and Cranes",
+"Combustion Gloves",
+"Compression Bandage",
+"Contained Maggots",
+"Contaminated Needle & Thread",
+"Contempt of the Gaze of Contempt",
+"Coupled Oscillation",
+"Coveting Thorn",
+"Crown of Roses",
+"Crown of Thorns",
+"Crushed Memory",
+"Crushed Wooden Manacle",
+"Crystallized Blood",
+"Cultivation Cut, File, Carve, Polish",
+"Curriculum Vitae",
+"Darkflame Smoking Pipe",
+"Deathseeker",
+"Decamillennial Hearthflame",
+"Decamillennial Stewpot",
+"Deceptive Accord",
+"Devil's Share",
+"Devotion",
+"Devouring Cube",
+"Dimensional Perception Modifier",
+"Dimensional Recycle Bin",
+"Discarded Dimensional Gauntlet",
+"Disk Fragment",
+"Distant Star",
+"Downpour",
+"Dreaming Electric Sheep",
+"Dry-to-the-Bone Breast",
+"Dueling Manual Book 3",
+"Dust to Dust",
+"E-Type Dimensional Dagger",
+"Ebony Brooch",
+"Eclipse of Scarlet Moths",
+"Economy Class Discount Voucher",
+"Eerie Effigy",
+"Eldtree Snare",
+"Embers",
+"Emerald Elytra",
+"Emergency Investigator Badge",
+"Employee Card",
+"Endorphin Kit",
+"Enh. Tattoos - The Middle",
+"Enhancer Mk.4",
+"Enrapturing Trance",
+"Entanglement Override Sequencer",
+"Epicenter",
+"Equalizer",
+"Etched Clock Hands",
+"Everlasting Chains of Bond",
+"Faded Overcoat",
+"Faded Watch Case",
+"Faith",
+"False Halo",
+"Fiery Down",
+"Filial Love",
+"Finifugality",
+"First-aid Kit",
+"Flagroot Cane Sword",
+"Flower in the Mirror",
+"Fluorescent Lamp",
+"For You Who Love the City",
+"For the Capo",
+"Four-leaf Clover",
+"Fractured Blade",
+"Fragment of Allurement",
+"Fragment of Conceit",
+"Fragment of Decay",
+"Fragment of Desire",
+"Fragment of Friction",
+"Fragment of Hellfire",
+"Fragment of Inertia",
+"Frozen Cries",
+"Gathering Skulls",
+"Gear Shrapnel",
+"Gemstone Oscillator",
+"Gift",
+"Glimpse of Flames",
+"Glyph of Glass Shards",
+"Golden Urn",
+"Grand Welcome",
+"Grandeur",
+"Green Spirit",
+"Grey Coat",
+"Grimy Iron Stake",
+"Guiding Gas Lamp",
+"Handheld Mirror",
+"Hardblood Glaive",
+"Hardship",
+"Hardwood Liquor Cup",
+"Harestride",
+"Harmonics",
+"Harpoon Prosthetic Leg",
+"Haunted Shoes",
+"Headless Portrait",
+"Heishou Bolus - Mao",
+"Hellterfly's Dream",
+"Hellterfly’s Dream",
+"Hemorrhagic Shock",
+"High-tensility Shoes",
+"Hoarfrost Footprint",
+"Hollow Pride",
+"Homeward",
+"Hot ‘n Juicy Drumstick",
+"Huge Gift Sack",
+"Illusory Hunt",
+"Imitative Generator",
+"Impending Wave",
+"Implicit Contract Renewal",
+"Imposed Weight",
+"Insulator",
+"Interlinked Time",
+"Interlocked Cogs",
+"Jolly Plushie",
+"Kaleidoscope",
+"Keenbranch",
+"Kkomi's Mini-Gift",
+"La Manchaland All-day Pass",
+"Late-bloomer’s Tattoo",
+"Layered Bandages",
+"Le Noir Mary Janes",
+"Leaked Enkephalin",
+"Lightning Axe",
+"Lightning Rod",
+"Lithograph",
+"Little and To-be-Naughty Plushie",
+"Lowest Star",
+"Lucky Pouch",
+"Lunar Memory",
+"Made-to-Order",
+"Magical Girl's Lovely Gift",
+"Maison du Noir Slacks",
+"Manor-shaped Music Box",
+"Material Interference Force Field",
+"Meat Tenderizer",
+"Melted Eyeball",
+"Melted Paraffin",
+"Melted Spring",
+"Mental Corruption Boosting Gas",
+"Metronome",
+"Microprecision Time Accelerator",
+"Midwinter Nightmare",
+"Milepost of Survival",
+"Millarca",
+"Miniature Telepole",
+"Mirror Tactile Synaesthesia",
+"Misaligned Transistor",
+"Modified Extraction AEDD",
+"Moment of Sentencing",
+"Moon in the Water",
+"N Corp. Service des Clous Briefcase",
+"Nagel und Hammer Scriptures",
+"Nebulizer",
+"New Release Pamphlet",
+"Nightvision Goggles",
+"Nixie Divergence",
+"Non-disclosure Agreement",
+"Ohra Bond",
+"Oil-gunked Spanner",
+"Old Dopo Robe",
+"Old Wooden Doll",
+"Omni-tool",
+"Omnivibro-octovecti-bell",
+"Once, A Blessing",
+"Operation Authorization Card",
+"Oracle",
+"Ornamental Horseshoe",
+"Oscillating Bracelet",
+"Out-of-style Rouge Clothing",
+"Overused Whetstone",
+"Packaging Box",
+"Packaging Ribbon",
+"Pain of Stifled Rage",
+"Painkiller",
+"Patrolling Flashlight",
+"Pendant of Nostalgia",
+"Perversion",
+"Phantom Pain",
+"Phlebotomy Pack",
+"Piece of Relationship",
+"Pink Petals",
+"Pinpoint Logic Circuit",
+"Plume of Proof",
+"Pocket Flashcards",
+"Polarization",
+"Pom-pom Hat",
+"Portable Barrier Battery",
+"Portable Battery Socket",
+"Pre-order Discount",
+"Prejudice",
+"Prepaid Time Receipt",
+"Prestige Card",
+"Pride of the Knight",
+"Prosthetic Joint Servos",
+"Providence of the Prescript",
+"Punctured Memory",
+"Pure-white Canvas",
+"Purloined Flame",
+"Ragged Bamboo Hat",
+"Ragged Umbrella",
+"Rags",
+"Re-ignition Plug",
+"Rebate Token",
+"Recollection of a Certain Day",
+"Red Cloth that Closes the Heart",
+"Red Necktie",
+"Red Order",
+"Red Tassel",
+"Red-stained Gossypium",
+"Regular Operational Gear",
+"Reminiscence",
+"Renewed Merch",
+"Resolution",
+"Respite",
+"Rest",
+"Reverberation",
+"Role Model",
+"Royal Jelly Perfume",
+"Ruin",
+"Rules of the Middle",
+"Ruptured Blood Sac",
+"Rusted Clock Hands",
+"Rusted Cutting Knife",
+"Rusted Hilt",
+"Rusted Muzzle",
+"Rusty Commemorative Coin",
+"Sad Plushie",
+"Sanguine Fragrance Descends",
+"Scalpel",
+"Searing Brass",
+"Searing Hammer",
+"Secret Cookbook",
+"Shadow Bamboo Hat",
+"Shadow Monster",
+"Shaoxing Wine",
+"Shard of Apocalypse",
+"Sharp Needle & Thread",
+"Shatterbound Cannon",
+"Short Cane Sword",
+"Silver Watch Case",
+"Skeletal Crumbs",
+"Smokes and Wires",
+"Smoking Gunpowder",
+"Snake Slough",
+"Snuffed Candlestick",
+"Snuffed Lantern",
+"Soda Pop",
+"Someone's Azure Blade",
+"Someone's Device",
+"Someone's Dropped Employee Card",
+"Soothe the Dead",
+"Sorrowful Exhale",
+"Sour Liquor Aroma",
+"Special Catalogue",
+"Special Contract",
+"Spent Use, Forming Hate",
+"Spicebush Branch",
+"Spiderweb Entangled in Red",
+"Spiked Combat Boots",
+"Squalidity",
+"Standard-duty Battery",
+"Staticky Two-way Radio",
+"Sticky Muck",
+"Stolen Fixer Magazine",
+"Stone Tomb",
+"Straight Pin of the King of Needleworks",
+"Strange Glyph Inscriptions",
+"Strange Glyph Talisman",
+"Sundered Memory",
+"Sunshower",
+"Surging Globe",
+"Swarmcloud",
+"Swift Command",
+"Swishing Fuel Tank",
+"Sword Sharpened with Tears",
+"T-1 Perpetual Motion Machine",
+"T-1B Octagonal Bolt",
+"T-5 Perpetual Motion Machine",
+"Tailor's Scissors",
+"Talisman Bundle",
+"Tangled Bones",
+"Tangled Bundle",
+"Tango Marinade",
+"Tarnished Gauntlet",
+"Temporal Bridle",
+"Tenacity Bolus",
+"The Abandoned Oracle",
+"The Book of Vengeance",
+"The Family's Resentment",
+"The Measure of Frost",
+"The Middle Styled Knuckle-dusters",
+"The Spider's Thread",
+"The Unchosen",
+"Thermal Weapon",
+"Thorny Path",
+"Thorny Rope Cuffs",
+"Thrill",
+"Thunderbranch",
+"Today’s Expression",
+"Token of Victory",
+"Tomorrow’s Fortune",
+"Torn Bandolier",
+"Torn Hems",
+"Town-protecting Harpoon",
+"Trash Crab Brain Wine",
+"Trauma Shield",
+"Trial Extraction A.B.S",
+"Trial Extraction Lantern",
+"Trial Plan Guide",
+"Twigs",
+"Twinkling Scrap",
+"UPS System",
+"Unadorned Sword-guard",
+"Uncapped Defibrilator",
+"Universal Instinct",
+"Universal Skeleton",
+"Unmailed Letter",
+"Unoccupied Birdcage",
+"Value Disposal",
+"Venomous Skin",
+"Vestiges of the King",
+"Virtue - Ren (仁)",
+"Virtue - Yong (勇)",
+"Virtue - Zhi (智)",
+"Voodoo Doll",
+"Voracious Hammer",
+"W Corp. Standard Issue Cap",
+"WB Flask",
+"Walking Bass",
+"Warning Notice",
+"Wealth",
+"White Cravat",
+"White Gossypium",
+"Wing-shaped Waxen Candle",
+"Wobbling Keg",
+"Worn Hilt",
+"Wound Clerid",
+"Wrist Guards"
+],
+"grace0": {
+"Star of the Beginning": 1,
+"Cumulating Starcloud": 1,
+"Interstellar Travel": 1,
+"Star Shower": 1
+},
+"usual": [
+"Hellterfly's Dream",
+"Wound Clerid",
+"Oscillating Bracelet",
+"Fluorescent Lamp",
+"Red Order",
+"Stone Tomb",
+"Employee Card",
+"Short Cane Sword",
+"Plume of Proof",
+"Today’s Expression"
+],
+"psearch": {
+"1": [
+[
+"Automated Factory",
+"AutomatedFactory"
+],
+[
+"Dregs of the Manor",
+"DregsoftheManor"
+],
+[
+"Faith & Erosion",
+"FaithErosion"
+],
+[
+"Flat-broke gamblers",
+"FlatbrokeGamblers"
+],
+[
+"Lake World",
+"LakeWorld"
+],
+[
+"Nagel und Hammer",
+"NagelundHammer"
+],
+[
+"Nest, Workshop, and Technology",
+"NestWorkshopandTechnology"
+],
+[
+"The Forgotten",
+"TheForgotten"
+],
+[
+"The Outcast",
+"TheOutcast"
+],
+[
+"The Unloving",
+"TheUnloving"
+],
+[
+"To be Cleaved",
+"TobeCleaved"
+],
+[
+"To be Crushed",
+"TobeCrushed"
+],
+[
+"To be Pierced",
+"TobePierced"
+]
+],
+"2": [
+[
+"Automated Factory",
+"AutomatedFactory"
+],
+[
+"Emotional Craving",
+"EmotionalCraving"
+],
+[
+"Emotional Flood",
+"EmotionalFlood"
+],
+[
+"Emotional Indolence",
+"EmotionalIndolence"
+],
+[
+"Emotional Judgment",
+"EmotionalJudgment"
+],
+[
+"Emotional Repression",
+"EmotionalRepression"
+],
+[
+"Emotional Seduction",
+"EmotionalSeduction"
+],
+[
+"Emotional Subservience",
+"EmotionalSubservience"
+],
+[
+"Faith & Erosion",
+"FaithErosion"
+],
+[
+"Falling Flowers",
+"FallingFlowers"
+],
+[
+"Flat-broke gamblers",
+"FlatbrokeGamblers"
+],
+[
+"Hell's Chicken",
+"HellsChicken"
+],
+[
+"Lake World",
+"LakeWorld"
+],
+[
+"Nest, Workshop, and Technology",
+"NestWorkshopandTechnology"
+],
+[
+"S.E.A.",
+"SEA"
+],
+[
+"The Unconfronting",
+"TheUnconfronting"
+],
+[
+"The Unloving",
+"TheUnloving"
+],
+[
+"To be Cleaved",
+"TobeCleaved"
+],
+[
+"To be Crushed",
+"TobeCrushed"
+],
+[
+"To be Pierced",
+"TobePierced"
+]
+],
+"3": [
+[
+"A Certain World",
+"ACertainWorld"
+],
+[
+"Addicting Lust",
+"AddictingLust"
+],
+[
+"Charm, Wander, Doubt",
+"CharmWanderDoubt"
+],
+[
+"Crawling Abyss",
+"CrawlingAbyss"
+],
+[
+"Crushing External Force",
+"CrushingExternalForce"
+],
+[
+"Deep Sigh",
+"DeepSigh"
+],
+[
+"Degraded Gloom",
+"DegradedGloom"
+],
+[
+"Devoured Gluttony",
+"DevouredGluttony"
+],
+[
+"Dizzying Waves",
+"DizzyingWaves"
+],
+[
+"Dregs of the Manor",
+"DregsoftheManor"
+],
+[
+"Emotional Craving",
+"EmotionalCraving"
+],
+[
+"Emotional Flood",
+"EmotionalFlood"
+],
+[
+"Emotional Indolence",
+"EmotionalIndolence"
+],
+[
+"Emotional Judgment",
+"EmotionalJudgment"
+],
+[
+"Emotional Repression",
+"EmotionalRepression"
+],
+[
+"Emotional Seduction",
+"EmotionalSeduction"
+],
+[
+"Emotional Subservience",
+"EmotionalSubservience"
+],
+[
+"Falling Flowers",
+"FallingFlowers"
+],
+[
+"Full-Stopped by a Bullet",
+"FullStoppedbyaBullet"
+],
+[
+"Hatred and Despair",
+"HatredandDespair"
+],
+[
+"Insignificant Envy",
+"InsignificantEnvy"
+],
+[
+"Miracle in District 20",
+"MiracleinDistrict20"
+],
+[
+"Repressed Wrath",
+"RepressedWrath"
+],
+[
+"Rising Power Supply",
+"RisingPowerSupply"
+],
+[
+"S.E.A.",
+"SEA"
+],
+[
+"Tearful Things",
+"TearfulThings"
+],
+[
+"The Noon of Violet",
+"TheNoonofViolet"
+],
+[
+"The Unconfronting",
+"TheUnconfronting"
+],
+[
+"To be Cleaved",
+"TobeCleaved"
+],
+[
+"To be Crushed",
+"TobeCrushed"
+],
+[
+"To be Pierced",
+"TobePierced"
+],
+[
+"Treadwheel Sloth",
+"TreadwheelSloth"
+],
+[
+"Trickled Sanguine Blood",
+"TrickledSanguineBlood"
+],
+[
+"Vain Pride",
+"VainPride"
+],
+[
+"Yield My Flesh to Claim Their Bones",
+"toClaimTheirBones"
+]
+],
+"4": [
+[
+"A Certain World",
+"ACertainWorld"
+],
+[
+"Abnormal Seismic Zone",
+"AbnormalSeismicZone"
+],
+[
+"Addicting Lust",
+"AddictingLust"
+],
+[
+"Charm, Wander, Doubt",
+"CharmWanderDoubt"
+],
+[
+"Crawling Abyss",
+"CrawlingAbyss"
+],
+[
+"Crushers & Breakers",
+"CrushersBreakers"
+],
+[
+"Degraded Gloom",
+"DegradedGloom"
+],
+[
+"Devoured Gluttony",
+"DevouredGluttony"
+],
+[
+"Full-Stopped by a Bullet",
+"FullStoppedbyaBullet"
+],
+[
+"Hatred and Despair",
+"HatredandDespair"
+],
+[
+"Insignificant Envy",
+"InsignificantEnvy"
+],
+[
+"LCB Regular Check-up BokGak",
+"LCBRegularCheckupBokGak"
+],
+[
+"Line 2",
+"Line2"
+],
+[
+"Miracle in District 20",
+"MiracleinDistrict20"
+],
+[
+"Miracle in District 20 BokGak",
+"MiracleinDistrict20BokGak"
+],
+[
+"Mountain of Corpses, Sea of Blood",
+"MountainofCorpsesSeaofBlood"
+],
+[
+"Murder on the WARP Express",
+"MurderontheWARPExpress"
+],
+[
+"Murder on the WARP Express BokGak",
+"WARPExpressBokGak"
+],
+[
+"Nocturnal Sweeping BokGak",
+"NocturnalSweepingBokGak"
+],
+[
+"Piercers & Penetrators",
+"PiercersPenetrators"
+],
+[
+"Poised Breathing",
+"PoisedBreathing"
+],
+[
+"Repressed Wrath",
+"RepressedWrath"
+],
+[
+"Season of the Flame",
+"SeasonoftheFlame"
+],
+[
+"Sinking Deluge",
+"SinkingDeluge"
+],
+[
+"Slicers & Dicers",
+"SlicersDicers"
+],
+[
+"Tearful Things",
+"TearfulThings"
+],
+[
+"The Dusk of Amber",
+"TheDuskofAmber"
+],
+[
+"The Evil Defining",
+"TheEvilDefining"
+],
+[
+"The Noon of Violet",
+"TheNoonofViolet"
+],
+[
+"The Unchanging",
+"TheUnchanging"
+],
+[
+"Thunder and Lightning",
+"ThunderandLightning"
+],
+[
+"Timekilling Time",
+"TimekillingTime"
+],
+[
+"Timekilling Time BokGak",
+"TimekillingTimeBokGak"
+],
+[
+"Treadwheel Sloth",
+"TreadwheelSloth"
+],
+[
+"Unrelenting Might",
+"UnrelentingMight"
+],
+[
+"Vain Pride",
+"VainPride"
+],
+[
+"Yield My Flesh to Claim Their Bones",
+"toClaimTheirBones"
+],
+[
+"Yield My Flesh to Claim Their Bones BokGak",
+"toClaimTheirBonesBokGak"
+]
+],
+"5": [
+[
+"A Certain World",
+"ACertainWorld"
+],
+[
+"Abnormal Seismic Zone",
+"AbnormalSeismicZone"
+],
+[
+"Addicting Lust",
+"AddictingLust"
+],
+[
+"Blade and Artwork",
+"BladeandArtwork"
+],
+[
+"Charm, Wander, Doubt",
+"CharmWanderDoubt"
+],
+[
+"Crawling Abyss",
+"CrawlingAbyss"
+],
+[
+"Crushers & Breakers",
+"CrushersBreakers"
+],
+[
+"Degraded Gloom",
+"DegradedGloom"
+],
+[
+"Devoured Gluttony",
+"DevouredGluttony"
+],
+[
+"Excessive Gluttony",
+"ExcessiveGluttony"
+],
+[
+"Four Houses and Greed",
+"FourHousesandGreed"
+],
+[
+"Inert Sloth",
+"InertSloth"
+],
+[
+"Insignificant Envy",
+"InsignificantEnvy"
+],
+[
+"LCB Regular Check-up",
+"LCBRegularCheckup"
+],
+[
+"LCB Regular Check-up BokGak",
+"LCBRegularCheckupBokGak"
+],
+[
+"La Manchaland Re-opening",
+"LaManchalandReopening"
+],
+[
+"Line 2",
+"Line2"
+],
+[
+"Line 4 - Section #3",
+"Line4Sec3"
+],
+[
+"Line 4 - Section #4",
+"Line4Sec4"
+],
+[
+"MADNESS Line 1",
+"Line1"
+],
+[
+"Masquerade Line 4",
+"Line4"
+],
+[
+"Merry Go Round Line 5",
+"Line5"
+],
+[
+"Miracle in District 20 BokGak",
+"MiracleinDistrict20BokGak"
+],
+[
+"Mirrorclock Orangeroad Line 3",
+"Line3"
+],
+[
+"Mountain of Corpses, Sea of Blood",
+"MountainofCorpsesSeaofBlood"
+],
+[
+"Murder on the WARP Express",
+"MurderontheWARPExpress"
+],
+[
+"Murder on the WARP Express BokGak",
+"WARPExpressBokGak"
+],
+[
+"Nocturnal Sweeping",
+"NocturnalSweeping"
+],
+[
+"Nocturnal Sweeping BokGak",
+"NocturnalSweepingBokGak"
+],
+[
+"Piercers & Penetrators",
+"PiercersPenetrators"
+],
+[
+"Pitiful Envy",
+"PitifulEnvy"
+],
+[
+"Poised Breathing",
+"PoisedBreathing"
+],
+[
+"Repressed Wrath",
+"RepressedWrath"
+],
+[
+"Season of the Flame",
+"SeasonoftheFlame"
+],
+[
+"Sinking Deluge",
+"SinkingDeluge"
+],
+[
+"Slicers & Dicers",
+"SlicersDicers"
+],
+[
+"Spring Cultivation",
+"SpringCultivation"
+],
+[
+"Sunk Gloom",
+"SunkGloom"
+],
+[
+"Tangling Lust",
+"TanglingLust"
+],
+[
+"Tearful Things",
+"TearfulThings"
+],
+[
+"Textbook",
+"Textbook"
+],
+[
+"The Dream Ending",
+"TheDreamEnding"
+],
+[
+"The Dusk of Amber",
+"TheDuskofAmber"
+],
+[
+"The Evil Defining",
+"TheEvilDefining"
+],
+[
+"The Heartbreaking",
+"TheHeartbreaking"
+],
+[
+"The Infinite Procession",
+"TheInfiniteProcession"
+],
+[
+"The Surrendered Witnessing",
+"TheSurrenderedWitnessing"
+],
+[
+"The Unchanging",
+"TheUnchanging"
+],
+[
+"The Unsevering",
+"TheUnsevering"
+],
+[
+"Thunder and Lightning",
+"ThunderandLightning"
+],
+[
+"Timekilling Time",
+"TimekillingTime"
+],
+[
+"Timekilling Time BokGak",
+"TimekillingTimeBokGak"
+],
+[
+"Treadwheel Sloth",
+"TreadwheelSloth"
+],
+[
+"Tyrannical Pride",
+"TyrannicalPride"
+],
+[
+"Unbound Wrath",
+"UnboundWrath"
+],
+[
+"Unrelenting Might",
+"UnrelentingMight"
+],
+[
+"Vain Pride",
+"VainPride"
+],
+[
+"Yield My Flesh to Claim Their Bones",
+"toClaimTheirBones"
+],
+[
+"Yield My Flesh to Claim Their Bones BokGak",
+"toClaimTheirBonesBokGak"
+]
+]
+},
+"themes": {
+"WorkerBee Yellow": "#f4c430",
+"Ocean Blue": "#4aa3ff",
+"Mint Green": "#3ed598",
+"Crimson": "#f55e5e",
+"Royal Violet": "#a371f7",
+"Hot Pink": "#ff6ac1",
+"Tangerine": "#ff8a3d",
+"Teal": "#2dd4bf",
+"Lime": "#a3e635",
+"Ice": "#7dd3fc"
+},
+"aff": [
+"Burn",
+"Bleed",
+"Tremor",
+"Rupture",
+"Sinking",
+"Poise",
+"Charge",
+"Slash",
+"Pierce",
+"Blunt",
+"Wrath",
+"Lust",
+"Sloth",
+"Gluttony",
+"Gloom",
+"Pride",
+"Envy"
+],
+"about": [
+"Developed by Bonk.",
+"Automated assistant for Limbus Company. The automation backend is derived from Walpth's Charge-Grinder (https://github.com/Walpth/Charge-Grinder), used under the GNU General Public License v3.0. WorkerBee is distributed under the same license; the full text ships with the release in LICENSE. Source: https://github.com/Bonkier/workerbeev2.",
+"Use responsibly."
+],
+"sheets": {
+"hollow": {
+"tagline": "This new farming strategy has very cheap investment requirements, and competitively fast as well! The caveat is that this strategy is Starlight Negative.\n\nThis strat can be slightly Starlight Positive when ran in full MDH!",
+"facts": [
+[
+"Difficulty",
+"4N1H, Hard from floor 5"
+],
+[
+"Team keyword",
+"Rupture"
+],
+[
+"Sinner to heal",
+"Hong Lu"
+],
+[
+"Graces",
+[
+[
+"grace",
+"Star of the Beginning"
+],
+[
+"grace",
+"Interstellar Travel"
+]
+]
+],
+[
+"Starting gifts",
+[
+[
+"gift",
+"Torn Bandolier"
+]
+]
+],
+[
+"Gift search",
+[
+[
+"gift",
+"Sharp Needle & Thread"
+],
+[
+"gift",
+"Grand Welcome"
+]
+]
+],
+[
+"Pack search",
+[
+[
+"pack",
+3,
+"To be Cleaved"
+],
+[
+"pack",
+4,
+"Hatred and Despair"
+],
+[
+"pack",
+5,
+"Line 2"
+]
+]
+],
+[
+"Avoided packs",
+"33"
+],
+[
+"Market",
+[
+[
+"tagged",
+"Fragment of Conceit",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"fuse",
+0
+]
+]
+],
+[
+"tagged",
+"Fragment of Decay",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"fuse",
+0
+]
+]
+],
+[
+"tagged",
+"Torn Bandolier",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"enhance2",
+0
+]
+]
+],
+[
+"tagged",
+"Sharp Needle & Thread",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+]
+]
+],
+[
+"tagged",
+"Clear Mirror, Calm Water",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"fuse",
+0
+],
+[
+"enhance2",
+0
+]
+]
+],
+[
+"tagged",
+"Artistic Sense",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"fuse",
+0
+],
+[
+"enhance2",
+0
+]
+]
+]
+]
+]
+],
+"needs": [
+[
+"Identities",
+"Yes, you just need a single Faust. Only field her solo, and rotate all other Sinners for Rest Bonus.",
+[
+[
+"mao_faust",
+"Heishou Pack - Mao Branch Adept Faust",
+"Lv. 65+, UT 3+",
+[
+"UT3+ IS RECOMMENDED for 4-7 Speed Range",
+"Stagger at 50% HP",
+"Pierce Neutral"
+]
+]
+]
+],
+[
+"Substitutes",
+"We want a fast & tanky Faust ID that has:\n- High speed ranges help us attack first and not lose time tanking unopposed attacks from the enemy.\n- Good Defense, including a high HP pool, a low stagger bar, and being Pierce Normal/Ineff.\n\nThese above is so that we have a Faust that is durable enough to not get staggered on the Floor 4 Boss versus KoD.",
+[
+[
+"zwei_s4_faust",
+"Zwei Assoc. South Section 4 Faust",
+"Lv. 65+, UT 3+",
+[
+"UT3+ IS RECOMMENDED for 4-6 Speed Range",
+"Stagger at 55% HP",
+"Pierce Neutral"
+]
+],
+[
+"ring_apprentice_faust",
+"The Ring Apprentice Faust",
+"Lv. 65+, UT 3+",
+[
+"UT3+ IS RECOMMENDED for 3-6 Speed Range",
+"Stagger at 50% HP",
+"Pierce Neutral"
+]
+]
+]
+],
+[
+"E.G.O",
+"",
+[
+[
+"hollow_faust_ego",
+"Hollow Faust",
+"UT 3+",
+[
+"UT4 HIGHLY PREFERRED",
+"Make sure to ONLY EQUIP THIS EGO"
+]
+]
+]
+]
+],
+"run": "Hollow",
+"order": [
+"Hong Lu",
+"Yi Sang",
+"Rodion",
+"Heathcliff",
+"Sinclair",
+"Ryōshū",
+"Don Quixote"
+],
+"exclude": [
+"Faust"
+],
+"kw": "Rupture",
+"heal": "Hong Lu",
+"s3": false,
+"hard": 5,
+"normal": true,
+"tags": {
+"keep_fuse": [
+"Fragment of Conceit",
+"Fragment of Decay",
+"Torn Bandolier",
+"Sharp Needle & Thread",
+"Clear Mirror, Calm Water",
+"Artistic Sense"
+],
+"keep_sell": [
+"Fragment of Conceit",
+"Fragment of Decay",
+"Torn Bandolier",
+"Sharp Needle & Thread",
+"Clear Mirror, Calm Water",
+"Artistic Sense"
+],
+"sell": [],
+"buy": [],
+"fuse": [
+"Fragment of Conceit",
+"Clear Mirror, Calm Water",
+"Fragment of Decay",
+"Artistic Sense"
+],
+"enhance1": [],
+"enhance2": [
+"Torn Bandolier",
+"Clear Mirror, Calm Water",
+"Artistic Sense"
+]
+},
+"ftags": {
+"1": {
+"keep_fuse": [
+"Grand Welcome"
+]
+},
+"2": {
+"keep_fuse": [
+"Grand Welcome"
+]
+}
+},
+"fsteps": {},
+"grace": {
+"Star of the Beginning": 1,
+"Interstellar Travel": 1
+},
+"cards": [
+"Starlight",
+"Cost",
+"Cost + Gift",
+"Gift",
+"Resource"
+],
+"starter": "Torn Bandolier",
+"hunt": [
+"Sharp Needle & Thread",
+"Grand Welcome"
+],
+"beh": {
+"enkephalin": true,
+"skip": true,
+"winrate": true,
+"wishmaking": false,
+"skip_restshop": false,
+"skip_ego_check": false,
+"skip_ego_fusion": false,
+"skip_ego_enhancing": false,
+"skip_ego_buying": false,
+"skip_sinner_healing": false,
+"swap_max_energy": true
+},
+"buy": {
+"refresh_count": 1,
+"refresh_until_cost": false,
+"buy_ego_fuel": true
+},
+"packs": {
+"1": {
+"FlatbrokeGamblers": "priority",
+"AutomatedFactory": "avoid",
+"TheUnloving": "avoid",
+"FaithErosion": "avoid"
+},
+"2": {
+"AutomatedFactory": "avoid",
+"TheUnloving": "avoid",
+"FaithErosion": "avoid",
+"HellsChicken": "priority",
+"TobeCrushed": "avoid"
+},
+"3": {
+"TobeCrushed": "avoid"
+},
+"4": {
+"CrawlingAbyss": "avoid",
+"CharmWanderDoubt": "avoid",
+"toClaimTheirBones": "avoid",
+"TimekillingTime": "avoid",
+"MurderontheWARPExpress": "avoid",
+"TheNoonofViolet": "avoid",
+"FullStoppedbyaBullet": "avoid",
+"TheDuskofAmber": "avoid",
+"TreadwheelSloth": "avoid",
+"VainPride": "avoid"
+},
+"5": {
+"TheEvilDefining": "avoid",
+"TheSurrenderedWitnessing": "avoid",
+"Textbook": "avoid",
+"BladeandArtwork": "avoid",
+"TheUnsevering": "avoid",
+"TimekillingTime": "avoid",
+"MurderontheWARPExpress": "avoid",
+"Line3": "avoid",
+"Line4Sec3": "avoid",
+"Line4Sec4": "avoid",
+"toClaimTheirBonesBokGak": "avoid",
+"NocturnalSweeping": "avoid",
+"Line5": "avoid",
+"TheDuskofAmber": "avoid",
+"InertSloth": "avoid",
+"TyrannicalPride": "avoid",
+"PitifulEnvy": "avoid",
+"UnrelentingMight": "avoid",
+"SinkingDeluge": "avoid",
+"PoisedBreathing": "avoid",
+"TheUnchanging": "avoid",
+"ExcessiveGluttony": "avoid"
+}
+},
+"search": {
+"1": [
+false,
+""
+],
+"2": [
+false,
+""
+],
+"3": [
+true,
+"TobeCleaved"
+],
+"4": [
+true,
+"HatredandDespair"
+],
+"5": [
+true,
+"Line2"
+]
+},
+"swaps": {
+"on": [],
+"order": {},
+"n": {},
+"floors": [
+1,
+2,
+3,
+4,
+5
+]
+}
+},
+"saikai": {
+"tagline": "Abusing House of Spider Ryoshu with her new ego gift, we can achieve crazy times with minimum effort with her technically the only one on the field. The team need at least 3 House of Spiders allies to be slimed off but the recommended amount is 6.",
+"facts": [
+[
+"Difficulty",
+"3N2H, Hard from floor 4"
+],
+[
+"Team keyword",
+"Poise"
+],
+[
+"Skill 3 only",
+"On"
+],
+[
+"Graces",
+[
+[
+"grace",
+"Star of the Beginning"
+],
+[
+"grace",
+"Interstellar Travel"
+],
+[
+"grace",
+"Star Shower"
+]
+]
+],
+[
+"Starting gifts",
+[
+[
+"gift",
+"Stone Tomb"
+],
+[
+"gift",
+"Cigarette Holder"
+]
+]
+],
+[
+"Gift search",
+[
+[
+"gift",
+"Spiderweb Entangled in Red"
+]
+]
+],
+[
+"Pack search",
+"Off"
+],
+[
+"Avoided packs",
+"33"
+],
+[
+"Market",
+[
+[
+"tagged",
+"Spiderweb Entangled in Red",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+]
+]
+],
+[
+"tagged",
+"Clear Mirror, Calm Water",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"buy",
+1
+],
+[
+"fuse",
+0
+],
+[
+"enhance2",
+0
+]
+]
+],
+[
+"tagged",
+"Sundered Memory",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"buy",
+6
+],
+[
+"fuse",
+0
+]
+]
+],
+[
+"tagged",
+"Artistic Sense",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"fuse",
+0
+],
+[
+"enhance2",
+0
+]
+]
+],
+[
+"tagged",
+"Stone Tomb",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"enhance2",
+0
+]
+]
+],
+[
+"tagged",
+"Emerald Elytra",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"buy",
+2
+],
+[
+"enhance2",
+0
+]
+]
+],
+[
+"tagged",
+"Nebulizer",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"buy",
+3
+],
+[
+"enhance2",
+0
+]
+]
+],
+[
+"tagged",
+"Endorphin Kit",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"buy",
+4
+]
+]
+],
+[
+"tagged",
+"Contaminated Needle & Thread",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"buy",
+5
+],
+[
+"enhance2",
+0
+]
+]
+]
+]
+]
+],
+"needs": [
+[
+"Identities",
+"",
+[
+[
+"blade_ryoshu",
+"Blade of the House of Spiders Ryoshu",
+"Lv. 65+, UT 4+",
+[
+"Will be solo-ing the entire dungeon"
+]
+],
+[
+"pinky_apprentice_sinclair",
+"The Pinky Apprentice Sinclair",
+"Lv. 1+, UT 1+",
+[
+"Gives poise count and crit damage up when slimed"
+]
+],
+[
+"ring_nursefather_hong_lu",
+"The Ring Nursefather Hong Lu",
+"Lv. 1+, UT 1+",
+[
+"Give min/max speed and 10% damage on top of NF buffs"
+]
+],
+[
+"middle_nursefather_outis",
+"The Middle Nursefather Outis",
+"Lv. 1+, UT 1+",
+[
+"1 OL when get hit is kinda useless but she's a NF"
+]
+],
+[
+"index_nursefather_yi_sang",
+"The Index Nursefather Yi Sang",
+"Lv. 1+, UT 1+",
+[
+"Make Ryoshu's coin into Unbreakable Coins and +10% damage."
+]
+],
+[
+"index_apprentice_don_quixote",
+"The Index Apprentice Don Quixote",
+"Lv. 1+, UT 1+",
+[
+"Gain 2 Poise when not crit seems useful enough now I guess"
+]
+],
+[
+"thumb_nursefather_rodion",
+"The Thumb Nursefather Rodion",
+"Lv. 1+, UT 1+",
+[
+"First NF to be slimed so Ryoshu can slime 2 next turn"
+]
+]
+]
+],
+[
+"Substitutes",
+"YOU CAN USE ANY OF THE 6 HOS ID + RYOSHU FOR THE TEAM. ALTHOUGH AT LEAST YOU NEED 1 NURSEFATHER ID SO YOU CAN SLIME 2 UNITS EACH TURN INSTEAD OF 1 AFTER SLIMING SAID NF ID.\n\nNursefathers are preferred due to them giving more bonus.",
+[
+[
+"middle_apprentice_ishmael",
+"The Middle Apprentice Ishmael",
+"Lv. 1+, UT 1+",
+[
+"2 DL and more burn just doesnt cut it compared to others",
+"Counter is annoying"
+]
+],
+[
+"ring_apprentice_faust",
+"The Ring Apprentice Faust",
+"Lv. 1+, UT 1+",
+[
+"Gives shield (not important anymore)",
+"Clashable guard is annoying"
+]
+],
+[
+"thumb_apprentice_heathcliff",
+"The Thumb Apprentice Heathcliff",
+"Lv. 1+, UT 1+",
+[
+"Tremor Burst on Clash win (kinda good) but requires you to get that particular gift (kinda bad)"
+]
+]
+]
+]
+],
+"run": "SAIKAI",
+"order": [
+"Ryōshū",
+"Sinclair",
+"Hong Lu",
+"Outis",
+"Yi Sang",
+"Don Quixote",
+"Rodion"
+],
+"exclude": [
+"Ryōshū",
+"Sinclair",
+"Hong Lu",
+"Outis",
+"Yi Sang",
+"Don Quixote",
+"Rodion"
+],
+"kw": "Poise",
+"heal": null,
+"s3": true,
+"hard": 4,
+"normal": true,
+"tags": {
+"keep_fuse": [
+"Spiderweb Entangled in Red",
+"Clear Mirror, Calm Water",
+"Sundered Memory",
+"Artistic Sense",
+"Stone Tomb",
+"Emerald Elytra",
+"Nebulizer",
+"Endorphin Kit",
+"Contaminated Needle & Thread"
+],
+"keep_sell": [
+"Spiderweb Entangled in Red",
+"Clear Mirror, Calm Water",
+"Sundered Memory",
+"Artistic Sense",
+"Stone Tomb",
+"Emerald Elytra",
+"Nebulizer",
+"Endorphin Kit",
+"Contaminated Needle & Thread"
+],
+"fuse": [
+"Clear Mirror, Calm Water",
+"Sundered Memory",
+"Artistic Sense"
+],
+"buy": [
+"Clear Mirror, Calm Water",
+"Emerald Elytra",
+"Nebulizer",
+"Endorphin Kit",
+"Contaminated Needle & Thread",
+"Sundered Memory"
+],
+"enhance2": [
+"Clear Mirror, Calm Water",
+"Stone Tomb",
+"Emerald Elytra",
+"Nebulizer",
+"Contaminated Needle & Thread",
+"Artistic Sense"
+],
+"sell": [],
+"enhance1": []
+},
+"ftags": {},
+"fsteps": {},
+"grace": {
+"Star of the Beginning": 1,
+"Interstellar Travel": 1,
+"Star Shower": 1
+},
+"cards": [
+"Starlight",
+"Cost",
+"Cost + Gift",
+"Gift",
+"Resource"
+],
+"starter": "Stone Tomb",
+"hunt": [
+"Spiderweb Entangled in Red"
+],
+"beh": {
+"enkephalin": true,
+"skip": true,
+"winrate": true,
+"wishmaking": false,
+"skip_restshop": false,
+"skip_ego_check": false,
+"skip_ego_fusion": false,
+"skip_ego_enhancing": false,
+"skip_ego_buying": false,
+"skip_sinner_healing": false,
+"swap_max_energy": false
+},
+"buy": {
+"refresh_count": 1,
+"refresh_until_cost": false,
+"buy_ego_fuel": true
+},
+"packs": {
+"1": {
+"AutomatedFactory": "avoid",
+"FaithErosion": "avoid",
+"TheUnloving": "avoid"
+},
+"2": {
+"AutomatedFactory": "avoid",
+"EmotionalFlood": "avoid",
+"FaithErosion": "avoid",
+"TheUnloving": "avoid",
+"TobeCrushed": "avoid"
+},
+"3": {
+"CharmWanderDoubt": "avoid",
+"CrawlingAbyss": "avoid",
+"FullStoppedbyaBullet": "avoid",
+"TheNoonofViolet": "avoid",
+"TobeCrushed": "avoid",
+"TreadwheelSloth": "avoid",
+"VainPride": "avoid"
+},
+"4": {
+"CharmWanderDoubt": "avoid",
+"CrawlingAbyss": "avoid",
+"FullStoppedbyaBullet": "avoid",
+"MurderontheWARPExpress": "avoid",
+"PoisedBreathing": "avoid",
+"SinkingDeluge": "avoid",
+"TheDuskofAmber": "avoid",
+"TheEvilDefining": "avoid",
+"TheNoonofViolet": "avoid",
+"TheUnchanging": "avoid",
+"TimekillingTime": "avoid",
+"TreadwheelSloth": "avoid",
+"UnrelentingMight": "avoid",
+"VainPride": "avoid",
+"toClaimTheirBones": "avoid",
+"toClaimTheirBonesBokGak": "avoid"
+},
+"5": {
+"BladeandArtwork": "avoid",
+"ExcessiveGluttony": "avoid",
+"InertSloth": "avoid",
+"Line3": "avoid",
+"Line4": "avoid",
+"Line4Sec3": "avoid",
+"Line4Sec4": "avoid",
+"Line5": "avoid",
+"MurderontheWARPExpress": "avoid",
+"NocturnalSweeping": "avoid",
+"PitifulEnvy": "avoid",
+"PoisedBreathing": "avoid",
+"SinkingDeluge": "avoid",
+"Textbook": "avoid",
+"TheDuskofAmber": "avoid",
+"TheEvilDefining": "avoid",
+"TheSurrenderedWitnessing": "avoid",
+"TheUnchanging": "avoid",
+"TheUnsevering": "avoid",
+"TimekillingTime": "avoid",
+"TyrannicalPride": "avoid",
+"UnrelentingMight": "avoid",
+"toClaimTheirBonesBokGak": "avoid"
+}
+},
+"search": {
+"1": [
+false,
+""
+],
+"2": [
+false,
+""
+],
+"3": [
+false,
+""
+],
+"4": [
+false,
+""
+],
+"5": [
+false,
+""
+]
+},
+"swaps": {
+"on": [],
+"order": {},
+"n": {},
+"floors": [
+1,
+2,
+3,
+4,
+5
+]
+}
+},
+"mao": {
+"tagline": "NO EGO. NO CHICKEN BREAST.\nIf you're sick of holding down your mouse button playing Rabbit Hole, this team can offer similarly competitive times while being noticeably more comfortable to play~\n\nThe Mao Bolus EGO Gift allows us to use the Mao Branch's powerful coin reuses on Turn 1.\n\nPLEASE ONLY DO THIS FOR YOUR WEEKLY BONUS, NOT FARMING. Full MDH is possible with this team, but the route is a lot slower!",
+"facts": [
+[
+"Difficulty",
+"5H, Hard"
+],
+[
+"Team keyword",
+"Rupture"
+],
+[
+"Graces",
+[
+[
+"grace",
+"Star of the Beginning"
+],
+[
+"grace",
+"Interstellar Travel"
+],
+[
+"grace",
+"Star Shower"
+]
+]
+],
+[
+"Starting gifts",
+[
+[
+"gift",
+"Smoking Gunpowder"
+],
+[
+"gift",
+"Barbed Lasso"
+]
+]
+],
+[
+"Gift search",
+[
+[
+"gift",
+"Heishou Bolus - Mao"
+]
+]
+],
+[
+"Pack search",
+[
+[
+"pack",
+1,
+"Flat-broke gamblers"
+],
+[
+"pack",
+2,
+"Hell's Chicken"
+],
+[
+"pack",
+3,
+"S.E.A."
+],
+[
+"pack",
+4,
+"Hatred and Despair"
+],
+[
+"pack",
+5,
+"Line 2"
+]
+]
+],
+[
+"Avoided packs",
+"34"
+],
+[
+"Market",
+[
+[
+"tagged",
+"Heishou Bolus - Mao",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+]
+]
+],
+[
+"tagged",
+"Talisman Bundle",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"buy",
+1
+],
+[
+"enhance2",
+0
+]
+]
+],
+[
+"tagged",
+"Smoking Gunpowder",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"enhance2",
+0
+]
+]
+],
+[
+"tagged",
+"Thrill",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"fuse",
+0
+],
+[
+"enhance2",
+0
+]
+]
+],
+[
+"tagged",
+"Thunderbranch",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"fuse",
+0
+],
+[
+"enhance2",
+0
+]
+]
+],
+[
+"tagged",
+"Standard-duty Battery",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"fuse",
+0
+]
+]
+],
+[
+"tagged",
+"Trash Crab Brain Wine",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"buy",
+2
+]
+]
+],
+[
+"tagged",
+"Deathseeker",
+[
+[
+"keep_fuse",
+0
+],
+[
+"keep_sell",
+0
+],
+[
+"buy",
+3
+]
+]
+]
+]
+],
+[
+"Skill swaps",
+"Faust, Outis, Ryōshū: Skill 2 to Skill 3 ×2, on floors 3, 4 and 5"
+]
+],
+"needs": [
+[
+"Identities",
+"Bring a 7th ID on MDH so that you're more likely to kill bosses on Turn 1. It'll also help a bit with clearing early floors.",
+[
+[
+"hongyuan_hong_lu",
+"The Lord of Hongyuan Hong Lu",
+"Lv. 1+, UT 2+",
+[
+"Recommended in MDH for his big S3 damage on bosses",
+"S3 cheats out an extra Mao S3; helps with consistency",
+"LONG ANIMATIONS that make fights take longer"
+]
+],
+[
+"mao_outis",
+"Heishou Pack - Mao Branch Outis",
+"Lv. 1+, UT 3+",
+[
+"Great 3/2/4 coinage on Turn 1, easily staggering/one-shotting enemies on early floors",
+"Deathrite [Haste] stacks enough Rupture Count without Dry-to-the-Bone Breast",
+"Gloom S3, which applies the most Rupture with Thunderbranch",
+"The fastest animations out of the 3 Mao IDs"
+]
+],
+[
+"si_adept_meursault",
+"Heishou Pack - Si Branch Adept Meursault",
+"Lv. 1+, UT 1+",
+[
+"Great 2/3/4 coinage",
+"Good Rupture infliction",
+"Great Slash generalist"
+]
+],
+[
+"mao_ryoshu",
+"Heishou Pack - Mao Branch Ryoshu",
+"Lv. 1+, UT 3+",
+[
+"Great 3/2/4 coinage on Turn 1, easily staggering/one-shotting enemies on early floors",
+"Deathrite [Haste] stacks enough Rupture Count without Dry-to-the-Bone Breast"
+]
+],
+[
+"mao_faust",
+"Heishou Pack - Mao Branch Adept Faust",
+"Lv. 1+, UT 3+",
+[
+"Great 3/2/4 coinage on Turn 1, easily staggering/one-shotting enemies on early floors",
+"Deathrite [Haste] stacks enough Rupture Count without Dry-to-the-Bone Breast"
+]
+],
+[
+"drunken_palm_sinclair",
+"Night Drifter of the Drunken Palm Sinclair",
+"Lv. 1+, UT 2+",
+[
+"Combat Passive provides REALLY strong buffs for the entire team",
+"Chance for 4-coin S2!",
+"Amazing Slash generalist"
+]
+],
+[
+"you_adept_heathcliff",
+"Heishou Pack - You Branch Adept Heathcliff",
+"Lv. 1+, UT 1+",
+[
+"Amazing 3/3 coinage to proc Rupture a lot",
+"Great Slash generalist"
+]
+]
+]
+],
+[
+"Substitutes",
+"NOT ORDERED. NOT EXHAUSTIVE. Pick ANY \"Viable Substitute\" from your own IDs!\n- Slash for early floors and Talisman Bundle\n- High coinage to proc Rupture many times\n- Rupture is optional!",
+[
+[
+"you_branch_sinclair",
+"Heishou Pack - You Branch Sinclair",
+"Lv. 1+, UT 1+",
+[
+"Amazing 3/3 coinage to proc Rupture a lot",
+"Great Slash generalist"
+]
+],
+[
+"thumb_nursefather_rodion",
+"The Thumb Nursefather Rodion",
+"Lv. 1+, UT 3+",
+[
+"A perfect example of Rupture infliction being optional!",
+"Insane 4/5/6 coinage on RR2 versus Sign of Roses",
+"Great Slash generalist"
+]
+],
+[
+"thumb_apprentice_heathcliff",
+"The Thumb Apprentice Heathcliff",
+"Lv. 1+, UT 3+",
+[
+"Very high 4/5/5 coinage with Thumb Rodion",
+"Good Slash generalist"
+]
+],
+[
+"si_branch_gregor",
+"Heishou Pack - Si Branch Gregor",
+"Lv. 1+, UT 1+",
+[
+"Great Slash generalist",
+"Good 2/3 coinage",
+"S3 is very convenient for Event Node Skill Checks"
+]
+],
+[
+"devyat_s3_rodion",
+"Devyat' Assoc. North Section 3 Rodion",
+"Lv. 1+, UT 1+",
+[
+"Great Slash generalist",
+"S3 will reuse on a 15/3 stack; very easy to setup!",
+"Great 2/3/4 coinage"
+]
+]
+]
+],
+[
+"E.G.O",
+"Everything listed here is OPTIONAL! The strat STILL WORKS without these egos!\n\nEquip 2+ TS4 Tears of the Tarnished Blood EGOs (Hong Lu, Sinclair, Ishmael) for powerful Synergy buffs for TWA/G IDs!",
+[
+[
+"lasso_faust_ego",
+"Lasso Faust",
+"(OPTIONAL), TS 1+",
+[
+"3 Atk Weight at TS4, which is a great Chicken Killer",
+"Great Rupture infliction!"
+]
+]
+]
+]
+],
+"run": "Hard Mao",
+"order": [
+"Hong Lu",
+"Outis",
+"Meursault",
+"Ryōshū",
+"Faust",
+"Sinclair",
+"Heathcliff"
+],
+"exclude": [
+"Hong Lu",
+"Outis",
+"Meursault",
+"Ryōshū",
+"Faust",
+"Sinclair",
+"Heathcliff"
+],
+"kw": "Rupture",
+"heal": null,
+"s3": false,
+"hard": 1,
+"normal": false,
+"tags": {
+"keep_fuse": [
+"Heishou Bolus - Mao",
+"Talisman Bundle",
+"Smoking Gunpowder",
+"Thrill",
+"Thunderbranch",
+"Standard-duty Battery",
+"Trash Crab Brain Wine",
+"Deathseeker"
+],
+"keep_sell": [
+"Heishou Bolus - Mao",
+"Talisman Bundle",
+"Smoking Gunpowder",
+"Thrill",
+"Thunderbranch",
+"Standard-duty Battery",
+"Trash Crab Brain Wine",
+"Deathseeker"
+],
+"sell": [],
+"buy": [
+"Talisman Bundle",
+"Trash Crab Brain Wine",
+"Deathseeker"
+],
+"fuse": [
+"Thrill",
+"Thunderbranch",
+"Standard-duty Battery"
+],
+"enhance1": [],
+"enhance2": [
+"Talisman Bundle",
+"Smoking Gunpowder",
+"Thrill",
+"Thunderbranch"
+]
+},
+"ftags": {},
+"fsteps": {
+"1": {
+"Fuse gifts": "Off"
+}
+},
+"grace": {
+"Star of the Beginning": 1,
+"Interstellar Travel": 1,
+"Star Shower": 1
+},
+"cards": [
+"Starlight",
+"Cost",
+"Cost + Gift",
+"Gift",
+"Resource"
+],
+"starter": "Smoking Gunpowder",
+"hunt": [
+"Heishou Bolus - Mao"
+],
+"beh": {
+"enkephalin": true,
+"skip": true,
+"winrate": false,
+"wishmaking": false,
+"skip_restshop": false,
+"skip_ego_check": false,
+"skip_ego_fusion": false,
+"skip_ego_enhancing": false,
+"skip_ego_buying": false,
+"skip_sinner_healing": false,
+"swap_max_energy": true
+},
+"buy": {
+"refresh_count": 1,
+"refresh_until_cost": false,
+"buy_ego_fuel": true
+},
+"packs": {
+"1": {
+"FlatbrokeGamblers": "priority",
+"AutomatedFactory": "avoid",
+"TheUnloving": "avoid",
+"FaithErosion": "avoid",
+"TobeCrushed": "avoid"
+},
+"2": {
+"HellsChicken": "priority",
+"AutomatedFactory": "avoid",
+"TheUnloving": "avoid",
+"TobeCrushed": "avoid",
+"EmotionalFlood": "avoid"
+},
+"3": {
+"SEA": "priority",
+"CrawlingAbyss": "avoid",
+"CharmWanderDoubt": "avoid",
+"toClaimTheirBones": "avoid",
+"TheNoonofViolet": "avoid",
+"FullStoppedbyaBullet": "avoid",
+"TreadwheelSloth": "avoid",
+"VainPride": "avoid"
+},
+"4": {
+"HatredandDespair": "priority",
+"TheUnchanging": "avoid",
+"CrawlingAbyss": "avoid",
+"TheEvilDefining": "avoid",
+"CharmWanderDoubt": "avoid",
+"toClaimTheirBones": "avoid",
+"TimekillingTime": "avoid",
+"MurderontheWARPExpress": "avoid",
+"TheNoonofViolet": "avoid",
+"FullStoppedbyaBullet": "avoid",
+"toClaimTheirBonesBokGak": "avoid",
+"TheDuskofAmber": "avoid",
+"TreadwheelSloth": "avoid",
+"VainPride": "avoid",
+"UnrelentingMight": "avoid",
+"SinkingDeluge": "avoid",
+"PoisedBreathing": "avoid"
+},
+"5": {
+"Line2": "priority",
+"TheUnchanging": "avoid",
+"TheEvilDefining": "avoid",
+"TheSurrenderedWitnessing": "avoid",
+"Textbook": "avoid",
+"BladeandArtwork": "avoid",
+"TheUnsevering": "avoid",
+"TimekillingTime": "avoid",
+"MurderontheWARPExpress": "avoid",
+"Line3": "avoid",
+"Line4Sec3": "avoid",
+"Line4Sec4": "avoid",
+"toClaimTheirBonesBokGak": "avoid",
+"NocturnalSweeping": "avoid",
+"Line5": "avoid",
+"TheDuskofAmber": "avoid",
+"InertSloth": "avoid",
+"ExcessiveGluttony": "avoid",
+"TyrannicalPride": "avoid",
+"PitifulEnvy": "avoid",
+"UnrelentingMight": "avoid",
+"SinkingDeluge": "avoid",
+"PoisedBreathing": "avoid"
+}
+},
+"search": {
+"1": [
+true,
+"FlatbrokeGamblers"
+],
+"2": [
+true,
+"HellsChicken"
+],
+"3": [
+true,
+"SEA"
+],
+"4": [
+true,
+"HatredandDespair"
+],
+"5": [
+true,
+"Line2"
+]
+},
+"swaps": {
+"on": [
+"Faust",
+"Outis",
+"Ryōshū"
+],
+"order": {
+"Yi Sang": [
+"1>3",
+"2>3",
+"1>2"
+],
+"Faust": [
+"2>3",
+"1>3",
+"1>2"
+],
+"Don Quixote": [
+"1>3",
+"2>3",
+"1>2"
+],
+"Ryōshū": [
+"2>3",
+"1>3",
+"1>2"
+],
+"Meursault": [
+"1>3",
+"2>3",
+"1>2"
+],
+"Hong Lu": [
+"1>3",
+"2>3",
+"1>2"
+],
+"Heathcliff": [
+"1>3",
+"2>3",
+"1>2"
+],
+"Ishmael": [
+"1>3",
+"2>3",
+"1>2"
+],
+"Rodion": [
+"1>3",
+"2>3",
+"1>2"
+],
+"Sinclair": [
+"1>3",
+"2>3",
+"1>2"
+],
+"Outis": [
+"2>3",
+"1>3",
+"1>2"
+],
+"Gregor": [
+"1>3",
+"2>3",
+"1>2"
+]
+},
+"n": {
+"Yi Sang": {
+"1>3": 0,
+"2>3": 0,
+"1>2": 0
+},
+"Faust": {
+"1>3": 0,
+"2>3": 2,
+"1>2": 0
+},
+"Don Quixote": {
+"1>3": 0,
+"2>3": 0,
+"1>2": 0
+},
+"Ryōshū": {
+"1>3": 0,
+"2>3": 2,
+"1>2": 0
+},
+"Meursault": {
+"1>3": 0,
+"2>3": 0,
+"1>2": 0
+},
+"Hong Lu": {
+"1>3": 0,
+"2>3": 0,
+"1>2": 0
+},
+"Heathcliff": {
+"1>3": 0,
+"2>3": 0,
+"1>2": 0
+},
+"Ishmael": {
+"1>3": 0,
+"2>3": 0,
+"1>2": 0
+},
+"Rodion": {
+"1>3": 0,
+"2>3": 0,
+"1>2": 0
+},
+"Sinclair": {
+"1>3": 0,
+"2>3": 0,
+"1>2": 0
+},
+"Outis": {
+"1>3": 0,
+"2>3": 2,
+"1>2": 0
+},
+"Gregor": {
+"1>3": 0,
+"2>3": 0,
+"1>2": 0
+}
+},
+"floors": [
+3,
+4,
+5
+]
+}
+}
+},
+"log": [],
+"ban": [
+"AutomatedFactory",
+"TheUnloving",
+"FaithErosion",
+"TobeCrushed",
+"TheNoonofViolet",
+"MurderontheWARPExpress",
+"FullStoppedbyaBullet",
+"VainPride",
+"CrawlingAbyss",
+"TimekillingTime",
+"NocturnalSweeping",
+"toClaimTheirBones",
+"TheDuskofAmber",
+"CharmWanderDoubt"
+],
+"hban": [
+"TheNoonofViolet",
+"MurderontheWARPExpress",
+"FullStoppedbyaBullet",
+"TimekillingTime",
+"NocturnalSweeping",
+"Line4",
+"Line4Sec3",
+"Line4Sec4",
+"Line3",
+"toClaimTheirBonesBokGak",
+"TheEvilDefining",
+"SinkingDeluge",
+"PoisedBreathing",
+"InertSloth",
+"EmotionalFlood",
+"CrawlingAbyss",
+"TreadwheelSloth",
+"VainPride",
+"PitifulEnvy",
+"TyrannicalPride",
+"UnrelentingMight",
+"TheUnchanging",
+"ExcessiveGluttony",
+"Line5",
+"TheSurrenderedWitnessing",
+"ImpenetrablePath",
+"TheDuskofAmber",
+"CharmWanderDoubt",
+"Textbook",
+"BladeandArtwork",
+"TheUnsevering"
+],
+"schema": {
+"pass": {
+"lv": null,
+"have": null,
+"need": null
+},
+"week": {
+"have": null,
+"of": 1000,
+"reset": "Wednesday 21:00"
+},
+"runs": [],
+"live": {
+"run": 1,
+"of": 1,
+"s": 1,
+"fights": 0,
+"lost": 0,
+"power": null,
+"need": null,
+"level": null,
+"rolls": null,
+"retries": null,
+"sec": 0,
+"doing": "",
+"team": [
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null,
+null
+],
+"path": []
+}
+},
+"fonts": [],
+"rlog": null,
+"monitors": [],
+"season": "",
+"conn": "",
+"connOk": false,
+"token": false
+}

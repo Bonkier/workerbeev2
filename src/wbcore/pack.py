@@ -61,7 +61,7 @@ _LONG_TRANSITION_DELAY = 2.0
 # the cards then swing for another two seconds. Reads made a moment after the
 # arrows name the right slot, and what one misses the next one sees.
 _ARROWS_WAIT = 4.0
-_ARROWS_SETTLE = 0.3
+_ARROWS_SETTLE = 0.1
 _READ_LIMIT = 1.2
 # When the arrows cannot be used: this long, then until the cards are still.
 _PACK_SETTLE_DELAY = 1.0
@@ -440,11 +440,13 @@ def _read_cards(pool, regions, first=None, only: bool = False) -> dict[str, int]
     cards still swing, until every card is known or `first`, the pack wanted
     most, is among them; a card the keypoints do not name is told by its art.
     One that stays unknown gets one more look with the cards at rest. With
-    `only`, nothing but `first` matters."""
+    `only`, nothing but `first` matters: a second look that names nothing more
+    ends it."""
     packs: dict[str, int] = {}
     unnamed: set[int] = set()
     wants_section = first in _SECTION_BASE or first in _PACK_SECTIONS
     deadline = time.time() + _READ_LIMIT
+    known = -1
     while True:
         unnamed |= _scan_cards(pool, regions, packs, first, at_rest=False)
         unnamed -= set(packs.values())
@@ -456,6 +458,9 @@ def _read_cards(pool, regions, first=None, only: bool = False) -> dict[str, int]
             if not unnamed or (only and not wants_section):
                 return packs
             break
+        if only and not wants_section and len(packs) + len(unnamed) == known:
+            return packs
+        known = len(packs) + len(unnamed)
         if time.time() >= deadline:
             break
         time.sleep(0.05)
@@ -972,7 +977,7 @@ def _floor_screen_back(timeout: float = _SEARCH_CLOSE_WAIT) -> bool:
             return True
         if time.time() >= deadline:
             return False
-        time.sleep(0.2)
+        time.sleep(0.05)
 
 
 def _at_1080p(region):
@@ -1160,17 +1165,21 @@ def _confirm_search_card(hit):
     time.sleep(0.4)
     if not tap_center("packconfirm", tsize=(60, 22), wait=2):
         ops.click_at(_SAIKAI_PACK_CONFIRM)
-    # The starlight prompt drops in and takes Enter.
+    # The starlight prompt drops in and takes Enter once it hangs still.
+    def asked():
+        return ops.find("ConfirmInvert", region=_SEARCH_DIALOG) is not None
+
     deadline = time.time() + _SEARCH_DIALOG_WAIT
-    while time.time() < deadline:
+    while not asked():
         if _already_available():
             return
-        if ops.find("ConfirmInvert", region=_SEARCH_DIALOG) is not None:
-            time.sleep(0.25)
-            break
+        if time.time() >= deadline:
+            ops.press("enter")              # not recognised: answered blind
+            return
         time.sleep(0.05)
-    ops.press("enter")
-    time.sleep(0.2)
+    if not wait_while_condition(asked, lambda: ops.press("enter"),
+                                interval=0.35, timer=2.5):
+        ops.press("enter")
 
 
 def _secure_search_pick(stem, key, hit, tag):
@@ -1369,7 +1378,8 @@ def _set_difficulty(want_hard: bool) -> bool:
         logging.info("Pack: the floor is set to %s; switching it to %s.",
                      _DIFF[shown], _DIFF[want_hard])
         ops.click_at(_PILL_POINT)
-        time.sleep(_PILL_SETTLE)
+        wait_while_condition(lambda: _difficulty_shown() != want_hard,
+                             interval=0.05, timer=_PILL_SETTLE)
     logging.warning("Pack: the difficulty switch still does not read %s.",
                     _DIFF[want_hard])
     return True
@@ -1437,9 +1447,8 @@ def pack() -> bool:
     ops.move_to(_FLOOR_BAR_POINT, tsize=_FLOOR_BAR_SIZE)
     if dealt_again:
         # The switch dealt new cards and the arrows cannot tell the hands
-        # apart.
-        time.sleep(_PACK_SETTLE_DELAY)
-        _wait_cards_still()
+        # apart: the new ones hang in their slots within a second.
+        time.sleep(0.7)
 
     # The arrows beside the cards show how many there are: up to five, and
     # fewer start further right.

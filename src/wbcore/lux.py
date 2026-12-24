@@ -16,6 +16,12 @@ def is_full(shift):
                   shift, count, region, result)
     return result
 
+def _module_to_be_had():
+    """Whether the convert window's Confirm is lit. With too little enkephalin
+    for a module it is grey, beside a Cancel that never is."""
+    face = lambda x: float(np.percentile(screenshot(region=(x - 92, 784, 184, 34)), 80))
+    return face(1144) > 0.8 * face(778)
+
 def check_enkephalin(shift=0):
     # If enkephalin is convertible, click through the convert-to-modules dialog.
     logging.debug("check_enkephalin(shift=%d) running", shift)
@@ -26,12 +32,17 @@ def check_enkephalin(shift=0):
     logging.info("Converting enkephalin to modules")
     try:
         ClickAction((601 - shift, 1004), ver="ConfirmInvert.1").execute(click)
-        win_click(1208, 496)
-        Action("ConfirmInvert.1", ver="connecting").execute(click)
-        connection()
-        time.sleep(0.5)
+        wait_still((700, 440, 520, 380), timer=1, looks=2)
+        if _module_to_be_had():
+            win_click(1208, 496)
+            Action("ConfirmInvert.1", ver="connecting").execute(click)
+            connection()
+            wait_while_condition(_module_to_be_had, interval=0.05, timer=1)
+        else:
+            logging.info("Not enough enkephalin for a module.")
         gui.press("esc")
-        time.sleep(0.5)
+        wait_while_condition(lambda: now.button("ConfirmInvert.1"), interval=0.05, timer=1)
+        time.sleep(0.45)                # the menu takes no click before the window is out
     except RuntimeError as exc:
         # Back out instead of killing the run, with a picture of where the
         # convert stopped.

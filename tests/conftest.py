@@ -22,7 +22,19 @@ for entry in (_REPO_ROOT, _SRC):
     if s not in sys.path:
         sys.path.insert(0, s)
 
+import bridge.bridge
 import pytest
+
+
+class _NoInput:
+    """In place of the input driver: no test moves the mouse or presses a key
+    of the PC it runs on."""
+
+    def __init__(self, *_args, **_kwargs):
+        raise RuntimeError("a test reached the real mouse and keyboard")
+
+
+bridge.bridge.Bridge = _NoInput
 
 
 @pytest.fixture(autouse=True)
@@ -36,15 +48,35 @@ def _season_off():
     seasonal.force("off")
 
 
+def _settings_in(folder, monkeypatch):
+    from gui_v2 import settings
+    monkeypatch.setattr(settings, "_CONFIG_DIR", str(folder))
+    monkeypatch.setattr(settings, "_CONFIG_PATH", str(folder / "v2_ui.json"))
+    monkeypatch.setattr(settings, "_CONFIGS_PATH", str(folder / "v2_configs.json"))
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _nobodys_settings(tmp_path_factory):
+    """For a window that a whole file shares: it is built before the settings
+    of its first test."""
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        _settings_in(tmp_path_factory.mktemp("config"), monkeypatch)
+        yield
+
+
 @pytest.fixture(autouse=True)
 def _own_settings(tmp_path_factory, monkeypatch):
     """Tests start from a fresh install's settings: what this machine has
     saved is neither read nor written."""
-    from gui_v2 import settings
-    folder = tmp_path_factory.mktemp("config")
-    monkeypatch.setattr(settings, "_CONFIG_DIR", str(folder))
-    monkeypatch.setattr(settings, "_CONFIG_PATH", str(folder / "v2_ui.json"))
-    monkeypatch.setattr(settings, "_CONFIGS_PATH", str(folder / "v2_configs.json"))
+    _settings_in(tmp_path_factory.mktemp("config"), monkeypatch)
+
+
+@pytest.fixture(autouse=True)
+def _game_in_front(monkeypatch):
+    """To the bot the game is the front window, whatever stands on the screen
+    of the PC the tests run on."""
+    from wbcore.utils import os_windows_backend, params
+    monkeypatch.setattr(os_windows_backend, "getActiveWindowTitle", lambda: params.LIMBUS_NAME)
 
 
 def destroy(*objects):

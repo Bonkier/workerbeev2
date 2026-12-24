@@ -16,10 +16,11 @@ from datetime import datetime
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QFont, QTextOption
 from PySide6.QtWidgets import (
-    QFileDialog, QHBoxLayout, QLabel, QPlainTextEdit, QVBoxLayout, QWidget,
+    QHBoxLayout, QLabel, QPlainTextEdit, QVBoxLayout, QWidget,
 )
 
 from .dialogs import FramelessDialog
+from .file_windows import save_as
 from .theme import Colors, Fonts, Sizing
 from .widgets import ElidedLabel, GhostButton, PageHeader, Segmented
 
@@ -312,7 +313,7 @@ class LogsPage(QWidget):
             with open(path, "w", encoding="utf-8"):
                 pass
         except OSError as exc:
-            self._view.setPlainText(f"Could not clear log: {exc}")
+            self._view.setPlainText(f"The log couldn't be cleared: {exc}")
             return
         self._view.clear()
         self._last_text = None
@@ -331,7 +332,7 @@ class LogsPage(QWidget):
         if path is None:
             self._path_lbl.setText("no game.log yet")
             self._view.setPlainText(
-                "No logs yet. Entries appear here once a run starts."
+                "Nothing here yet. The log starts with the next run."
             )
             self._last_text = None
             return
@@ -339,7 +340,7 @@ class LogsPage(QWidget):
         try:
             lines = _read_tail(path)
         except OSError as exc:
-            self._view.setPlainText(f"Could not read log: {exc}")
+            self._view.setPlainText(f"The log can't be read: {exc}")
             self._last_text = None
             return
 
@@ -429,7 +430,7 @@ class RunLogDialog(FramelessDialog):
 
     def _show(self, level: str):
         if not self._text:
-            self.view.setPlainText("This run's log could not be read.")
+            self.view.setPlainText("This run's log can't be read.")
             return
         keep = _keep(level)
         shown = [p for p in self._parsed if p.level in keep]
@@ -444,9 +445,8 @@ class RunLogDialog(FramelessDialog):
         self.view.document().setHtml(head + _lines_html(shown[-_MOST_SHOWN:]))
 
     def _save(self):
-        path, _ = QFileDialog.getSaveFileName(
-            self, "Save run log", self._stem + ".log",
-            "Log files (*.log);;Text files (*.txt)")
+        path = save_as(self, "Save run log", self._stem + ".log",
+                       "Log files (*.log);;Text files (*.txt)")
         if not path:
             return
         try:

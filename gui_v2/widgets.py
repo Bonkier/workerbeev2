@@ -2169,7 +2169,9 @@ class FloorPacks(QWidget):
     Selections (floor and Global) survive a swap where the pack still exists.
 
     `state()`        -> {floor: {raw_pack_key: 'priority'|'avoid'}} (per-floor)
-    `global_state()` -> {raw_pack_key: 'priority'|'avoid'}          (Global)."""
+    `global_state()` -> {raw_pack_key: 'priority'|'avoid'}          (Global)
+    Prioritised packs come first in both, in the order they were picked: of
+    two on offer the run takes the earlier one."""
 
     changed = Signal()
     PER_ROW = 6         # tiles to a row, whatever the width
@@ -2183,6 +2185,7 @@ class FloorPacks(QWidget):
         # separately so the per-floor state() stays floor-only.
         self._chips: dict[int, dict[str, PackTile]] = {}
         self._global_chips: dict[str, PackTile] = {}
+        self._order: dict = {}      # floor (None: Global) -> packs as picked
 
         col = QVBoxLayout(self)
         col.setContentsMargins(0, 0, 0, 0)
@@ -2314,7 +2317,8 @@ class FloorPacks(QWidget):
             chip._raw = pack
             if pack in prior_global:
                 chip.set_state(prior_global[pack])
-            chip.state_changed.connect(lambda *_: self.changed.emit())
+            chip.state_changed.connect(
+                lambda _n, _s, raw=pack: self._on_tile(None, raw))
             gflow.addWidget(chip)
             self._global_chips[pack] = chip
         self._stack.addWidget(global_page)
@@ -2334,10 +2338,15 @@ class FloorPacks(QWidget):
                     chip.set_state(prior[floor][pack])
                 elif pack in set(banned_by_floor.get(floor, banned_set)):
                     chip.set_state("avoid")
-                chip.state_changed.connect(lambda *_: self.changed.emit())
+                chip.state_changed.connect(
+                    lambda _n, _s, fl=floor, raw=pack: self._on_tile(fl, raw))
                 flow.addWidget(chip)
                 self._chips[floor][pack] = chip
             self._stack.addWidget(page)
+
+        self._order = {None: self._prioritised(prior_global), **{
+            floor: self._prioritised(prior.get(floor))
+            for floor in self._floor_order}}
 
         # Land on the Global tab.
         self._show_index(0)
@@ -2364,26 +2373,39 @@ class FloorPacks(QWidget):
         self._stack.setCurrentIndex(idx)
         self._stack.updateGeometry()
 
+    @staticmethod
+    def _prioritised(picks) -> list:
+        return [pack for pack, st in (picks or {}).items() if st == "priority"]
+
+    def _picks(self, floor) -> dict:
+        chips = self._global_chips if floor is None else self._chips[floor]
+        out = {pack: "priority" for pack in self._order.get(floor, ())
+               if pack in chips and chips[pack].state() == "priority"}
+        out.update((pack, chip.state()) for pack, chip in chips.items()
+                   if pack not in out and chip.state() != "neutral")
+        return out
+
+    def _on_tile(self, floor, pack: str):
+        """A tile clicked: a pack prioritised now goes behind the others."""
+        picks = self._prioritised(self._picks(floor))
+        self._order[floor] = [k for k in picks if k != pack] + (
+            [pack] if pack in picks else [])
+        self.changed.emit()
+
     def state(self) -> dict:
         # Per-floor picks only; the Global layer is returned by global_state().
-        return {
-            floor: {pack: chip.state()
-                    for pack, chip in chips.items()
-                    if chip.state() != "neutral"}
-            for floor, chips in self._chips.items()
-        }
+        return {floor: self._picks(floor) for floor in self._chips}
 
     def global_state(self) -> dict:
         """The Global layer: {raw_pack_key: 'priority'|'avoid'} for packs the
         user set on the Global tab. Applies to every floor the pack appears
         on, unless a floor tab overrides it."""
-        return {pack: chip.state()
-                for pack, chip in self._global_chips.items()
-                if chip.state() != "neutral"}
+        return self._picks(None)
 
     def reset(self):
         """Every pick back to neutral, floor and Global, so a loaded setup
         starts from nothing rather than over the last one's picks."""
+        self._order = {}
         for chips in [self._global_chips] + list(self._chips.values()):
             for chip in chips.values():
                 if chip.state() != "neutral":
@@ -2410,6 +2432,7 @@ class FloorPacks(QWidget):
             chip = self._global_chips.get(pack)
             if chip is not None and st in ("priority", "avoid", "neutral"):
                 chip.set_state(st)
+        self._order[None] = self._prioritised(saved)
 
     def apply_state(self, saved: dict):
         """Restore selections from a saved state() dict. Floor keys may be
@@ -2428,3 +2451,4 @@ class FloorPacks(QWidget):
                 chip = chips.get(pack)
                 if chip is not None and st in ("priority", "avoid", "neutral"):
                     chip.set_state(st)
+            self._order[floor] = self._prioritised(packs)

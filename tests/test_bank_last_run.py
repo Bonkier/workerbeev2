@@ -61,7 +61,7 @@ class _Game:
             if click and hit and isinstance(ver, str) and not self.shows(ver):
                 raise RuntimeError("Verification failed: %s" % ver)
             return hit
-        return types.SimpleNamespace(button=button)
+        return types.SimpleNamespace(button=button, params={"click": click})
 
 
 @pytest.fixture
