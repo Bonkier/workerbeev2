@@ -84,6 +84,20 @@ def replace_all_settings(data: dict[str, Any]) -> None:
         _log.warning("settings replace failed (%s): %s", _CONFIG_PATH, exc)
 
 
+SCALES = range(50, 201, 5)      # per cent
+
+
+def ui_scale() -> int:
+    """How big everything in the window is drawn; 0 leaves it to the size
+    of the window."""
+    scale = load_section("ui").get("scale")
+    return scale if scale in SCALES else 0
+
+
+def set_ui_scale(scale: int) -> None:
+    save_section("ui", {**load_section("ui"), "scale": scale})
+
+
 # Named configs: a full snapshot of active settings, stored by name. Kept in
 # a separate file so snapshots never nest.
 _CONFIGS_PATH = os.path.join(_CONFIG_DIR, "v2_configs.json")
@@ -132,7 +146,10 @@ def load_config(name: str) -> bool:
         current = load_settings().get("discord")
         if current:
             snap["discord"] = current
+    scale = ui_scale()
     replace_all_settings(snap)
+    if ui_scale() != scale:             # that one belongs to this PC
+        set_ui_scale(scale)
     return True
 
 

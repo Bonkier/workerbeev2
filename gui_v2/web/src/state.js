@@ -12,7 +12,7 @@ const SIN=D.sinners.map(s=>s[0]),EMB=Object.fromEntries(D.sinners),SWAPS=['1>3',
 const INFO={};for(const s of[D.hunt,D.shelf])for(const k in s)for(const t in s[k])for(const g of s[k][t])INFO[g]={k,t:+t};
 const noTags=()=>Object.fromEntries(MODES.map(k=>[k,[]]));
 const freshSwap=()=>({on:false,order:[...SWAPS],n:{'1>3':0,'2>3':0,'1>2':0}});
-function settings(){return{sec:0,checked:0,monitor:0,jolly:false,legacy:false,theme:'WorkerBee Yellow',accent:'#FFD23F',bg:'#161412',text:'#FFF6D8',font:'WorkerBee Pixel',ownfont:'',
+function settings(){return{sec:0,checked:0,monitor:0,jolly:false,legacy:false,theme:'WorkerBee Yellow',accent:'#FFD23F',bg:'#161412',text:'#FFF6D8',font:'WorkerBee Pixel',ownfont:'',scale:0,
  team:'Burn',types:Object.fromEntries(D.aff.map(a=>[a,{order:[...SIN],exclude:SIN.slice(0,7)}])),
  run:'SAIKAI',teams:{SAIKAI:{order:[],exclude:[],kw:'Poise',s3:false},Hollow:{order:[],exclude:['Faust'],kw:'Poise',heal:'Yi Sang'},'Hard Mao':{order:[],exclude:[...D.sheets.mao.exclude],kw:'Rupture'}},
  profile:'Safe',pauses:true,speed:100,dxgi:true,skip_ego:false,good_pc:false,debug:false,gray:false,online:true,anim:true,
@@ -127,7 +127,7 @@ const ACT={
  srun:v=>{S.srun=+v;SEE='sr'+v},
  save:()=>{const n=(S.view==='settings'?S.in.cfg||'':S.in.save||'').trim();if(!n)return;S.plate=n;S.applied=null;S.configs=[...S.configs.filter(c=>c.n!==n),config(n)].sort((a,b)=>a.n.toLowerCase()<b.n.toLowerCase()?-1:1);S.in.save='';SEE=n},
  load:n=>{const c=S.configs.find(c=>c.n===n);if(c){put(c.m);S.plate=n;S.applied=null;S.in.cfg=n;S.open={}}},desc:n=>{S.open={desc:n}},
- del:n=>{S.configs=S.configs.filter(c=>c.n!==n);if(S.plate===n)dirty();S.in.cfg=''},
+ look:k=>{S.look=k},del:n=>{S.configs=S.configs.filter(c=>c.n!==n);if(S.plate===n)dirty();S.in.cfg=''},
  /* Luxcavation, Scheduler */
  luxteam:v=>{const[m,t]=v.split(':');S.lux.mode=m;S.lux[m].team=t},
  task:t=>{S.task.type=t},addtask:()=>{const t=S.task;S.queue.push({type:t.type,runs:t.runs,skip:t.skip,wait:t.wait,cfg:TASKS[t.type][0]==='md'?t.cfg:'',on:true})},
@@ -138,7 +138,7 @@ const ACT={
  swatch:v=>{const[k,c]=v.split(':');S.set[k]=c;S.set.theme='Custom';paint()},
  themereset:()=>{S.set.theme='WorkerBee Yellow';S.set.bg='#161412';S.set.text='#FFF6D8';theme()},
  pick:v=>{const[l,n]=v.split(':'),o=owner()[l],i=o.indexOf(n);if(i>=0)o.splice(i,1);else o.push(n);if(S.view==='settings'&&SETS[S.set.sec][0]!=='Sinners')S.set.teams[S.set.run].set=true},
- bar:v=>{const[p,x]=v.split(':');setPath(p,+x);if(p==='set.speed'&&+x>200)S.open={ask:ASKS.speed}},slow:()=>{S.set.speed=200;S.open={}},grab:k=>{S.open={key:k}},fillfont:()=>{const g=guess();if(g){S.set.ownfont=g;letters()}},
+ rescale:d=>{S.set.scale=clamp(Math.round(scale()*100)+ +d,50,roomy())},bar:v=>{const[p,x]=v.split(':');setPath(p,+x);if(p==='set.speed'&&+x>200)S.open={ask:ASKS.speed}},slow:()=>{S.set.speed=200;S.open={}},grab:k=>{S.open={key:k}},fillfont:()=>{const g=guess();if(g){S.set.ownfont=g;letters()}},
  discord:()=>{const s=S.set;s.discord=!s.discord;s.status=s.discord?'Enabled (not connected)':'Disabled'},
  distest:()=>{S.set.status=!(S.in.token||'').trim()?'Enter a bot token first.':!/^\d+$/.test((S.in.channel||'').trim())?'Enter a valid channel ID first.':'Testing bot...'},dissave:()=>{S.set.status='Saved.'},
  defaults:()=>{const v=S.view;S={...fresh(),view:v};S.set.sec=SETS.findIndex(s=>s[0]==='Application');S.open={};theme()},
@@ -160,6 +160,12 @@ let DRAG=null;
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t){if($('.pop')&&!e.target.closest('.pop')){S.open={};draw()}return}
  if($('.pop')&&!t.closest('.pop')&&!/^(gift|add|huntpick|places) /.test(t.dataset.act)){S.open={};draw();return}
  e.preventDefault();const b=t.closest('[data-key]');HIT=b?b.dataset.key:'';const[a,...r]=t.dataset.act.split(' ');ACT[a](r.join(' '),t);if(!['go','now','floor','sec','teamset','setsec','goto','upnow'].includes(a))draw()});
+/* a bar follows the pointer, also outside the window */
+function slide(x){const s=SLIDE,e=$(`[data-slide^="${s.p}:"]`);if(!e)return;const r=e.getBoundingClientRect(),n=(s.b-s.a)/s.st,v=s.a+s.st*clamp(Math.ceil((x-r.left)/r.width*n-.01),0,n);if(v!==s.v){s.v=v;draw()}}
+document.addEventListener('pointerdown',e=>{const t=e.button?null:e.target.closest('[data-slide]');if(!t)return;const[p,a,b,st]=t.dataset.slide.split(':');SLIDE={p,a:+a,b:+b,st:+st};document.body.setPointerCapture(e.pointerId);slide(e.clientX)});
+document.addEventListener('pointermove',e=>{if(SLIDE)slide(e.clientX)});
+document.addEventListener('pointerup',()=>{if(!SLIDE)return;const{p,v}=SLIDE;SLIDE=null;ACT.bar(p+':'+v);draw()});
+document.addEventListener('pointercancel',()=>{if(SLIDE){SLIDE=null;draw()}});
 /* a right click, or the menu key, opens what a tile has to offer */
 document.addEventListener('contextmenu',e=>{if(e.target.closest('input,pre'))return;e.preventDefault();const t=e.target.closest('[data-ctx]');if(t&&!$('.sheet')){run(t.dataset.ctx,t)}else if($('.pop')&&!e.target.closest('.pop')){S.open={};draw()}});
 document.addEventListener('dragstart',e=>{const t=e.target.closest('[data-drag]');if(t){DRAG=t.dataset.drag;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','x')}});
@@ -176,6 +182,6 @@ function route(){let h=decodeURIComponent(location.hash.slice(1));if(!h){h=BOOT?
  let v=a;const m=a.match(/^md-(floor|tags|shop)s?(\d)?$/);if(m){S.floor=+(m[2]||0);S.sec={tags:'gifts',shop:'shop',floor:'packs'}[m[1]];v='md-floors'}S.view=v;if(v==='overlay')openOver(mod==='schema'&&mod);else if(mod==='run')S.running='schema';if(WIN[v]){S.view=WIN[v][0];S.open=clone(WIN[v][1]);LAST=''}draw()}
 let KEEP='',HIT='',PEN='';
 function draw(){const go=leave(),sc=$$('[data-scroll]').map(e=>[e.dataset.scroll,e.scrollTop]),f=document.activeElement,fi=f&&f.dataset&&f.dataset.in,sel=fi?[f.selectionStart,f.selectionEnd]:null,v=S.view+S.floor+S.sec;
- render();whole();if(v===KEEP)sc.forEach(([k,t])=>{const e=$(`[data-scroll="${k}"]`);if(e)e.scrollTop=t});KEEP=v;if(SEE){const e=$(`[data-cfg="${CSS.escape(SEE)}"]`)||$(`[data-key="${CSS.escape(SEE)}"]`);if(e)e.scrollIntoView({block:'nearest'});SEE=''}
+ render();whole();if(v===KEEP)sc.forEach(([k,t])=>{const e=$(`[data-scroll="${k}"]`);if(e)e.scrollTop=t});KEEP=v;if(SEE){const e=$(`[data-cfg="${CSS.escape(SEE)}"]`)||$(`[data-key="${CSS.escape(SEE)}"]`);if(e)bring(e);SEE=''}
  const i=$('.pop [data-in],.sheet [data-in]')||((PEN||fi)&&$(`main [data-in="${PEN||fi}"]`));PEN='';if(i){i.focus();const n=fi===i.dataset.in&&sel?sel:[i.value.length,i.value.length];try{i.setSelectionRange(...n)}catch(e){}}
  place();trim();setCur($(`[data-key="${CSS.escape(CUR)}"]`)||$('.cur'));if(HIT){const e=$('.cur');if(e&&e.dataset.key===HIT&&moving())e.classList.add('hit');HIT=''}arrive(go);SHOWN=shown()}

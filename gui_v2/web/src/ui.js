@@ -63,6 +63,12 @@ const mdHead=()=>{const adv=S.view!=='md-basic';return `<div class="head"><h1>${
 const place=()=>{const p=$('.pop');if(!p)return;const z=zoom(),a=$(`[data-key="${CSS.escape(AT)}"]`),r=a?a.getBoundingClientRect():{left:innerWidth/2,right:innerWidth/2,top:200},w=p.offsetWidth,h=p.offsetHeight,W=innerWidth/z,room=$('.msg').getBoundingClientRect().top/z-8;let x=r.right/z+10;if(x+w>W-16)x=r.left/z-w-10;if(x<16)x=clamp(r.left/z,16,W-w-16);p.style.left=Math.round(x/2)*2+'px';p.style.top=Math.round(clamp(r.top/z-40,12,Math.max(12,room-h))/2)*2+'px'};
 let AT='';
 const zoom=()=>+getComputedStyle(document.documentElement).zoom||1;
+/* how big everything is drawn, in per cent. By itself the window decides; a scale that was picked gives way
+   where there is no room for it, because a page needs 960 x 600 */
+const roomy=()=>clamp(Math.floor(Math.min(innerWidth/960,innerHeight/600)*20)*5,50,200);
+const scale=()=>{const n=S.set.scale;return over()?1:n?Math.min(n,roomy())/100:innerWidth>=1800&&innerHeight>=1000?1.5:1};
+const scaleTxt=n=>!n?'Normal size, and 150% once the window is big enough.':n>roomy()?`Needs a bigger window. This one has room for ${roomy()}%.`:n===100?'Normal size, however big the window is.':`Everything in the window at ${n}% of its normal size.`;
+const scaleRow=()=>`<div class="line">${[0,50,75,100,125,150,175,200].map(n=>`<span class="pick${S.set.scale===n?' on':''}${n>roomy()?' lock':''}" ${C('sc'+n,scaleTxt(n),n>roomy()?'':'setn set.scale='+n)}>${n?n+'%':'Auto'}</span>`).join('')}</div>`+barRow('set.scale','Exact size',Math.round(scale()*100),50,roomy(),5,`Drag it to any size from 50% to ${roomy()}%. The change shows once it's let go.${roomy()<200?'\nA bigger window has room for more.':''}`,{n:(roomy()-50)/5,l:'rescale -5',r:'rescale 5'});
 const kind=g=>{const i=INFO[g];return i?`${i.k}, tier ${ROM[i.t]}`:''};
 const recipe=g=>(D.tip[g]||[]).join('. ')+(D.tip[g]?'.':'');
 const saidTags=(l,sep=', ')=>l.map(([k,n])=>LABEL[k].replace(', ',' with ').replace('Keep with no','Keep, no')+(ORDERED.includes(k)?' '+n:'')).join(sep);
@@ -76,6 +82,9 @@ const plainTxt=s=>s.toLowerCase().replace(/[\u2018\u2019]/g,"'");
 const catalogue=(all,p,draw1,hint)=>{const l=shelfOf(all,p);return `<div class="cat"><div class="h">${kwTabs(p)}${field('gift',hint,"Type a name to look through all the keywords.")}</div><div class="scroll" data-scroll="cat">${l.map(([t,gs])=>`<div class="tier"><span>Tier ${ROM[t]}</span><div class="gs">${gs.map(draw1).join('')}</div></div>`).join('')||`<p class="none">There's no gift by that name.</p>`}</div></div>`};
 /* the sinners as the cards of the game's team screen: two rows with numbers where the order counts, one row with a sign where it doesn't */
 const faces=(list,l,sign,m,skip=[])=>`<div class="faces${sign?' slim':''}">${SIN.map(n=>{const i=list.indexOf(n),off=skip.includes(n);return `<div class="face${i>=0?' on':''}${off?' lock':''}" ${C(l+n,off?"Faust is the run. She can't be her own backup.":m(n,i),off?'':`pick ${l}:${n}`)}>${pic('face',EMB[n])}${i<0?'':sign?I(sign):`<b>${i+1}</b>`}${sign?'':`<span>${n}</span>`}</div>`}).join('')}</div>`;
-/* as big as both lists fit on the page */
-function fitFaces(){const l=$$('.faces');if(!l.length)return;const p=l[0].closest('.scroll'),z=zoom(),h=e=>e.getBoundingClientRect().height/z,k=[...p.children],q=k[0].getBoundingClientRect().top,rest=(k.at(-1).getBoundingClientRect().bottom-q)/z-l.reduce((a,e)=>a+h(e),0);const w=Math.floor(clamp(Math.min((p.clientWidth-20)/6,(p.clientHeight-rest-16)/2.757),88,144));p.style.setProperty('--fw',w+'px');l.forEach(e=>e.classList.toggle('low',w<125))}
-const barRow=(p,l,v,a,b,step,m,o={})=>row(p,l,`<span class="bar">${Array.from({length:20},(_,i)=>`<i class="${v>a+(b-a)*i/20?'on':''}"${act(`bar ${p}:${Math.round((a+(b-a)*(i+1)/20)/step)*step}`)}></i>`).join('')}</span><span class="pc">${v}${o.u||'%'}</span>`,{html:1,l:`step ${p}:${-step}:${a}:${b}`,r:`step ${p}:${step}:${a}:${b}`,msg:m});
+/* as big as both lists fit on the page; a run without a row of its own leaves the room of one, so its faces are
+   no bigger than those of the other runs */
+function fitFaces(){const l=$$('.faces');if(!l.length)return;const p=l[0].closest('.scroll'),lone=$('.lone~.row',p),z=zoom(),h=e=>e.getBoundingClientRect().height/z,k=[...p.children],q=k[0].getBoundingClientRect().top,rest=(k.at(-1).getBoundingClientRect().bottom-q)/z-l.reduce((a,e)=>a+h(e),0)+(lone?h(lone):0);const w=Math.floor(clamp(Math.min((p.clientWidth-20)/6,(p.clientHeight-rest-16)/2.757),88,144));p.style.setProperty('--fw',w+'px');l.forEach(e=>e.classList.toggle('low',w<125))}
+/* a bar is clicked or dragged, and what it shows is set once it is let go */
+let SLIDE=null;
+function barRow(p,l,v,a,b,step,m,o={}){const n=o.n||20;if(SLIDE&&SLIDE.p===p)v=SLIDE.v;return row(p,l,`<span class="bar" data-slide="${p}:${a}:${b}:${step}">${Array.from({length:n},(_,i)=>`<i class="${v>a+(b-a)*i/n?'on':''}"></i>`).join('')}<b style="left:calc(${(v-a)/(b-a)}*(100% + 2px) - 5px)"></b></span><span class="pc">${v}%</span>`,{html:1,l:`step ${p}:${-step}:${a}:${b}`,r:`step ${p}:${step}:${a}:${b}`,msg:m,...o})}

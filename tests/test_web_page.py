@@ -9,6 +9,7 @@ import re
 import pytest
 from PySide6.QtWidgets import QApplication
 
+from gui_v2.settings import SCALES
 from tools import build_web
 
 _app = QApplication.instance() or QApplication([])
@@ -54,8 +55,47 @@ def test_the_basic_page_keeps_runs_and_configs_apart():
     src = read("src/pages1.js")
     page = src[src.index("function vBasic()"):src.index("const cfgList=")]
     frames = [c.split("$")[0] for c in re.findall(r'class="([^"]*\bbox\b[^"]*)"', page)]
-    assert frames == ["who box", "box", "box cfgs"]
-    assert re.findall(r"<h3>(\w+)</h3>", page) == ["Runs", "Configs"]
+    assert frames == ["box", "who box", "box", "box cfgs"]
+    assert re.findall(r"<h3>([\w ]+)</h3>", page) == ["Custom runs", "Runs", "Configs"]
+
+
+def test_the_scale_goes_as_far_as_the_window_has_room():
+    """The page never has less room than the smallest window gives it."""
+    src, step = read("src/ui.js"), SCALES.step
+    assert (f"clamp(Math.floor(Math.min(innerWidth/960,innerHeight/600)*{100 // step})"
+            f"*{step},{SCALES[0]},{SCALES[-1]})") in src
+    assert "min-width:960px;min-height:600px" in read("src/style.css")
+    with open(os.path.join(build_web.WEB, "..", "web_window.py"), encoding="utf-8") as f:
+        assert "setMinimumSize(960 + 2 * _EDGE, 600 + 2 * _EDGE)" in f.read()
+    sizes = re.search(r"const scaleRow=.*?\[0,([\d,]+)\]", src).group(1)
+    assert {int(n) for n in sizes.split(",")} <= set(SCALES)
+
+
+def test_every_size_rule_asks_for_the_room_of_the_page():
+    """A rule that asked for the window's size would be wrong at any scale
+    but 100%."""
+    css = read("src/style.css")
+    assert "@media" not in css
+    assert not re.findall(r"[\d.]+(?:vh|vw)\b(?!/var\(--z)", css)
+    assert "container-type:size" in css and css.count("@container") > 5
+
+
+def test_the_arrow_keys_bring_a_whole_row_into_view():
+    """A row that the edge of a list cuts is hidden, so a button in it was
+    chosen without being seen."""
+    events, state = read("src/events.js"), read("src/state.js")
+    assert "if(best){bring(best);setCur(best)}" in events
+    assert "if(e)bring(e);SEE=''" in state
+    assert "e.matches(WHOLE)" in events[events.index("const bring="):events.index("function trim()")]
+
+
+def test_a_run_without_a_row_of_its_own_leaves_room_for_one():
+    """Its sinners were drawn bigger than those of the other runs."""
+    src = read("src/pages3.js")
+    teams = src[src.index("['Custom run teams'"):src.index("['Humanized input'")]
+    assert "h||r==='SAIKAI'?'':' lone'" in teams
+    assert teams.count("r==='SAIKAI'?S_(") == teams.count("(h?pickr(") == 1
+    assert "$('.lone~.row',p)" in read("src/ui.js")
 
 
 def test_the_dungeon_pages_carry_their_own_name():

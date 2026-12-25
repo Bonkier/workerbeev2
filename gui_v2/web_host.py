@@ -22,7 +22,8 @@ from . import (
     file_windows, pixel_look, presets, seasonal, stats, themes, web_data,
     web_state,
 )
-from .settings import load_section, load_settings, save_section, save_settings
+from .settings import (SCALES, load_section, load_settings, save_section,
+                       save_settings, set_ui_scale, ui_scale)
 
 _JSON = "Config files (*.json)"
 _VIEWS = {"dashboard": "dashboard", "mirror_dungeon": "md-basic",
@@ -286,6 +287,9 @@ class Pages(QWidget):
         ui = load_section("ui")
         if "legacy" in value and value["legacy"] != (ui.get("skin") == "legacy"):
             save_section("ui", {**ui, "skin": "legacy" if value["legacy"] else "voxel"})
+        scale = value.get("scale")
+        if scale in (0, *SCALES) and scale != ui_scale():
+            set_ui_scale(scale)
         self._sent = {**value}
         self._tell_set()
 
@@ -358,7 +362,8 @@ class Pages(QWidget):
     def _set_part(self) -> dict:
         return {**web_state.settings_to_page(self._set.state(), themes.current_theme()),
                 "jolly": seasonal.is_jollybee(),
-                "legacy": load_section("ui").get("skin") == "legacy"}
+                "legacy": load_section("ui").get("skin") == "legacy",
+                "scale": ui_scale()}
 
     def _tell_set(self):
         """Settings the app keeps differently from what the page sent."""

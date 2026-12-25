@@ -209,13 +209,48 @@ def test_a_loaded_config_brings_its_queue(open_page):
     assert len(back["part"]["queue"]) == 1
 
 
+def test_the_scale_is_saved_and_the_window_left_alone(open_page):
+    asked = []
+    open_page.window_asked.connect(asked.append)
+    open_page.say(("state", [1, "set", {**set_(open_page), "scale": 115}]))
+    assert settings.ui_scale() == 115
+    open_page.say(("state", [2, "set", {**set_(open_page), "skip_ego": True}]))
+    for wrong in (33, 205, -50, "125", None, True):
+        open_page.say(("state", [3, "set", {**set_(open_page), "scale": wrong}]))
+    assert settings.ui_scale() == 115
+    open_page.say(("state", [4, "set", {**set_(open_page), "scale": 0}]))
+    assert settings.ui_scale() == 0 and not asked
+
+
+@pytest.mark.parametrize("saved", ({}, {"ui": {"scale": 75}}))
+def test_the_scale_stays_with_the_pc(open_page, saved):
+    """A config may come from a friend with another display."""
+    settings.save_config("theirs")
+    configs = settings._load_configs()
+    configs["theirs"].pop("ui", None)
+    configs["theirs"].update(saved)
+    settings._save_configs(configs)
+    settings.set_ui_scale(125)
+    back = open_page.say(("act", [1, "load", "theirs"]))
+    assert settings.ui_scale() == 125
+    assert back["part"]["set"].get("scale", 125) == 125
+
+
+def test_a_scale_nobody_offers_counts_as_none():
+    for wrong in ("150", 151, 1000, None, [100]):
+        settings.save_section("ui", {"scale": wrong})
+        assert settings.ui_scale() == 0
+
+
 def test_back_to_a_fresh_install(open_page):
+    settings.set_ui_scale(150)
     settings.save_section("discord", {"channel_id": "1"})
     m = mirror(open_page)
     m["runs"] = 44
     open_page.say(("state", [1, "mirror", m]), ("act", [2, "save", "kept"]))
     back = open_page.say(("act", [3, "defaults", ""]))
     assert back["part"]["mirror"]["runs"] == 1
+    assert settings.ui_scale() == 0
     assert [c["n"] for c in back["s"]["configs"]] == ["kept"]
     assert settings.load_section("discord") == {"channel_id": "1"}
 
