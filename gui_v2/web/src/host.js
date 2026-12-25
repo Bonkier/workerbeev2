@@ -50,7 +50,7 @@ Object.assign(ACT,{start:()=>ask('start',what()),now:()=>ask('now'),stop:()=>ask
  apply:k=>rule('apply',()=>was.apply(k),k),
  save:()=>{const n=named();if(n)rule('save',was.save,n)},load:n=>{if(S.configs.some(c=>c.n===n))rule('load',()=>was.load(n),n)},del:n=>{if(S.configs.some(c=>c.n===n))rule('del',()=>was.del(n),n)},
  cimport:()=>ask('cimport'),cexport:()=>ask('cexport',named()),
- defaults:()=>{S.open={};ask('defaults')},check:()=>{D.conn='Checking...';S.set.checked=0;send('check')},copyrep:()=>{S.set.checked=2;send('copyrep')},debugtool:()=>send('debugtool'),debugdir:()=>send('debugdir'),
+ defaults:()=>{S.open={};ask('defaults')},check:()=>{D.conn='Checking...';S.set.checked=0;send('check')},copyrep:()=>{S.set.checked=2;send('copyrep')},debugtool:()=>send('debugtool'),debugdir:()=>send('debugdir'),logdir:()=>send('logdir'),
  discord:()=>{S.set.discord=!S.set.discord;S.set.status='Press Save and apply to turn it '+(S.set.discord?'on.':'off.')},distest:()=>{S.set.status='Testing bot...';send('distest',bot())},dissave:()=>{ask('dissave',bot());S.in.token=''},
  vtest:()=>send('vtest'),invite:()=>send('invite'),update:()=>ask('update'),
  refresh:()=>send('refresh'),csv:()=>ask('csv'),clearstats:()=>{S.open={};ask('clearstats')},

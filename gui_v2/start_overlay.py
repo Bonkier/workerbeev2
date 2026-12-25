@@ -241,7 +241,7 @@ class StartSheet:
         """The parts of a value that has pictures: [(icons, words), ...], or
         nothing when it is plain text."""
         try:
-            if label == "Team keyword":
+            if label == "Team name":
                 icon = self._icon("keyword", value)
                 return [((icon,), value)] if icon else []
             if label in ("Team", "Team rotation"):

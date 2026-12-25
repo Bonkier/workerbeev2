@@ -149,7 +149,7 @@ def _facts(preset: dict) -> list:
     facts.append(("Difficulty", "%s \u00b7 %s" % (code, detail)))
     _run, team = _team(preset)
     if team.get("keyword"):
-        facts.append(("Team keyword", str(team["keyword"])))
+        facts.append(("Team name", str(team["keyword"])))
     if team.get("heal"):
         facts.append(("Sinner to heal", str(team["heal"])))
     if team.get("s3_only"):

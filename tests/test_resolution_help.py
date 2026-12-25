@@ -4,7 +4,7 @@ shape and what to try, for the shapes people actually turn up with."""
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QPushButton
 
 from gui_v2 import resolution_help as R
 
@@ -118,6 +118,16 @@ def test_the_notice_never_blocks_or_takes_focus():
         assert dlg.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus
     finally:
         dlg.close()
+
+
+def test_the_notice_leads_to_the_debug_tool():
+    asked = []
+    dlg = R.show_resolution_help(None, MESSAGE, [display(1, 1920, 1200, True)],
+                                 open_tool=lambda: asked.append(1))
+    named = {b.text(): b for b in dlg.findChildren(QPushButton) if b.text()}
+    assert {"Run debug tool", "Copy report", "Close"} <= set(named)
+    named["Run debug tool"].click()
+    assert asked == [1] and not dlg.isVisible()
 
 
 def test_a_new_size_replaces_the_notice_already_up():

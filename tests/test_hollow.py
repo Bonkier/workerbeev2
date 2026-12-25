@@ -1438,7 +1438,7 @@ def test_the_start_summary_describes_the_run():
     assert rows["Fallback (miniboss)"] == "Yi Sang, Gregor"      # no Faust
     assert rows["Shop heals"] == ("Gregor on floor 1, Faust on floors 4 and 5 "
                                   "(twice if she's still under 45 SP)")
-    assert rows["Team keyword"] == "Poise"
+    assert rows["Team name"] == "Poise"
     assert rows["Market"].startswith("Enhances Torn Bandolier on floor 1, then heals, then goes for Poise Rock")
     unhealed = _rows(RS.md_summary(dict(md, market_actions={"hollow": ["buy"]})))
     assert unhealed["Shop heals"] == "None"

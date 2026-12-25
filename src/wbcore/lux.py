@@ -620,6 +620,7 @@ def team_setup(teams, index):
     team_idx = [i for i in teams.keys() if i >= 7]
     if index < len(team_idx):
         p.TEAM = [lux_list[team_idx[index] - 7]]
+        p.TEAM_NAME = teams[team_idx[index]].get("name", "")
         p.SELECTED = [list(SINNERS.keys())[i] for i in list(teams[team_idx[index]]["sinners"])]
 
 

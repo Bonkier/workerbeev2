@@ -448,6 +448,19 @@ def lit(img, box):
     return float((p[:, :, 0] - p[:, :, 2]).mean()) > 40
 
 
+def rewards(img):
+    """The middles of the reward cards that can be taken after a Schema's boss, by their bright titles.
+    One that cannot be taken is grey and stands behind the others."""
+    p = img[330:400].astype(int)
+    out = []
+    for x in np.flatnonzero(((p[:, :, 0] > 200) & (p[:, :, 0] - p[:, :, 2] > 60)).any(0)):
+        if out and x - out[-1][1] < 60:
+            out[-1][1] = x
+        else:
+            out.append([x, x])
+    return [int(a + b) // 2 for a, b in out if b - a > 40]
+
+
 def health(img):
     """What is left of both sides in a fight: ((now, full), (now, full)), None for a side that cannot be read.
     The numbers stand higher while there are only up to six fighters."""

@@ -79,6 +79,20 @@ def _game_in_front(monkeypatch):
     monkeypatch.setattr(os_windows_backend, "getActiveWindowTitle", lambda: params.LIMBUS_NAME)
 
 
+@pytest.fixture(autouse=True)
+def _black_screen(monkeypatch):
+    """What the PC the tests run on shows decides nothing: a test that brings
+    no picture of its own sees black."""
+    import numpy as np
+    from wbcore.utils import os_windows_backend
+
+    def black(_file=None, region=None, _all=False):
+        width, height = (region or (0, 0, 1920, 1080))[2:]
+        return np.zeros((int(height), int(width), 3), np.uint8)
+    monkeypatch.setitem(sys.modules, "dxcam", None)
+    monkeypatch.setattr(os_windows_backend, "screenshot_gdi", black)
+
+
 def destroy(*objects):
     """Delete Qt objects now, in the order given, rather than leaving them
     for the garbage collector. A widget tree that is only reachable through

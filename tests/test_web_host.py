@@ -385,6 +385,40 @@ def test_the_log_can_be_emptied(open_page, tmp_path):
     assert back["log"] == {"all": True, "lines": []}
 
 
+@pytest.fixture
+def explorer(monkeypatch):
+    """What would have been opened in Explorer."""
+    from gui_v2 import settings_page
+    asked = []
+    monkeypatch.setattr(settings_page.subprocess, "Popen", asked.append)
+    monkeypatch.setattr(settings_page.os, "startfile", asked.append, raising=False)
+    return asked
+
+
+def test_a_click_on_the_log_opens_its_folder(open_page, tmp_path, explorer):
+    open_page.say(("act", [1, "logdir", ""]))
+    assert explorer == [str(tmp_path)]                      # no run yet, no file
+    path = tmp_path / "game.log"
+    path.write_text("x", encoding="utf-8")
+    open_page.say(("act", [2, "logdir", ""]))
+    assert explorer[1:] == ['explorer.exe /select,"%s"' % path]
+
+
+def test_the_older_window_opens_it_as_well(tmp_path, explorer, monkeypatch):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from gui_v2 import logs_page
+    path = tmp_path / "game.log"
+    path.write_text("24/12/2026 07:01:00 | root | INFO | a:1 | hello\n", encoding="utf-8")
+    monkeypatch.setattr(logs_page, "_candidate_log_paths", lambda: [str(path)])
+    shown = logs_page.LogsPage()
+    shown._reload()
+    assert "Click to open its folder." in shown._path_lbl.toolTip()
+    QTest.mouseClick(shown._path_lbl, Qt.MouseButton.LeftButton)
+    assert explorer == ['explorer.exe /select,"%s"' % path]
+    destroy(shown)
+
+
 def test_a_minimised_window_rests(open_page, page):
     open_page.rest(True)
     open_page.rest(True)

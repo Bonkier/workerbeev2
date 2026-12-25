@@ -550,8 +550,8 @@ ALIASES = {
         "hollow lineup", "saikai settings", "evade squad", "scripted squads",
         "mao settings", "mao squad", "mao lineup", "heishou squad",
     ),
-    "settings:team keyword": (
-        "poise", "rupture", "squad tag", "bind squad", "squad name",
+    "settings:team name": (
+        "team keyword", "poise", "rupture", "squad tag", "bind squad", "squad name",
         "affinity tag", "in game squad", "status", "affinity", "squad label",
         "status effect", "saved squad name", "status type", "affinity name",
     ),

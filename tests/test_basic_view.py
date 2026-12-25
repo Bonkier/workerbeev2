@@ -483,12 +483,12 @@ def test_more_details_opens_the_run_sheet(page, store, monkeypatch):
     assert ryoshu.notes.textFormat() == Qt.TextFormat.RichText
     assert all(not u.art.pixmap().isNull() for u in dlg.units)
     assert [p.label.text() for p in dlg.facts] == [
-        "DIFFICULTY", "TEAM KEYWORD", "SKILL 3 ONLY", "GRACES", "STARTING GIFTS",
+        "DIFFICULTY", "TEAM NAME", "SKILL 3 ONLY", "GRACES", "STARTING GIFTS",
         "GIFT SEARCH", "PACK SEARCH", "AVOIDED PACKS", "MARKET"]
     values = {p.label.text(): p.value.text() for p in dlg.facts if p.value is not None}
     chips = {p.label.text(): p.chips for p in dlg.facts if p.value is None}
     assert values["DIFFICULTY"] == "3N2H \u00b7 Hard from floor 4"
-    assert values["TEAM KEYWORD"] == "Poise" and values["PACK SEARCH"] == "Off"
+    assert values["TEAM NAME"] == "Poise" and values["PACK SEARCH"] == "Off"
     assert values["AVOIDED PACKS"] == "33"
     assert sorted(chips) == ["GIFT SEARCH", "GRACES", "MARKET", "STARTING GIFTS"]
     # Stone Tomb is the pick; Star Shower adds the other of the first two.

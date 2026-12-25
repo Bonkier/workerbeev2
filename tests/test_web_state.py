@@ -117,7 +117,8 @@ def shuffled(md, seed):
     page["loop"], page["runs"] = r.random() < .2, r.randint(1, 99)
     page["teams"] = [
         {"name": f"t{i}", "kw": r.sample(["Burn", "Bleed", "Gluttony", "Slash"],
-                                         r.randint(1, 2))}
+                                         r.randint(1, 2)),
+         "as": r.choice(["", "", "The Index", "Mirror Dun."])}
         for i in range(r.randint(1, 4))]
     return page, was
 

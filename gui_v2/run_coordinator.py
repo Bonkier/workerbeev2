@@ -904,7 +904,7 @@ class RunCoordinator(QObject):
             # Advice, not a failure: no Discord "stuck" ping, and it must
             # not take focus from the game. A modal box did; the bot
             # paused on the focus loss, and resuming raised it again.
-            show_resolution_help(self._ui, msg)
+            show_resolution_help(self._ui, msg, open_tool=self.debug_tool)
             return
         title = str(msg).split(": ", 1)[0]
         if title in ("Schemacraft", "Scheduler"):

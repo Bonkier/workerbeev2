@@ -15,10 +15,12 @@ _PIPELINE_CACHE = None
 
 
 def _pipeline():
-    """Lazily build the pipeline bound to live globals."""
+    """The pipeline bound to live globals: built on first use, and again once
+    the game's window has moved or changed size."""
     global _PIPELINE_CACHE
-    if _PIPELINE_CACHE is not None:
-        return _PIPELINE_CACHE
+    was, at = _PIPELINE_CACHE, getattr(p, "WINDOW", None)
+    if was is not None and was.at == at:
+        return was
 
     from types import SimpleNamespace
     from ..callsite import build_call_sites
@@ -29,15 +31,15 @@ def _pipeline():
     from ..verifier import Verifier
     from ..vision import Finder, TemplateLoader
 
-    if not getattr(p, "WINDOW", None):
+    if not at:
         raise RuntimeError(
             "Pipeline shim: params.WINDOW is unset. "
             "Call gui.set_window() before using LocateRGB/Locate*/win_*."
         )
 
-    window = WindowGeometry(*p.WINDOW)
+    window = WindowGeometry(*at)
     adapter = BackendAdapter(gui)
-    loader = TemplateLoader()
+    loader = was.loader if was is not None else TemplateLoader()
 
     def _finder(mode):
         return Finder(
@@ -56,7 +58,7 @@ def _pipeline():
     bundle_rgb = build_call_sites(finder_rgb, mouse, verifier_rgb)
 
     _PIPELINE_CACHE = SimpleNamespace(
-        window=window, adapter=adapter, loader=loader,
+        at=at, window=window, adapter=adapter, loader=loader,
         finder_rgb=finder_rgb, finder_gray=finder_gray, finder_edges=finder_edges,
         mouse=mouse,
         verifier_rgb=verifier_rgb, verifier_gray=verifier_gray, verifier_edges=verifier_edges,
@@ -66,7 +68,7 @@ def _pipeline():
 
 
 def _reset_pipeline_cache():
-    """Drop the cached pipeline. Used by tests and after p.WINDOW rediscovery."""
+    """Drop the cached pipeline. Used by tests."""
     global _PIPELINE_CACHE
     _PIPELINE_CACHE = None
 

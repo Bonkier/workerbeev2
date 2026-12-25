@@ -665,6 +665,10 @@ class Pages(QWidget):
         from .settings_page import open_debug_folder
         open_debug_folder()
 
+    def _do_logdir(self, _x):
+        from .settings_page import show_file
+        show_file(web_data.log_path())
+
     def _do_copyrep(self, _x):
         from .lghub_help import copy_report
         if self._set._lghub_report:

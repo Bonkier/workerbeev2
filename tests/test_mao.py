@@ -850,7 +850,7 @@ def test_the_users_own_picks_reach_the_run():
     swaps = RC.swap_seed("mao")
     md = dict(_MD, starter_gift="Barbed Lasso", hard_from_floor=3, grace={"Star Shower": 2},
               behaviour={"swap_max_energy": True, "winrate": True},
-              mao_order=["Outis", "Faust"], mao_exclude=["Outis", "Nobody"], mao_status="Slash",
+              mao_order=["Outis", "Faust"], mao_exclude=["Outis", "Nobody"], mao_status="Burn",
               skill_replace=swaps, market_gifts_mao={"buy": [TALISMAN], "enhance2": [TALISMAN]},
               packs={"3": {"SEA": "priority", "VainPride": "avoid"}},
               pack_search_cfg={"floors": {"2": {"enabled": False, "pack": "Hell's Chicken"},
@@ -867,7 +867,7 @@ def test_the_users_own_picks_reach_the_run():
     team = teams[0]
     assert team["sinners"][:2] == [RC._SINNER_INDEX["Outis"], RC._SINNER_INDEX["Faust"]]
     assert team["swap_exclude"] == [RC._SINNER_INDEX["Outis"]]
-    assert team["affinity"] == [RC._STATUS_INDEX["Slash"]]
+    assert team["affinity"] == [RC._STATUS_INDEX["Burn"]]
 
 
 def test_a_cleared_market_slot_is_the_sheets_plan_again():
@@ -884,7 +884,7 @@ def test_the_start_summary_says_what_the_run_will_do():
         gift_search=["Heishou Bolus - Mao"])))
     assert rows["Difficulty"] == "Hard on every floor"
     assert rows["Graces"].startswith("Star of the Beginning, Interstellar Travel, Star Shower")
-    assert rows["Team keyword"] == "Rupture"
+    assert rows["Team name"] == "Rupture"
     assert rows["Fights"].startswith("Skills get chained one by one on floors 1 to 3")
     assert "Lasso" in rows["Fights"]
     market = rows["Market"]
@@ -941,7 +941,7 @@ def test_the_run_sheet_shows_the_skill_swaps(page):  # noqa: F811
     from gui_v2.preset_details import _facts
     facts = dict(_facts(P.get("mao")))
     assert facts["Skill swaps"] == "Faust, Outis, Ryōshū: Skill 2 to Skill 3 x2, on floors 3, 4 and 5"
-    assert facts["Team keyword"] == "Rupture" and facts["Difficulty"].startswith("5H")
+    assert facts["Team name"] == "Rupture" and facts["Difficulty"].startswith("5H")
     assert [name for _k, name in facts["Starting gifts"]] == [POWDER, "Barbed Lasso"]
     assert "Skill swaps" not in dict(_facts(P.get("hollow")))
 

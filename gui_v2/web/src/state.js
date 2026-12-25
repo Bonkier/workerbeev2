@@ -22,11 +22,11 @@ function mirror(){return{plate:'Custom',applied:null,hf:1,custom:false,script:'S
  beh:Object.fromEntries(D.behaviour.flatMap(g=>g[1].map(r=>[r[0],r[2]]))),buy:Object.fromEntries(D.buying.map(r=>[r[0],r[2]])),
  steps:Object.fromEntries(D.steps.map(r=>[r[0],r[1]])),fsteps:{1:{},2:{},3:{},4:{},5:{}},swapF:{1:true,2:true,3:true,4:true,5:true},forfeit:{},
  order:[...D.order],packs:{0:{},...Object.fromEntries(F5.map(f=>[f,avoids(f,1)]))},search:{1:{},2:{},3:{},4:{},5:{}},tags:clone(D.tags),ftags:{1:noTags(),2:noTags(),3:noTags(),4:noTags(),5:noTags()},
- sw:Object.fromEntries(SIN.map(n=>[n,freshSwap()])),swapSinner:'Yi Sang',teams:D.teams.map(t=>({...t})),
+ sw:Object.fromEntries(SIN.map(n=>[n,freshSwap()])),swapSinner:'Yi Sang',teams:D.teams.map(t=>({...t,as:''})),
  grace:{...D.grace0},cards:D.cards.map(c=>c[0]),starter:null,hunt:[]}}
 function fresh(){return{view:'dashboard',floor:0,sec:'packs',runs:1,loop:false,...mirror(),
  mode:null,tagKw:'Rupture',huntKw:'Burn',run:0,srun:0,open:{},in:{},configs:[],running:false,
- lux:{mode:'EXP',EXP:{runs:1,at:6,team:'Slash'},Thread:{runs:1,at:40,team:'Slash'}},schema:{runs:1,loop:false,week:true,until:'',upto:5,retries:2,route:'Normal'},queue:[],task:{type:'Mirror Dungeon',runs:1,skip:false,wait:300,cfg:''},
+ lux:{mode:'EXP',EXP:{runs:1,at:6,team:'Slash',name:''},Thread:{runs:1,at:40,team:'Slash',name:''}},schema:{runs:1,loop:false,week:true,until:'',upto:5,retries:2,route:'Normal'},queue:[],task:{type:'Mirror Dungeon',runs:1,skip:false,wait:300,cfg:''},
  help:0,level:'DEBUG',cleared:false,set:settings()}}
 let S=fresh();
 /* reading it */
@@ -53,12 +53,15 @@ const swapFloors=()=>{const l=F5.filter(f=>S.swapF[f]);return l.length===5?'Skil
 const graceCost=g=>g.c*(S.grace[g.k]||0),starlight=()=>D.graces.reduce((n,g)=>n+graceCost(g),0);
 const starters=()=>{if(!S.starter)return[];const l=Object.values(D.starters).find(l=>l.includes(S.starter)),r=[l.indexOf(S.starter)];if(S.grace['Star Shower'])r.push([0,1].find(i=>!r.includes(i)));if(S.grace['Perfected Possibility'])r.push([2,0,1].find(i=>!r.includes(i)));return r.map(i=>l[i])};
 const runName={hollow:'Hollow',saikai:'SAIKAI',mao:'Hard Mao'};
+/* a team of the rotation goes by its first keyword in the game, unless it has a name of its own there */
+const KEYS=D.aff.slice(0,10),called=t=>t.as||t.kw.find(k=>KEYS.includes(k))||'';
+const ownName=p=>p==='team'?called({kw:S.open.team.kw}):p.startsWith('lux')?S.lux[p.split('.')[1]].team:'';
 /* a config holds everything that is set, the look of the window aside */
 const held=()=>clone({...Object.fromEntries([...Object.keys(mirror()),'runs','loop'].map(k=>[k,S[k]])),own:{teams:S.set.teams,run:S.set.run,speed:S.set.speed,profile:S.set.profile}});
 const put=m=>{const{own,...r}=clone(m);Object.assign(S,r);Object.assign(S.set,own)};
 /* looks at a config through the pages' own eyes, then puts back what was there */
 const as=(m,f)=>{const was=held();put(m);const r=f();put(was);return r};
-const config=n=>{const r=scripted(),t=S.teams.map(t=>t.name);return{n,m:held(),k:r?S.set.teams[r].kw:S.teams.length?S.teams[0].kw[0]:'',t:`${r?`${r} run, ${S.set.teams[r].kw} team`:t.length?words(t)+(t.length>1?' teams':' team'):'no team'}, ${code(S.hf)}, ${S.loop?'looped':plural(S.runs,'run')}`}};
+const config=n=>{const r=scripted(),t=S.teams.map(t=>t.name);return{n,m:held(),k:r?[S.set.teams[r].kw,r==='Hard Mao'?'Rupture':'Poise'].find(k=>D.aff.includes(k)):S.teams.length?S.teams[0].kw[0]:'',t:`${r?`${r} run, ${S.set.teams[r].kw} team`:t.length?words(t)+(t.length>1?' teams':' team'):'no team'}, ${code(S.hf)}, ${S.loop?'looped':plural(S.runs,'run')}`}};
 let SEE='';
 function dirty(){S.plate='Custom';S.applied=null}
 function getPath(p){return p.split('.').reduce((o,k)=>o&&o[k],S)}
@@ -109,13 +112,16 @@ const ACT={
  glev:l=>{const on=D.graces.filter(g=>S.grace[g.k]),same=on.length&&on.every(g=>S.grace[g.k]===+l);on.forEach(g=>S.grace[g.k]=same?1:+l);dirty()},
  starter:g=>{S.starter=S.starter===g?null:g;dirty()},
  /* teams of the rotation */
- team:i=>{const t=i===''?{name:'',kw:[]}:S.teams[+i];S.open={team:{i:i===''?-1:+i,kw:[...t.kw]}};S.in.team=t.name},
+ team:i=>{const t=i===''?{name:'',kw:[],as:''}:S.teams[+i];S.open={team:{i:i===''?-1:+i,kw:[...t.kw],as:t.as||''}};S.in.team=t.name},
  teamkw:k=>{const l=S.open.team.kw,i=l.indexOf(k);if(i>=0)l.splice(i,1);else if(l.length<2)l.push(k)},
- teamok:()=>{const t=S.open.team;if(!t.kw.length)return;const x={name:(S.in.team||'').trim()||t.kw[0],kw:[...t.kw]};if(t.i<0)S.teams.push(x);else S.teams[t.i]=x;S.open={};dirty()},
+ teamok:()=>{const t=S.open.team;if(!t.kw.length)return;const x={name:(S.in.team||'').trim()||t.kw[0],kw:[...t.kw],as:t.as===called({kw:t.kw})?'':t.as};if(t.i<0)S.teams.push(x);else S.teams[t.i]=x;S.open={};dirty()},
  teamx:i=>{S.teams.splice(+i,1);dirty()},
+ /* what a team is called in the game: opened from the page or out of the team's own sheet, and back there */
+ names:p=>{S.open=p==='team'?{...S.open,names:p}:{names:p}},
+ named:n=>{const o=S.open,p=o.names;if(n===ownName(p))n='';if(p==='team'){o.team.as=n;delete o.names;return}setPath(p,n);touched(p);S.open={}},
  /* sheets */
- close:(x,t)=>{if(S.open.ask===ASKS.speed&&t&&t.dataset.key==='shut')S.set.speed=200;S.open={}},find:()=>{S.open={find:true};S.in.find=''},details:i=>{S.open={det:+i}},runlog:i=>{S.open={log:+i}},preset:k=>{S.open={pre:k}},
- apply:k=>{apply(k);S.open={ask:{t:'Config applied!',p:['Go to custom run settings? There you set the sinner order, which sinners are not swapped for starlight, the keyword your team is under, and others.','Default settings will be applied if you continue anyway.'],yes:['Go to custom run settings','teamset '+D.sheets[k].run],no:'Continue anyway'}}},
+ close:(x,t)=>{if(S.open.names==='team'){delete S.open.names;return}if(S.open.ask===ASKS.speed&&t&&t.dataset.key==='shut')S.set.speed=200;S.open={}},find:()=>{S.open={find:true};S.in.find=''},details:i=>{S.open={det:+i}},runlog:i=>{S.open={log:+i}},preset:k=>{S.open={pre:k}},
+ apply:k=>{apply(k);S.open={ask:{t:'Config applied!',p:['Go to custom run settings? There you set the sinner order, which sinners are not swapped for starlight, what the team is called in the game, and others.','Default settings will be applied if you continue anyway.'],yes:['Go to custom run settings','teamset '+D.sheets[k].run],no:'Continue anyway'}}},
  teamset:r=>{S.open={};S.set.run=r;S.set.sec=SETS.findIndex(s=>s[0]==='Custom run teams');go('settings')},
  ask:k=>{S.open={ask:ASKS[k]}},
  srun:v=>{S.srun=+v;SEE='sr'+v},

@@ -1,6 +1,8 @@
 from .utils.utils import *
 from .event import event
 from .utils import params as p
+from . import team_names
+from functools import lru_cache
 from itertools import product
 
 
@@ -182,14 +184,51 @@ def find_skill3(background, known_rgb, threshold=40, min_pixels=10, max_pixels=1
 
     return filtered
 
+@lru_cache(maxsize=None)
+def _name_pictures(kind):
+    return {name: cv2.imread(PTH[f"{team_names.key(name)}_{kind}"], cv2.IMREAD_GRAYSCALE)
+            for name in team_names.NAMES}
+
+
+def _says(name, kind, region):
+    """Whether this part of the screen says `name` and nothing that fits its
+    place better: SHI is found in SLASH too, and N Corp. looks like H Corp."""
+    strip = cv2.cvtColor(screenshot(region=region), cv2.COLOR_BGR2GRAY)
+    if strip.shape[1] != region[2]:
+        strip = cv2.resize(strip, region[2:], interpolation=cv2.INTER_CUBIC)
+    fits = {}
+    for other, picture in _name_pictures(kind).items():
+        found = cv2.matchTemplate(strip, picture, cv2.TM_CCOEFF_NORMED)
+        _, score, _, (x, _) = cv2.minMaxLoc(found)
+        fits[other] = score, x, x + picture.shape[1]
+    own, left, right = fits.pop(name)
+    return not any(score > own and min(right, end) - max(left, x) > min(right - left, end - x) / 2
+                   for score, x, end in fits.values())
+
+
+def _team_is_set(name):
+    """Whether the headline above the squad says `name`."""
+    return LocateGray.check(
+        PTH[f"{team_names.key(name)}_current"], region=REG["current_team"], conf=0.92,
+        method=cv2.TM_SQDIFF_NORMED, wait=False) and _says(name, "current", REG["current_team"])
+
+
+def _team_tiles(name):
+    """Where the list shows teams called `name`, from the top."""
+    left, _, width, _ = REG["teams"]
+    tiles = LocateGray.locate_all(PTH[f"{team_names.key(name)}_team"], region=REG["teams"],
+                                  threshold=15, conf=0.85)
+    return sorted((gui.center(tile) for tile in tiles
+                   if _says(name, "team", (left, tile[1] + tile[3] // 2 - 16, width, 32))),
+                  key=lambda at: at[1])
+
+
 def select_team():
-    # Team-select status = the run's primary affinity. SAIKAI exposes this
-    # as a user override (defaults stay Poise/Rupture via p.TEAM[0]).
-    affinity = p.TEAM[0].lower()
+    """Pick the run's team by its name in the game, its keyword unless the
+    settings say otherwise."""
+    name = p.TEAM_NAME or p.TEAM[0].capitalize()
     idx = p.NAME_ORDER
-    current = lambda: not p.DUPLICATES and LocateGray.check(
-        PTH[f"{affinity}_current"], region=REG["current_team"], conf=0.92,
-        method=cv2.TM_SQDIFF_NORMED, wait=False)
+    current = lambda: not p.DUPLICATES and _team_is_set(name)
     if wait_while_condition(lambda: not current(), interval=0.1, timer=1):
         return
 
@@ -203,8 +242,7 @@ def select_team():
     wait_still(REG["teams"], timer=1, looks=2)
 
     for i in range(7):
-        coords = [gui.center(box) for box in LocateGray.locate_all(PTH[f"{affinity}_team"], region=REG["teams"], threshold=15, conf=0.85)]
-        coords.sort(key=lambda coord: coord[1])
+        coords = _team_tiles(name)
 
         if len(coords) > idx:
             win_click(coords[idx])
@@ -214,9 +252,9 @@ def select_team():
             gui.scroll(-10)
             time.sleep(0.3)
     else:
-        logging.info("Team selecton failed!")
+        logging.warning(f'No team called "{name}" in the list, so the one that is set plays.')
         return
-    logging.info(f"Selected {p.TEAM[0]}")
+    logging.info(f"Selected {name}")
     wait_while_condition(lambda: not current(), interval=0.05, timer=0.8)
     wait_still((330, 210, 1250, 610), timer=1, looks=2)
 

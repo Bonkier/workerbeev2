@@ -583,7 +583,9 @@ def set_window():
     left += (client_width - target_width) // 2
     top += (client_height - target_height) // 2
 
-    p.WINDOW = (left, top, target_width, target_height)
+    if p.WINDOW != (left, top, target_width, target_height):
+        p.WINDOW = (left, top, target_width, target_height)
+        logging.info("Game window: %d x %d at (%d, %d).", target_width, target_height, left, top)
     p.SCREEN = get_virtual_screen_bounds()
     check_window()
 

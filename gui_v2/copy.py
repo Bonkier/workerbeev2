@@ -10,7 +10,7 @@ MD_PRESET_APPLIED_TEXT = (
     "Go to custom run settings? You can:\n\n"
     "\u2022 Set sinner order\n"
     "\u2022 Set what sinners to not swap for starlight\n"
-    "\u2022 What keyword you have set the team under\n"
+    "\u2022 What the team is called in the game\n"
     "\u2022 Others\n\n"
     "Default settings will be applied if you continue anyway.\n"
     "Do you wish to continue anyway?"

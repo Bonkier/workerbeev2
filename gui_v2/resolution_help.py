@@ -254,10 +254,13 @@ _TAIL = ("Tried all of these and it still shows? Press Copy report and "
 class ResolutionHelpDialog(SheetDialog):
     """What the window is, why that is wrong, and the fixes to try."""
 
-    def __init__(self, report: dict, parent: QWidget | None = None):
+    def __init__(self, report: dict, parent: QWidget | None = None,
+                 open_tool=None):
         super().__init__("The game's window isn't 16:9", parent)
-        self._report = report
+        self._report, self._open_tool = report, open_tool
         found = findings(report)
+        if open_tool:
+            found["detail"] += " The debug tool can give it the right size."
         shown = (
             [dict(found, title=_no_break(found["title"]),
                   detail=_no_break(found["detail"]),
@@ -265,9 +268,10 @@ class ResolutionHelpDialog(SheetDialog):
             [(label, _no_break(value), ok)
              for label, value, ok in checks(report)])
         if self._look:
-            self._copy, _ = self._build_sheet(
-                "", _TAIL, ("Copy report", self._on_copy, False),
-                ("OK", self.accept, True))
+            tool = [("Run debug tool", self._on_tool, True)] if open_tool else []
+            self._copy = self._build_sheet(
+                "", _TAIL, *tool, ("Copy report", self._on_copy, False),
+                ("Close", self.accept, not open_tool))[len(tool)]
             self._copy.hold("Copied")
             self._sheet.set_findings(*shown)
             self._fit_sheet()
@@ -288,10 +292,14 @@ class ResolutionHelpDialog(SheetDialog):
         self._copy = GhostButton("Copy report", self)
         self._copy.clicked.connect(self._on_copy)
         row.addWidget(self._copy)
+        close = (GhostButton if open_tool else PrimaryButton)("Close", self)
+        close.clicked.connect(self.accept)
+        if open_tool:
+            row.addWidget(close)
+            close = PrimaryButton("Run debug tool", self)
+            close.clicked.connect(self._on_tool)
         row.addStretch(1)
-        ok = PrimaryButton("OK", self)
-        ok.clicked.connect(self.accept)
-        row.addWidget(ok)
+        row.addWidget(close)
         col.addLayout(row)
 
     def showEvent(self, event):
@@ -304,6 +312,10 @@ class ResolutionHelpDialog(SheetDialog):
         if height > 0:
             self.resize(self.width(), height)
 
+    def _on_tool(self):
+        self.accept()
+        self._open_tool()
+
     def _on_copy(self):
         QGuiApplication.clipboard().setText(format_report(self._report))
         self._copy.setText("Copied")
@@ -311,7 +323,7 @@ class ResolutionHelpDialog(SheetDialog):
                           lambda: self._copy.setText("Copy report"))
 
 
-def show_resolution_help(parent, message: str, displays=None):
+def show_resolution_help(parent, message: str, displays=None, open_tool=None):
     """Raise the notice for a run's size warning. It never blocks and never
     takes focus: the bot may be driving the game, and a focus change pauses
     the run. Text that carries no size falls back to the plain advisory."""
@@ -328,7 +340,7 @@ def show_resolution_help(parent, message: str, displays=None):
             _open.close()
         except RuntimeError:
             pass                    # already deleted
-    dlg = ResolutionHelpDialog(report, parent)
+    dlg = ResolutionHelpDialog(report, parent, open_tool)
     dlg.setModal(False)
     dlg.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
     dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)

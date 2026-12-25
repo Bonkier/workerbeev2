@@ -1210,6 +1210,7 @@ def set_team(team, teams, keywordless):
     else: team_list = TEAMS
 
     p.TEAM = [list(team_list.keys())[aff] for aff in list(teams[team]["affinity"])]
+    p.TEAM_NAME = teams[team].get("name", "")
     p.NAME_ORDER = teams[team]["affinity_idx"]
     p.DUPLICATES = teams[team]["duplicates"]
     p.GIFTS = [team_list[keyword] for keyword in p.TEAM]

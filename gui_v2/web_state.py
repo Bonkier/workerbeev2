@@ -155,8 +155,8 @@ def mirror_to_page(md: dict) -> dict:
                    "n": {k: int(swaps["repeats"][n].get(k) or 0) for k in
                          ("1>3", "2>3", "1>2")}}
                for n, order in swaps["order"].items()},
-        "teams": [{"name": t["name"], "kw": [_kw(a) for a in t.get("affinities") or ()]}
-                  for t in md["teams"]],
+        "teams": [{"name": t["name"], "kw": [_kw(a) for a in t.get("affinities") or ()],
+                   "as": t.get("ingame") or ""} for t in md["teams"]],
         "grace": {n: int(v) for n, v in md["grace"].items()},
         "cards": list(md["card"]),
         "starter": md.get("starter_gift") or None,
@@ -186,7 +186,8 @@ def page_to_mirror(page: dict, old: dict) -> dict:
         for k, name in _CONTROLS.items()}
 
     tags = _tags(page["tags"])
-    md["teams"] = [{"name": t["name"], "affinities": [_kw_back(k) for k in t["kw"]]}
+    md["teams"] = [{"name": t["name"], "affinities": [_kw_back(k) for k in t["kw"]],
+                    **({"ingame": t["as"]} if t.get("as") else {})}
                    for t in page["teams"]]
     if slot == "normal":
         md["market_gifts"] = own_tags(tags, old["teams"])
@@ -400,18 +401,18 @@ def page_to_theme(page: dict) -> dict:
 def lux_to_page(lux: dict) -> dict:
     return {"mode": lux["mode"],
             "EXP": {"runs": int(lux["exp_runs"]), "at": int(lux["exp_stage"]),
-                    "team": lux["exp_team"]},
+                    "team": lux["exp_team"], "name": lux["exp_name"]},
             "Thread": {"runs": int(lux["thd_runs"]), "at": int(lux["thd_diff"]),
-                       "team": lux["thd_team"]}}
+                       "team": lux["thd_team"], "name": lux["thd_name"]}}
 
 
 def page_to_lux(page: dict, old: dict) -> dict:
     exp, thread = page["EXP"], page["Thread"]
     return {**old, "mode": page["mode"],
             "exp_runs": int(exp["runs"]), "exp_stage": str(exp["at"]),
-            "exp_team": exp["team"],
+            "exp_team": exp["team"], "exp_name": exp.get("name") or "",
             "thd_runs": int(thread["runs"]), "thd_diff": str(thread["at"]),
-            "thd_team": thread["team"]}
+            "thd_team": thread["team"], "thd_name": thread.get("name") or ""}
 
 
 def _seconds(text) -> int:
@@ -473,6 +474,7 @@ def tidy_mirror(page: dict) -> dict:
     out["ftags"] = {f: _tags(_floor(page["ftags"], f)) for f in FLOORS}
     out["grace"] = {n: int(v or 0) for n, v in page["grace"].items()}
     out["starter"] = page.get("starter") or None
+    out["teams"] = [{**t, "as": t.get("as") or ""} for t in page["teams"]]
     return out
 
 

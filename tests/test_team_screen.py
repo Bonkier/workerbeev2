@@ -214,6 +214,7 @@ def test_a_team_already_set_is_seen_at_once(squad, monkeypatch):
     looks = []
     monkeypatch.setattr(BT.LocateGray, "check",
                         lambda *a, **k: looks.append(1) or len(looks) >= 3)
+    monkeypatch.setattr(BT, "_says", lambda *a: True)
     monkeypatch.setattr(BT, "win_moveTo", lambda *a, **k: (_ for _ in ()).throw(
         AssertionError("the team list was gone through")))
     monkeypatch.setattr(p, "TEAM", ["RUPTURE"])

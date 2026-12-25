@@ -9,7 +9,7 @@ from .run_config import (HOLLOW_LABEL, MAO_LABEL, MAO_STARTER_GIFT,
                          PLANNED_SLOTS, PRESET_GRACES, RUN_FLIPS, RUN_SLOTS,
                          SAIKAI_LABEL, _GRACE_ORDER, floors_phrase,
                          mao_searched_floors, market_actions, market_gifts_for,
-                         planned_tags, run_pack_names, scripted_run,
+                         own_team, planned_tags, run_pack_names, scripted_run,
                          shares_tags, skip_floor_set, slot_start_actions)
 
 # Behaviour toggles by state key. pack_search is left out: it is reported
@@ -75,7 +75,7 @@ def _starter_gift(md, strategy=""):
     if own:
         return "%s: %s (the run's own)" % (keyword_of(own) or "Unknown", own)
     if strategy == SAIKAI_LABEL:
-        keyword = str(md.get("saikai_status") or "Poise")
+        keyword = own_team(strategy, md)[0]
         usual = usual_pick(keyword)
         if usual:
             return "%s: %s (the usual pick)" % (keyword, usual)
@@ -275,7 +275,7 @@ def md_summary(md: dict, app: dict | None = None) -> list:
 
     if strategy == HOLLOW_LABEL:
         team = [
-            ("Team keyword", str(md.get("hollow_status") or "Poise")),
+            ("Team name", own_team(strategy, md)[1]),
             ("Squad", "Faust alone"),
             ("Fallback (miniboss)", _join(
                 [n for n in (md.get("hollow_order") or []) if n != "Faust"],
@@ -289,7 +289,7 @@ def md_summary(md: dict, app: dict | None = None) -> list:
             team.append(("Swap exclusion", _join(md.get("hollow_exclude"), "None")))
     elif strategy == MAO_LABEL:
         team = [
-            ("Team keyword", str(md.get("mao_status") or "Rupture")),
+            ("Team name", own_team(strategy, md)[1]),
             ("Sinner order", _join(md.get("mao_order"), "Default", limit=12)),
             ("Fights", "Skills get chained one by one on floors 1 to 3. The "
                        "bosses of floors 2 and 3, and all fights from floor 4 "
@@ -300,7 +300,7 @@ def md_summary(md: dict, app: dict | None = None) -> list:
                                                  limit=12)))
     elif strategy == SAIKAI_LABEL:
         team = [
-            ("Team keyword", str(md.get("saikai_status") or "Poise")),
+            ("Team name", own_team(strategy, md)[1]),
             ("Sinner order", _join(md.get("saikai_order"), "Default")),
         ]
     else:
@@ -402,6 +402,13 @@ def lux_start(mode: str, lux: dict, app: dict | None = None) -> dict:
             "sections": lux_summary(mode, lux, app), "gifts": []}
 
 
+def _lux_team(team, name) -> str:
+    """The team a Luxcavation run brings, and its name in the game when that
+    is another."""
+    team = str(team or "-")
+    return "%s, called %s in the game" % (team, name) if name and name != team else team
+
+
 def lux_summary(mode: str, lux: dict, app: dict | None = None) -> list:
     """Sections for a Luxcavation start. `mode` is "exp" or "thread"."""
     lux = lux or {}
@@ -410,13 +417,13 @@ def lux_summary(mode: str, lux: dict, app: dict | None = None) -> list:
         run = [
             ("Runs", str(int(lux.get("exp_runs", 1) or 1))),
             ("Stage", str(lux.get("exp_stage") or "-")),
-            ("Team", str(lux.get("exp_team") or "-")),
+            ("Team", _lux_team(lux.get("exp_team"), lux.get("exp_name"))),
         ]
     else:
         run = [
             ("Runs", str(int(lux.get("thd_runs", 1) or 1))),
             ("Difficulty", str(lux.get("thd_diff") or "-")),
-            ("Team", str(lux.get("thd_team") or "-")),
+            ("Team", _lux_team(lux.get("thd_team"), lux.get("thd_name"))),
         ]
     sections = [("RUN", run)]
     if app:

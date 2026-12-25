@@ -14,7 +14,7 @@ from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from . import pixel_look as px
-from .dialogs import ChoiceDialog, ask_choice, keep_behind_game, show_notice
+from .dialogs import ask_choice, keep_behind_game, show_notice
 from .lghub_help import SheetDialog
 from .theme import Colors
 
@@ -203,8 +203,8 @@ class DebugPopup(_Window):
         self._open_tool(self._trouble)
 
     def _on_file(self):
-        import subprocess
-        subprocess.Popen('explorer.exe /select,"%s"' % os.path.normpath(self._trouble["raw"]))
+        from .settings_page import show_file
+        show_file(self._trouble["raw"])
 
 
 def _on_thread(job, tell, name: str):
@@ -274,16 +274,6 @@ def show_popup(parent, trouble: dict, running: bool, open_tool, done) -> QObject
     return _Opener(parent, trouble, running, open_tool, done)
 
 
-class _KeepDialog(ChoiceDialog):
-    """"Keep this resolution?", answered by itself after 15 seconds."""
-
-    def __init__(self, parent):
-        super().__init__("Keep this resolution?",
-                         "Without an answer, it changes back in a few seconds.",
-                         "Keep it", "Change it back", parent)
-        QTimer.singleShot(15000, self, self.reject)
-
-
 class DebugTool(_Window):
     """Looks for everything that is known to break runs, and fixes it when
     WorkerBee runs as administrator."""
@@ -299,7 +289,7 @@ class DebugTool(_Window):
         self._can = _doctor().is_admin()
         self._keep({"game": {}, "displays": []}, [], trouble)
         self._todo, self._said, self._busy = [], [], False
-        self._row = self._undo = None
+        self._row = None
         self._tried, self._failed = set(), set()    # by its button: at all, in vain
         self._main_button, self._again, self._copy, _close = self._build_sheet(
             "", _TAIL,
@@ -449,8 +439,6 @@ class DebugTool(_Window):
         if name == "dxgi_on":
             self._coord.set_dxgi(True)
             self._fixed(row, None)
-        elif name == "resolution":
-            self._resize(row)
         else:
             self._work_on(row, lambda: call(self._all))
 
@@ -474,36 +462,6 @@ class DebugTool(_Window):
             self._show(self._said.pop())
             return
         self._next()
-
-    def _resize(self, row: dict):
-        kind, size = self._all["plan"]
-        repairs = _repairs()
-        if kind == "window":
-            self._work_on(row, lambda: repairs.resize_game(self._all, size))
-            return
-        name = self._all["host"]["name"]
-        if not repairs.set_display(name, size):
-            self._fixed(row, "The display didn't take the new resolution.")
-            return
-        self._undo = lambda: repairs.old_display(name)
-        QTimer.singleShot(800, self, lambda: self._ask_keep(row, name, size))
-
-    def _ask_keep(self, row: dict, name: str, size):
-        kept = _KeepDialog(self).exec()
-        undo, self._undo = self._undo, None
-        if kept:
-            _repairs().set_display(name, size, keep=True)
-            self._fixed(row, None)
-        elif undo:
-            undo()
-            self._fixed(row, "The old resolution is back.")
-
-    def done(self, code: int):
-        """Closed before the answer: the old resolution comes back."""
-        undo, self._undo = self._undo, None
-        if undo:
-            undo()
-        super().done(code)
 
 
 # --- as administrator ----------------------------------------------------------------

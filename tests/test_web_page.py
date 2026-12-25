@@ -49,6 +49,21 @@ def test_every_picture_is_there():
     assert all(v for part in art.values() if isinstance(part, dict) for v in part.values())
 
 
+def test_the_basic_page_keeps_runs_and_configs_apart():
+    """Run count and configs stood right under the runs and looked like a part of them."""
+    src = read("src/pages1.js")
+    page = src[src.index("function vBasic()"):src.index("const cfgList=")]
+    frames = [c.split("$")[0] for c in re.findall(r'class="([^"]*\bbox\b[^"]*)"', page)]
+    assert frames == ["who box", "box", "box cfgs"]
+    assert re.findall(r"<h3>(\w+)</h3>", page) == ["Runs", "Configs"]
+
+
+def test_the_dungeon_pages_carry_their_own_name():
+    src = read("src/ui.js")
+    head = src[src.index("const mdHead="):]
+    assert "<h1>${jo('Mirror Dungeon')}</h1><span class=\"plate\"" in head
+
+
 def test_market_gifts():
     from wbcore.market_catalog import MARKET_ACTIONS, load_market_catalog
     assert set(flat(D["shelf"])) == set(load_market_catalog())

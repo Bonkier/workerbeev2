@@ -279,48 +279,20 @@ def test_the_windows_own_fixes(coord, as_admin, monkeypatch):
     destroy(tool)
 
 
-@pytest.fixture
-def display(monkeypatch):
+TALL = dict(HOST, height=1280, work=(0, 0, 1920, 1232))
+
+
+def test_a_game_of_the_wrong_shape_gets_the_right_size(coord, as_admin, monkeypatch):
     asked = []
-    monkeypatch.setattr(R, "set_display", lambda name, size, keep=False: asked.append(
-        ("set", size, keep)) or True)
-    monkeypatch.setattr(R, "old_display", lambda name: asked.append("old"))
-    singleshot = T.QTimer.singleShot
-    monkeypatch.setattr(T, "QTimer", types.SimpleNamespace(
-        singleShot=lambda ms, *rest: singleshot(min(ms, 40), *rest)))
-    return asked
-
-
-LAPTOP = dict(HOST, width=2560, height=1600, work=(0, 0, 2560, 1552))
-
-
-@pytest.mark.parametrize("answer, asked", [
-    ("primary", [("set", (1920, 1080), False), ("set", (1920, 1080), True)]),
-    ("secondary", [("set", (1920, 1080), False), "old"])])
-def test_a_new_resolution_has_to_be_kept(coord, as_admin, display, monkeypatch, answer, asked):
-    facts = fine(game={"window": (0, 0, 2560, 1600)}, host=LAPTOP, displays=[LAPTOP],
-                 plan=("display", (1920, 1080)))
-    monkeypatch.setattr(T._KeepDialog, "exec", lambda self: self._pick(answer) or self.result())
-    tool, state = tool_with(coord, facts, monkeypatch)
-    assert "isn't 16:9: 2560 x 1600" in words(tool)
-    if answer == "primary":
-        state["facts"] = fine()
+    monkeypatch.setattr(R, "bare_game", lambda facts, size: asked.append(size))
+    tool, state = tool_with(coord, fine(
+        game={"window": (0, 0, 1920, 1280)}, host=TALL, displays=[TALL],
+        plan=("bare", (1920, 1080))), monkeypatch)
+    assert "isn't 16:9: 1920 x 1280" in words(tool)
+    state["facts"] = fine()
     button(tool, "Fix the size").click()
-    wait_for(lambda: len(display) == 2 and not tool._busy)
-    assert display == asked
-    assert ("The game has a good size now." if answer == "primary"
-            else "The old resolution is back.") in words(tool)
-    destroy(tool)
-
-
-def test_closing_the_tool_brings_the_old_resolution_back(coord, as_admin, display, monkeypatch):
-    facts = fine(game={"window": (0, 0, 2560, 1600)}, host=LAPTOP, displays=[LAPTOP],
-                 plan=("display", (1920, 1080)))
-    tool, _ = tool_with(coord, facts, monkeypatch)
-    monkeypatch.setattr(tool, "_ask_keep", lambda *a: None)
-    button(tool, "Fix the size").click()
-    tool.close()
-    assert display == [("set", (1920, 1080), False), "old"]
+    wait_for(lambda: asked and not tool._busy)
+    assert asked == [(1920, 1080)] and "The game has a good size now." in words(tool)
     destroy(tool)
 
 

@@ -40,7 +40,7 @@ document.addEventListener('keydown',e=>{endMove();const k=e.key,f=document.activ
  if(S.view==='loading'){if(LOAD.run)loaded();return}
  if(k==='F2'&&S.running){e.preventDefault();ACT.stop();if(!over()){draw();return}}
  if(over()){if(k==='Escape'||k==='F2'){e.preventDefault();history.length>1?history.back():go('dashboard')}return}
- if(k==='Escape'){e.preventDefault();if(layer()){S.open={};draw()}else if(inp){inp.blur();setCur(inp)}else if(S.view!=='dashboard')go('dashboard');return}
+ if(k==='Escape'){e.preventDefault();if(layer()){ACT.close();draw()}else if(inp){inp.blur();setCur(inp)}else if(S.view!=='dashboard')go('dashboard');return}
  /* Tab, or the right arrow at the end, takes the name that stands behind the letters; elsewhere Tab does nothing */
  if(k==='Tab'||k==='ArrowRight'&&inp&&inp.dataset.in==='ownfont'&&inp.selectionStart===inp.value.length&&guess()){e.preventDefault();if(inp&&inp.dataset.in==='ownfont'&&guess()){ACT.fillfont();draw();const i=$('[data-in="ownfont"]');i.setSelectionRange(i.value.length,i.value.length)}return}
  if(inp&&!['Enter','ArrowDown','ArrowUp'].includes(k))return;

@@ -124,7 +124,7 @@ def test_window_size_advice_does_not_ping_discord_or_block(monkeypatch):
     advised, pinged, blocking = [], [], []
 
     class Fake:
-        _ui = None
+        _ui = debug_tool = None
 
         def _discord_stuck(self, reason):
             pinged.append(reason)

@@ -13,11 +13,13 @@ from PySide6.QtGui import (
     QPainterPath, QPen, QPixmap,
 )
 from PySide6.QtWidgets import (
-    QAbstractButton, QApplication, QCompleter, QDialog, QDialogButtonBox,
+    QAbstractButton, QApplication, QComboBox, QCompleter, QDialog, QDialogButtonBox,
     QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget,
     QVBoxLayout, QWidget,
 )
+
+from wbcore.team_names import NAMES
 
 from .run_config import (DEFAULT_TEAMS, HOLLOW_LABEL, MAO_LABEL,
                          MARKET_CONTROLS, PLANNED_SLOTS, RUN_FLIPS,
@@ -2662,8 +2664,11 @@ class _TeamRow(QFrame):
 
 
 class TeamEditDialog(QDialog):
-    """Edit a rotation team: name + 1-2 affinity keywords. Returns
-    {name, affinities} via team()."""
+    """Edit a rotation team: name, 1-2 affinity keywords and what it is
+    called in the game when that isn't the first of them. Returns
+    {name, affinities[, ingame]} via team()."""
+
+    SAME = "Same as the first affinity"
 
     def __init__(self, team: dict | None = None,
                  parent: QWidget | None = None):
@@ -2709,6 +2714,14 @@ class TeamEditDialog(QDialog):
             self._aff_chips[kw] = chip
         col.addWidget(flow_host)
 
+        col.addSpacing(Sizing.SPACE_SM)
+        col.addWidget(QLabel("NAME IN THE GAME", self, objectName="sectionLabel"))
+        self._ingame = QComboBox(self)
+        self._ingame.setObjectName("combo")
+        self._ingame.addItems([self.SAME, *NAMES])
+        self._ingame.setCurrentText(team.get("ingame") or self.SAME)
+        col.addWidget(self._ingame)
+
         col.addStretch(1)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok
@@ -2730,7 +2743,9 @@ class TeamEditDialog(QDialog):
     def team(self) -> dict:
         affinities = [k for k, c in self._aff_chips.items() if c.isChecked()]
         name = self._name.text().strip() or (affinities[0] if affinities else "Team")
-        return {"name": name, "affinities": affinities}
+        ingame = self._ingame.currentText() if self._ingame.currentIndex() else ""
+        return {"name": name, "affinities": affinities,
+                **({"ingame": ingame} if ingame else {})}
 
 
 def _pack_search_names_for_floor(floor: int) -> list:

@@ -276,6 +276,8 @@ class LogsPage(QWidget):
             objectName="inlineHint")
         self._path_lbl.setAlignment(Qt.AlignmentFlag.AlignRight
                                     | Qt.AlignmentFlag.AlignVCenter)
+        self._path_lbl.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._path_lbl.mouseReleaseEvent = lambda _e: self._show_file()
         # The label elides, so it needs real stretch: with stretch 0 an
         # Ignored-policy label collapses to nothing.
         filt.addWidget(self._path_lbl, 1)
@@ -319,6 +321,10 @@ class LogsPage(QWidget):
         self._last_text = None
         self._reload()
 
+    def _show_file(self):
+        from .settings_page import show_file
+        show_file(self._current_path() or _candidate_log_paths()[0])
+
     def _current_path(self) -> str | None:
         for path in _candidate_log_paths():
             if os.path.isfile(path):
@@ -337,6 +343,7 @@ class LogsPage(QWidget):
             self._last_text = None
             return
         self._path_lbl.setText(path)
+        self._path_lbl.setToolTip(path + "\nClick to open its folder.")
         try:
             lines = _read_tail(path)
         except OSError as exc:

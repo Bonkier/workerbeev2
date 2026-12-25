@@ -43,7 +43,7 @@ def test_saikai_summary_reads_like_the_run_that_will_happen():
     assert rows["Runs"] == "Loop forever"
     assert rows["Difficulty"] == "Normal, then Hard from floor 4"
     assert rows["Retries on defeat"] == "Unlimited"
-    assert rows["Team keyword"] == "Poise"
+    assert rows["Team name"] == "Poise"
     assert rows["Market"] == "Swap, Buy 6, Fuse 2, Enhance 4"
     assert rows["Skill replacement"] == "Ryōshū"
     assert rows["Pack search"] == "The run's own packs, 3 refreshes"

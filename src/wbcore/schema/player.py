@@ -1354,20 +1354,27 @@ class Player:
         self.best_of([(x, 560) for x in (850, 1183, 1515) if im[480:600, x - 90:x + 90].std() > 22], "elite_replace")
         self.press(1687, 1021, "elite_replace", 3.0)
 
+    def take(self, name, places):
+        """The first of these reward cards that lights Confirm up, and Confirm."""
+        for x in places:
+            self.tap(x, 567, wait=.3)
+            if self.value(lambda im: F.lit(im, (1600, 965, 240, 48)) or None, 1.2):
+                break
+        self.press(1720, 989, name)
+
     def on_boss_reward(self, img):
         im = self.sure("boss_reward")
         if im is None:
             return
-        self.tap(280, 567, wait=.5)
-        self.press(1720, 989, "boss_reward")
+        self.take("boss_reward", F.rewards(im) or [282])
 
     def on_boss_reward4(self, img):
-        """After Schema 4: Uptie +2 with a random pack, or six universal Slivers with a better pack for a chosen Sinner."""
+        """After Schema 4: Uptie +2 with a random pack, or six universal Slivers with a better pack for a chosen Sinner.
+        The Slivers come last, or alone when nobody is left to Uptie."""
         im = self.sure("boss_reward4")
         if im is None:
             return
-        self.tap(739, 567, wait=.5)
-        self.press(1720, 989, "boss_reward4")
+        self.take("boss_reward4", F.rewards(im)[::-1] or [741, 282])
 
     def on_sinner_packs(self, img):
         im = self.sure("sinner_packs")
@@ -1416,7 +1423,10 @@ class Player:
             return
         gift = "roll" if tries.get("no_uptie") or self.want_roll() else "uptie"
         self.say(f"Respite gift: {gift}")
-        self.tap(1099 if gift == "uptie" else 1597, 447, wait=.5)
+        for x in (1099, 1597) if gift == "uptie" else (1597, 1099):
+            self.tap(x, 447, wait=.3)
+            if self.value(lambda im: F.lit(im, (1580, 880, 190, 46)) or None, 1.2):
+                break
         self.tap(1673, 905)
         self.wait((), 6, gone="respite")
 

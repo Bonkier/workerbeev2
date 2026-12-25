@@ -7,6 +7,8 @@ from PySide6.QtWidgets import (
     QComboBox, QHBoxLayout, QLabel, QSpinBox, QVBoxLayout, QWidget,
 )
 
+from wbcore.team_names import NAMES
+
 from . import luxrotation as _luxrot
 from .settings import load_section, save_section
 from .theme import Colors, Sizing
@@ -23,6 +25,8 @@ _LUX_AFFINITIES = (
     "Slash", "Pierce", "Blunt", "Wrath", "Lust",
     "Sloth", "Gluttony", "Gloom", "Pride", "Envy",
 )
+
+_SAME = "Same as the team"         # its name in the game
 
 _EXP_STAGES = [str(i) for i in range(1, 11)]   # 1..10
 _EXP_STAGE_DEFAULT = "6"
@@ -265,29 +269,31 @@ class LuxcavationPage(QWidget):
         self._exp_stage = _combo(_EXP_STAGES, card)
         self._exp_stage.setCurrentText(_EXP_STAGE_DEFAULT)
         self._exp_team = _combo(list(_LUX_AFFINITIES), card)
+        self._exp_name = _combo([_SAME, *NAMES], card)
         self._exp_start = PrimaryButton("Start EXP", card)
         self._exp_start.clicked.connect(self._count_exp_use)
         self._exp_start.clicked.connect(self.start_exp_requested.emit)
         self._tab_stack.addWidget(self._mode_tab(
             "EXP", self._exp_runs, "Stage", self._exp_stage,
-            self._exp_team, self._exp_start))
+            self._exp_team, self._exp_name, self._exp_start))
 
         self._thd_runs = _spin(1, card)
         self._thd_diff = _combo(_THD_DIFFICULTIES, card)
         self._thd_diff.setCurrentText(_THD_DIFFICULTY_DEFAULT)
         self._thd_team = _combo(list(_LUX_AFFINITIES), card)
+        self._thd_name = _combo([_SAME, *NAMES], card)
         self._thd_start = PrimaryButton("Start Thread", card)
         self._thd_start.clicked.connect(self.start_thread_requested.emit)
         self._tab_stack.addWidget(self._mode_tab(
             "Thread", self._thd_runs, "Difficulty", self._thd_diff,
-            self._thd_team, self._thd_start))
+            self._thd_team, self._thd_name, self._thd_start))
 
         card.body.addWidget(self._tab_stack)
 
         for sb in (self._exp_runs, self._thd_runs):
             sb.valueChanged.connect(self._save_state)
-        for cb in (self._exp_stage, self._exp_team,
-                   self._thd_diff, self._thd_team):
+        for cb in (self._exp_stage, self._exp_team, self._exp_name,
+                   self._thd_diff, self._thd_team, self._thd_name):
             cb.currentTextChanged.connect(self._save_state)
         self._mode.selection_changed.connect(self._save_state)
 
@@ -306,7 +312,7 @@ class LuxcavationPage(QWidget):
         outer.addStretch(1)
 
     def _mode_tab(self, mode: str, runs_spin, extra_label: str, extra_combo,
-                  team_combo, start_btn) -> QWidget:
+                  team_combo, name_combo, start_btn) -> QWidget:
         page = QWidget()
         page.setObjectName("root")
         v = QVBoxLayout(page)
@@ -319,7 +325,8 @@ class LuxcavationPage(QWidget):
         fields.setSpacing(Sizing.SPACE_LG)
         for text, ctrl in (("Runs", runs_spin),
                            (extra_label, extra_combo),
-                           ("Team", team_combo)):
+                           ("Team", team_combo),
+                           ("Name in the game", name_combo)):
             pair = QHBoxLayout()
             pair.setSpacing(Sizing.SPACE_SM)
             lbl = QLabel(text, page, objectName="settingTitle")
@@ -337,16 +344,17 @@ class LuxcavationPage(QWidget):
         summary.setWordWrap(True)
 
         def _refresh():
-            n = runs_spin.value()
+            n, box = runs_spin.value(), name_combo if name_combo.currentIndex() else team_combo
             summary.setText(
                 f"{mode}  ·  {extra_label} {extra_combo.currentText()}  ·  "
-                f"Team {team_combo.currentText()}  ·  "
+                f"Team {box.currentText()}  ·  "
                 f"{n} run{'s' if n != 1 else ''}"
             )
 
         runs_spin.valueChanged.connect(_refresh)
         extra_combo.currentTextChanged.connect(_refresh)
         team_combo.currentTextChanged.connect(_refresh)
+        name_combo.currentTextChanged.connect(_refresh)
         _refresh()
         v.addWidget(summary)
 
@@ -385,9 +393,11 @@ class LuxcavationPage(QWidget):
             "exp_runs": self._exp_runs.value(),
             "exp_stage": self._exp_stage.currentText(),
             "exp_team": self._exp_team.currentText(),
+            "exp_name": self._exp_name.currentText() if self._exp_name.currentIndex() else "",
             "thd_runs": self._thd_runs.value(),
             "thd_diff": self._thd_diff.currentText(),
             "thd_team": self._thd_team.currentText(),
+            "thd_name": self._thd_name.currentText() if self._thd_name.currentIndex() else "",
         }
 
     def _save_state(self, *_):
@@ -412,12 +422,14 @@ class LuxcavationPage(QWidget):
                 self._exp_stage.setCurrentText(str(s["exp_stage"]))
             if s.get("exp_team"):
                 self._exp_team.setCurrentText(str(s["exp_team"]))
+            self._exp_name.setCurrentText(str(s.get("exp_name") or _SAME))
             if "thd_runs" in s:
                 self._thd_runs.setValue(int(s["thd_runs"]))
             if s.get("thd_diff"):
                 self._thd_diff.setCurrentText(str(s["thd_diff"]))
             if s.get("thd_team"):
                 self._thd_team.setCurrentText(str(s["thd_team"]))
+            self._thd_name.setCurrentText(str(s.get("thd_name") or _SAME))
             if s.get("mode") in self._TABS:
                 self._mode.set_selected(s["mode"])
                 self._on_mode(s["mode"])

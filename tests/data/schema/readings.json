@@ -465,5 +465,21 @@
  },
  "popup_closed": {
   "screen": "popup_closed"
+ },
+ "boss_reward4": {
+  "screen": "boss_reward4",
+  "rewards": [
+   282,
+   741
+  ]
+ },
+ "boss_reward4_alone": {
+  "screen": "boss_reward4",
+  "rewards": [
+   282
+  ]
+ },
+ "respite": {
+  "screen": "respite"
  }
 }

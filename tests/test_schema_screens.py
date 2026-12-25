@@ -43,6 +43,7 @@ READERS = {
     "result": [("result", F.result)],
     "report": [("failed", F.failed)],
     "start_team": [("start", F.start)],
+    "boss_reward4": [("rewards", F.rewards)],
     "lobby": [("paused", F.paused), ("standing", M.standing)],
 }
 
@@ -114,7 +115,8 @@ def test_the_numbers_a_run_is_played_by_hold_in_another_window_size(width):
                       ("team", "roster"), ("cards", "picks"),
                       ("cards", "craft"), ("report_failed", "failed"),
                       ("result_won", "result"), ("start_team", "start"),
-                      ("lobby_open", "paused"), ("lobby_open", "standing")):
+                      ("lobby_open", "paused"), ("lobby_open", "standing"),
+                      ("boss_reward4", "rewards"), ("boss_reward4_alone", "rewards")):
         got = readings(H.full(through(picture(name), width)))
         assert near(WANT[name][key], got[key]), (name, key, got[key])
 

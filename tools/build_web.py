@@ -18,8 +18,9 @@ import cv2
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if ROOT not in sys.path:
-    sys.path.insert(0, ROOT)
+for path in (os.path.join(ROOT, "src"), ROOT):
+    if path not in sys.path:
+        sys.path.insert(0, path)
 WEB = os.path.join(ROOT, "gui_v2", "web")
 SRC = os.path.join(WEB, "src")
 ART = os.path.join(ROOT, "ImageAssets")
@@ -138,9 +139,12 @@ def page(D: dict, s) -> str:
 
 
 def tables() -> dict:
-    """What the page shows. Its Help is the app's Help.txt."""
+    """What the page shows. Its Help is the app's Help.txt, and the names a
+    team can have are the bot's own table."""
     from gui_v2.help_page import _help_path, _parse_sections
+    from wbcore.team_names import GROUPS
     D = json.loads(text("data.json"))
+    D["names"] = GROUPS
     with open(_help_path(), encoding="utf-8") as f:
         D["help"] = _parse_sections(f.read())
     return D

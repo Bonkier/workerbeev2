@@ -327,6 +327,31 @@ def test_an_open_run_that_was_played_by_hand_is_taken_over(play, caplog):
     assert not any("Fresh" in s for s in _lines(caplog))
 
 
+REWARD = {
+    **WON, "wrong": ("boss_reward4_chosen", [], None),
+    "chosen": ("boss_reward4_chosen", [(1720, 989, 60, "map schema 2")], None),
+    "both": ("boss_reward4", [(741, 567, 60, "chosen"), (282, 567, 60, "wrong")], None),
+    "alone": ("boss_reward4_alone", [(282, 567, 60, "chosen")], None),
+    "respite": ("respite", [(1099, 447, 60, "gift")], None),
+    "nobody to uptie": ("respite", [(1597, 447, 60, "gift")], None),
+    "gift": ("respite_chosen", [(1673, 905, 60, "map schema 2")], None)}
+PLAYED = {"playing": True, "began": 5.0, "schema": 1, "roster": 4, "fights": 1,
+          "pos": [0, 0], "nodes": {}, "joins": [], "doors": [], "going": None,
+          "level": 36, "sec": 300, "path": ["f"], "noted": [1, 1, 0]}
+
+
+@pytest.mark.parametrize("window", [(0, 0, 1920, 1080), (320, 180, 1280, 720)])
+@pytest.mark.parametrize("at, then", [
+    ("both", "chosen"),             # the Slivers on the right, as usual
+    ("alone", "chosen"),            # with everybody at Uptie 4 they stand on the left
+    ("respite", "gift"), ("nobody to uptie", "gift")])
+def test_a_reward_is_taken_wherever_it_stands(play, at, then, window):
+    game = Game(REWARD, at, window=window)
+    out = play(game, {"upto": 1}, PLAYED)
+    assert game.way == [at, then, "map schema 2", "gear", "give up", "result", "lobby"]
+    assert not out.over and out.pictures == [] and out.notices == []
+
+
 def test_fresh_start_is_never_clicked(play):
     """It stands where a click would throw the open run away."""
     game = Game(OPEN, "open")

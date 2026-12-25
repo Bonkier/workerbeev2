@@ -5,6 +5,8 @@ LIMBUS_NAME = "LimbusCompany"
 SELECTED = ["YISANG", "DONQUIXOTE" , "ISHMAEL", "RODION", "SINCLAIR", "GREGOR"]
 GIFTS = []
 TEAM = ["BURN"]
+# What the run's team is called in the game (team_names.py); "" is its keyword.
+TEAM_NAME = ""
 NAME_ORDER = 0
 DUPLICATES = False
 

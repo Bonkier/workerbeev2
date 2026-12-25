@@ -5,6 +5,9 @@ import ctypes
 import json
 import os
 import re
+import threading
+import time
+from ctypes import wintypes as w
 
 import cv2
 import numpy as np
@@ -426,7 +429,6 @@ def test_a_button_that_does_not_come_up_is_named(monkeypatch):
 # --- the fixes ------------------------------------------------------------------------------
 
 def test_the_structures_have_the_sizes_windows_wants():
-    assert ctypes.sizeof(R._Mode) == 220
     assert (ctypes.sizeof(D._Path), ctypes.sizeof(D._Mode)) == (72, 64)
     assert ctypes.sizeof(D._FilterKeys) == 24
 
@@ -434,25 +436,122 @@ def test_the_structures_have_the_sizes_windows_wants():
 @pytest.fixture
 def frames(monkeypatch):
     monkeypatch.setattr(R, "_frame_of", lambda hwnd: (16, 39))
-    monkeypatch.setattr(R, "display_sizes", lambda name: {(2560, 1600), (1920, 1080), (1280, 720)})
 
 
-def test_a_window_gets_the_largest_size_its_display_holds(frames):
-    game = {"framed": True, "window": (0, 0, 1000, 700)}
-    assert R.plan_size(fine(game=game)) == ("window", (1280, 720))
-    big = dict(HOST, width=2560, height=1440, work=(0, 0, 2560, 1392))
-    assert R.plan_size(fine(game=game, host=big)) == ("window", (1920, 1080))
-    small = dict(HOST, width=1280, height=720, work=(0, 0, 1280, 680))
-    assert R.plan_size(fine(game=game, host=small)) is None
+@pytest.mark.parametrize("framed, wide, high, plan", [
+    (True, 2560, 1440, ("window", (1920, 1080))),   # room for the title bar as well
+    (True, 1920, 1080, ("bare", (1920, 1080))),
+    (True, 1920, 1280, ("bare", (1920, 1080))),
+    (True, 1600, 900, ("window", (1280, 720))),
+    (True, 1280, 720, ("bare", (1280, 720))),
+    (False, 1920, 1280, ("bare", (1920, 1080))),    # full screen on a display that isn't 16:9
+    (False, 1920, 1200, ("bare", (1920, 1080))),
+    (False, 2560, 1600, ("bare", (1920, 1080))),
+    (False, 3440, 1440, ("bare", (1920, 1080))),
+    (False, 1440, 900, ("bare", (1280, 720))),
+    (False, 1080, 1920, None),
+    (True, 1024, 768, None)])
+def test_the_game_gets_the_largest_size_its_display_holds(frames, framed, wide, high, plan):
+    host = dict(HOST, width=wide, height=high, work=(0, 0, wide, high - 48))
+    game = {"framed": framed, "window": (0, 0, 1000, 700) if framed else (0, 0, wide, high)}
+    assert R.plan_size(fine(game=game, host=host)) == plan
+    assert R.plan_size(fine(game=dict(game, window=None), host=host)) is None
 
 
-def test_a_full_screen_gets_a_16_9_size_of_the_display(frames, monkeypatch):
-    laptop = dict(HOST, width=2560, height=1600)
-    assert R.plan_size(fine(host=laptop)) == ("display", (1920, 1080))
-    assert R.plan_size(fine()) is None                       # 16:9 already
-    monkeypatch.setattr(R, "display_sizes", lambda name: {(2560, 1600), (1680, 1050)})
-    assert R.plan_size(fine(host=laptop)) is None
-    assert R.plan_size(fine(game={"window": None})) is None
+class _Pos(ctypes.Structure):
+    _fields_ = [("hwnd", w.HWND), ("after", w.HWND), ("x", ctypes.c_int), ("y", ctypes.c_int),
+                ("wide", ctypes.c_int), ("high", ctypes.c_int), ("flags", w.UINT)]
+
+
+class Standin:
+    """A window that is never shown and keeps to its size the way the game in
+    full screen does, until it gets Alt + Enter."""
+    PROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, w.HWND, w.UINT, ctypes.c_size_t, ctypes.c_ssize_t)
+
+    def __init__(self, full: bool, stubborn: bool = False):
+        self.full, self.stubborn, self.keys, self.hwnd = full, stubborn, [], None
+        self._user = u = ctypes.WinDLL("user32")
+        u.DefWindowProcW.restype = u.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+        u.DefWindowProcW.argtypes = (w.HWND, w.UINT, ctypes.c_size_t, ctypes.c_ssize_t)
+        u.SetWindowLongPtrW.argtypes = (w.HWND, ctypes.c_int, self.PROC)
+        u.CreateWindowExW.restype = w.HWND
+        u.CreateWindowExW.argtypes = (w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD, *(ctypes.c_int,) * 4,
+                                      w.HWND, w.HMENU, w.HINSTANCE, w.LPVOID)
+        self._proc = self.PROC(self._on_message)
+        self._thread = threading.Thread(target=self._live, daemon=True)
+        self._thread.start()
+        end = time.monotonic() + 5
+        while not self.hwnd:
+            assert time.monotonic() < end
+            time.sleep(0.005)
+
+    def _live(self):
+        u = self._user
+        hwnd = u.CreateWindowExW(0x08000080, "Static", "a stand-in", 0x80000000, 0, 0, 1920, 1280,
+                                 None, None, None, None)
+        u.SetWindowLongPtrW(hwnd, -4, self._proc)
+        self.hwnd, msg = hwnd, w.MSG()
+        while u.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            u.DispatchMessageW(ctypes.byref(msg))
+
+    def _on_message(self, hwnd, message, key, more):
+        if message == 0x46 and self.full:
+            pos = ctypes.cast(more, ctypes.POINTER(_Pos)).contents
+            pos.x, pos.y, pos.wide, pos.high = 0, 0, 1920, 1280
+        elif message in (0x104, 0x105):
+            self.keys.append((message, key, more & 0xFFFFFFFF))
+            if message == 0x105 and not self.stubborn:
+                self.full = False
+                R._user.SetWindowLongPtrW(hwnd, -16, 0xCF0000)
+        elif message == 0x10:
+            self._user.DestroyWindow(w.HWND(hwnd))
+            self._user.PostQuitMessage(0)
+            return 0
+        return self._user.DefWindowProcW(hwnd, message, key, more)
+
+    def close(self):
+        self._user.PostMessageW(w.HWND(self.hwnd), 0x10, 0, 0)
+        self._thread.join(5)
+
+
+@pytest.fixture
+def standin(monkeypatch):
+    made, sleep = [], time.sleep
+    monkeypatch.setattr(R.time, "sleep", lambda s: sleep(min(s, 0.01)))
+    yield lambda **how: made.append(Standin(**how)) or made[-1]
+    for one in made:
+        one.close()
+
+
+TALL = dict(HOST, width=1920, height=1280, work=(0, 0, 1920, 1232))
+ENTER = [(0x104, 13, 0x201C0001), (0x105, 13, 0xE01C0001)]
+
+
+@pytest.mark.parametrize("full, keys", [(False, []), (True, ENTER)])
+def test_the_game_becomes_a_window_without_borders(standin, full, keys):
+    game = standin(full=full)
+    facts = fine(game={"hwnd": game.hwnd, "framed": False, "window": (0, 0, 1920, 1280)}, host=TALL)
+    facts["plan"] = R.plan_size(facts)
+    assert R.fix_size(facts) is None
+    assert D.client_rect(game.hwnd) == (0, 0, 1920, 1080) and game.keys == keys
+    assert D._user.GetWindowLongPtrW(game.hwnd, -16) & 0xCF0000 == 0
+
+
+def test_the_size_stands_in_the_middle_and_off_the_taskbar(standin):
+    wide = dict(HOST, left=1920, width=3440, height=1440, work=(1920, 40, 3440, 1400))
+    facts = fine(game={"hwnd": standin(full=False).hwnd, "window": (1920, 0, 3440, 1440)}, host=wide)
+    assert R.bare_game(facts, (1920, 1080)) is None
+    assert D.client_rect(facts["game"]["hwnd"]) == (1920 + 760, 40, 1920, 1080)
+    full_hd = dict(HOST, work=(0, 0, 1920, 1032))       # no room above the taskbar: over it
+    assert R.bare_game(dict(facts, host=full_hd), (1920, 1080)) is None
+    assert D.client_rect(facts["game"]["hwnd"]) == (0, 0, 1920, 1080)
+
+
+def test_a_game_that_stays_in_full_screen_is_said_so(standin):
+    game = standin(full=True, stubborn=True)
+    facts = fine(game={"hwnd": game.hwnd, "window": (0, 0, 1920, 1280)}, host=TALL)
+    assert R.bare_game(facts, (1920, 1080)) == "The game didn't take the new size."
+    assert game.keys == ENTER
 
 
 class _User:
@@ -474,8 +573,12 @@ def test_a_window_is_moved_onto_its_display(frames, monkeypatch):
     (name, args), = user.calls
     assert name == "SetWindowPos" and args[2:4] == ((1920 - 1296) // 2, (1032 - 759) // 2)
     del user.calls[:]
+    monkeypatch.setattr(R, "bare_game", lambda facts, size: user.calls.append(size))
     facts = fine(game={"framed": False, "window": (-300, 10, 2560, 1440)})
-    assert "bigger than the display" in R.move_game(facts) and user.calls == []
+    assert R.move_game(facts) is None and user.calls == [(1920, 1080)]
+    del user.calls[:]
+    small = dict(HOST, width=1024, height=768, work=(0, 0, 1024, 720))
+    assert "bigger than the display" in R.move_game(dict(facts, host=small)) and user.calls == []
 
 
 def test_the_smaller_fixes_ask_for_the_right_thing(monkeypatch):

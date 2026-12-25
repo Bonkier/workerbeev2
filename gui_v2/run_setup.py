@@ -71,6 +71,6 @@ def keep_for_others(teams: dict, others: list):
     for team in teams.values():
         kept = list(team.get("swap_exclude") or [])
         for other in (t for run in others for t in run.values()):
-            if other["affinity"][:1] == team["affinity"][:1]:
+            if other["name"] == team["name"]:
                 kept += [i for i in other.get("swap_exclude") or [] if i not in kept]
         team["swap_exclude"] = kept

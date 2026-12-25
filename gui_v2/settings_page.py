@@ -12,6 +12,7 @@ fake is added. Persistence wiring lands with the settings_manager port.
 
 import logging
 import os
+import subprocess
 import sys
 
 from PySide6.QtCore import QSize, QThread, Qt, QTimer, Signal
@@ -25,6 +26,8 @@ from PySide6.QtWidgets import (
 from .lghub_help import (
     DiagnoseWorker, FindingsView, copy_report, headline, level_color,
 )
+from wbcore.team_names import NAMES
+
 from .settings import load_section, save_section
 from .theme import Colors, Sizing
 from .widgets import (
@@ -69,10 +72,6 @@ _HOLLOW_EXCLUDE_DEFAULT = ["Faust"]
 # Hard Mao fields seven, and the max-energy swap leaves those alone.
 _MAO_EXCLUDE_DEFAULT = ["Hong Lu", "Outis", "Meursault", "Ryōshū", "Faust",
                         "Sinclair", "Heathcliff"]
-# Statuses with a Mirror Dungeon team-select icon (a custom run's keyword).
-_STK_STATUSES = (
-    "Burn", "Bleed", "Tremor", "Rupture", "Sinking", "Poise", "Charge",
-)
 
 
 def fresh_sinners() -> dict:
@@ -131,7 +130,7 @@ def read_teams(saved, states: dict):
         cur.update({
             "order": order,
             "exclude": [n for n in (st.get("exclude") or []) if n in _SINNER_NAMES],
-            "keyword": kw if kw in _STK_STATUSES else cur["keyword"],
+            "keyword": kw if kw in NAMES else cur["keyword"],
             "configured": (bool(st["configured"]) if "configured" in st
                            else bool(order)),
         })
@@ -193,6 +192,15 @@ _BOT_STATES = {
 def open_debug_folder():
     from wbcore.utils.utils import debug_dir
     os.startfile(debug_dir())
+
+
+def show_file(path: str):
+    """The file's folder in Explorer, with the file marked once it's there."""
+    path = os.path.normpath(path)
+    if os.path.isfile(path):
+        subprocess.Popen('explorer.exe /select,"%s"' % path)
+    else:
+        os.startfile(os.path.dirname(path))
 
 
 def discord_bot():
@@ -730,10 +738,10 @@ class SettingsPage(QWidget):
         row.addStretch(1)
         section.body.addLayout(row)
 
-        w["keyword"] = _combo(list(_STK_STATUSES), section)
+        w["keyword"] = _combo(list(NAMES), section)
         w["keyword"].currentTextChanged.connect(self._on_team_changed)
         section.body.addWidget(SettingRow(
-            "Team keyword", w["keyword"], parent=section))
+            "Team name", w["keyword"], parent=section))
 
         w["s3_only"] = Toggle(default=False, parent=section)
         w["s3_only"].toggled.connect(self._on_team_changed)
@@ -812,8 +820,7 @@ class SettingsPage(QWidget):
                     faust.setGraphicsEffect(None)
             w["order"].set_order(st["order"])
             w["exclude"].set_order(st["exclude"])
-            if st["keyword"] in _STK_STATUSES:
-                w["keyword"].setCurrentText(st["keyword"])
+            w["keyword"].setCurrentText(st["keyword"])
             w["s3_only_row"].setVisible(run == "SAIKAI")
             w["heal_row"].setVisible(hollow)
             w["order_label"].setText("Fallback sinners" if hollow

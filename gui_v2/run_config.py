@@ -81,10 +81,6 @@ _SAIKAI_BUFF = [1, 0, 1, 1, 0, 0, 0, 0, 0, 0]
 # Sinner order (indices into the bot's SINNERS): Ryoshu, Sinclair, Hong Lu,
 # Faust, Ishmael, Don Quixote, Yi Sang.
 _SAIKAI_SINNERS = [3, 9, 5, 1, 7, 2, 0]
-# Provisional primary affinity. Drives in-game team selection (by keyword
-# image) and the early gift pool; the run leans on Poise before its Slash T4
-# phase. Revisit once tested in-game.
-_SAIKAI_AFFINITY = "Poise"
 
 # Mandatory packs per floor. Format matches generate_packs_*:
 # (pack_list, {pack: pinned_floor}). FlatbrokeGamblers and HellsChicken are
@@ -105,7 +101,6 @@ HOLLOW_LABEL = "Hollow"
 HOLLOW_SCRIPT = "hollow"
 # Graces: Star of the Beginning (0), Interstellar Travel (2).
 _HOLLOW_BUFF = [1, 0, 1, 0, 0, 0, 0, 0, 0, 0]
-_HOLLOW_AFFINITY = "Poise"
 _HOLLOW_FAUST = 1
 # One pack per floor, pinned to it, and hunted through Pack Search; the
 # sheet's alternative for floor 3 is taken when the first is not offered.
@@ -128,7 +123,6 @@ MAO_LABEL = "Hard Mao"
 MAO_SCRIPT = "mao"
 # Graces: Star of the Beginning (0), Interstellar Travel (2), Star Shower (3).
 _MAO_BUFF = [1, 0, 1, 1, 0, 0, 0, 0, 0, 0]
-_MAO_AFFINITY = "Rupture"
 # Hong Lu, Outis, Meursault, Ryoshu, Faust, Sinclair, Heathcliff.
 _MAO_SINNERS = [5, 10, 4, 3, 1, 9, 6]
 # Star Shower adds Barbed Lasso to it, which goes as fuel.
@@ -148,6 +142,7 @@ _MAO_FLOOR_PACKS = {
 RUN_SLOTS = {SAIKAI_LABEL: "saikai", HOLLOW_LABEL: "hollow", MAO_LABEL: "mao"}
 RUN_TEAMS = {SAIKAI_LABEL: "SAIKAI", HOLLOW_LABEL: "Hollow", MAO_LABEL: "Hard Mao"}
 RUN_FLIPS = {SAIKAI_LABEL: 4, HOLLOW_LABEL: 5, MAO_LABEL: 1}
+RUN_KEYWORDS = {SAIKAI_LABEL: "Poise", HOLLOW_LABEL: "Poise", MAO_LABEL: "Rupture"}
 # Each run's own graces, taken when the BUILD panel picks none.
 PRESET_GRACES = {
     label: [name for name, v in zip(_GRACE_ORDER, buff) if v]
@@ -281,11 +276,10 @@ def _build_hollow_run(md_state: dict):
         for n in (md_state.get("hollow_order") or [])
         if n in _SINNER_INDEX and _SINNER_INDEX[n] != _HOLLOW_FAUST]
 
-    status = md_state.get("hollow_status")
-    if status not in _STATUS_INDEX:
-        status = _HOLLOW_AFFINITY
+    status, name = own_team(HOLLOW_LABEL, md_state)
     teams = {0: {
         "affinity": [_STATUS_INDEX[status]],
+        "name": name,
         "affinity_idx": 0,
         "duplicates": False,
         "sinners": [_HOLLOW_FAUST],
@@ -299,6 +293,22 @@ def _build_hollow_run(md_state: dict):
     }}
     count = int(md_state.get("run_count", 1) or 1)
     return count, teams, settings, True
+
+
+def game_name(name, keyword: str) -> str:
+    """What a team is called in the game: the name picked for it, else its
+    keyword."""
+    from wbcore.team_names import NAMES
+    return name if name in NAMES else keyword
+
+
+def own_team(run: str, md_state: dict) -> tuple:
+    """(keyword, name in the game) of a custom run's team. One of the seven
+    keywords is both. Any other name only says which team to pick, and the
+    run keeps the keyword it was made for."""
+    own = RUN_KEYWORDS[run]
+    name = game_name(md_state.get(RUN_SLOTS[run] + "_status"), own)
+    return (name if name in _STATUS_ORDER[:7] else own), name
 
 
 def _build_saikai_run(md_state: dict):
@@ -331,17 +341,12 @@ def _build_saikai_run(md_state: dict):
     swap_exclude = [_SINNER_INDEX[n] for n in (md_state.get("saikai_exclude")
                     or []) if n in _SINNER_INDEX]
 
-    # Primary status the saved team is filed under in-game (drives team select +
-    # the early gift pool). User-overridable; falls back to the Poise default.
-    saikai_status = md_state.get("saikai_status")
-    if saikai_status not in _STATUS_INDEX:
-        saikai_status = _SAIKAI_AFFINITY
-
+    status, name = own_team(SAIKAI_LABEL, md_state)
     teams = {0: {
-        # Primary status (drives in-game team select via p.TEAM[0] + early gifts),
-        # Slash second so the market fuses a Tier-4 primary gift then a Tier-4
-        # Slash gift.
-        "affinity": [_STATUS_INDEX[saikai_status], _STATUS_INDEX["Slash"]],
+        # The keyword drives the early gifts, Slash second so the market fuses
+        # a Tier-4 gift of its own and then a Tier-4 Slash gift.
+        "affinity": [_STATUS_INDEX[status], _STATUS_INDEX["Slash"]],
+        "name": name,
         "affinity_idx": 0,
         "duplicates": False,
         "sinners": sinners,
@@ -377,13 +382,12 @@ def _build_mao_run(md_state: dict):
         own.pop("skip_ego_check", None)
     settings["run_script"] = MAO_SCRIPT
 
-    status = md_state.get("mao_status")
-    if status not in _STATUS_INDEX:
-        status = _MAO_AFFINITY
+    status, name = own_team(MAO_LABEL, md_state)
     order = [_SINNER_INDEX[n] for n in (md_state.get("mao_order") or [])
              if n in _SINNER_INDEX]
     teams = {0: {
         "affinity": [_STATUS_INDEX[status]],
+        "name": name,
         "affinity_idx": 0,
         "duplicates": False,
         "sinners": order or list(_MAO_SINNERS),
@@ -979,6 +983,7 @@ def build_md_run(md_state: dict, sinner_sel: dict, sinner_excl: dict = None):
             continue  # a team with no status affinity can't drive gifts
         teams[key] = {
             "affinity": [_STATUS_INDEX[a] for a in status],
+            "name": game_name(team.get("ingame"), status[0]),
             "affinity_idx": 0,
             "duplicates": False,
             "sinners": _sinners_for(status[0], sinner_sel),
@@ -1016,11 +1021,11 @@ def build_lux_run(mode: str, lux_state: dict, md_state: dict, sinner_sel: dict):
         settings["lux_exp_stage"] = 6
 
     if mode == "exp":
-        affinity = lux_state.get("exp_team", "Slash")
+        affinity, name = lux_state.get("exp_team", "Slash"), lux_state.get("exp_name")
         runs = int(lux_state.get("exp_runs", 1) or 1)
         count_exp, count_thd = runs, 0
     else:
-        affinity = lux_state.get("thd_team", "Slash")
+        affinity, name = lux_state.get("thd_team", "Slash"), lux_state.get("thd_name")
         runs = int(lux_state.get("thd_runs", 1) or 1)
         count_exp, count_thd = 0, runs
 
@@ -1035,6 +1040,7 @@ def build_lux_run(mode: str, lux_state: dict, md_state: dict, sinner_sel: dict):
     sinners = _sinners_for(affinity, sinner_sel)
     entry = {
         "affinity": [], "affinity_idx": 0, "duplicates": False,
+        "name": game_name(name, _LUX_ORDER[aff_idx]),
         "sinners": sinners, "priority": ([], {}), "avoid": ([], {}, {}),
     }
     if mode == "exp":

@@ -16,8 +16,9 @@ from .doctor import _Head, _Id, _kernel, _user
 
 _user.LoadKeyboardLayoutW.restype = ctypes.c_void_p
 _user.PostMessageW.argtypes = (w.HWND, w.UINT, ctypes.c_size_t, ctypes.c_void_p)
+_user.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+_user.SetWindowLongPtrW.argtypes = (w.HWND, ctypes.c_int, ctypes.c_ssize_t)
 
-# The Windows settings page for what has to be done by hand after all.
 SIZES = ((1920, 1080), (1280, 720))
 
 
@@ -84,99 +85,85 @@ def _frame_of(hwnd) -> tuple:
     return rect.right - rect.left - wide, rect.bottom - rect.top - high
 
 
+def _room(host) -> tuple:
+    """The part of a display that no taskbar covers."""
+    return host.get("work") or (host["left"], host["top"], host["width"], host["height"])
+
+
 def plan_size(facts):
-    """How the game gets a size a run can use: ("window", size) where the
-    game is in a window that can take one, ("display", size) where it fills a
-    display that is not 16:9 but could be, else None."""
+    """How the game gets a size a run can use: ("window", size) where that
+    fits with its title bar, ("bare", size) where it only fits without one,
+    else None."""
     game, host = facts["game"], facts.get("host")
     if not game.get("window") or not host:
         return None
-    if game.get("framed"):
-        extra = _frame_of(game["hwnd"])
-        work = host.get("work") or (host["left"], host["top"], host["width"], host["height"])
-        size = next((s for s in SIZES if s[0] + extra[0] <= work[2] and s[1] + extra[1] <= work[3]),
-                    None)
-        return size and ("window", size)
-    if abs(host["width"] * 9 - host["height"] * 16) <= 16:
-        return None
-    size = next((s for s in SIZES if s in display_sizes(host["name"])), None)
-    return size and ("display", size)
+    extra = _frame_of(game["hwnd"]) if game.get("framed") else None
+    _left, _top, wide, high = _room(host)
+    for size in SIZES:
+        if extra and size[0] + extra[0] <= wide and size[1] + extra[1] <= high:
+            return "window", size
+        if size[0] <= host["width"] and size[1] <= host["height"]:
+            return "bare", size
+    return None
+
+
+def fix_size(facts):
+    kind, size = facts["plan"]
+    return (bare_game if kind == "bare" else resize_game)(facts, size)
 
 
 def resize_game(facts, size):
     """The game's window at that size, in the middle of its display."""
     hwnd, extra = facts["game"]["hwnd"], _frame_of(facts["game"]["hwnd"])
-    host = facts["host"]
-    left, top, wide, high = host.get("work") or (
-        host["left"], host["top"], host["width"], host["height"])
+    left, top, wide, high = _room(facts["host"])
     outer = size[0] + extra[0], size[1] + extra[1]
     _user.SetWindowPos(w.HWND(hwnd), None, left + (wide - outer[0]) // 2,
                        top + (high - outer[1]) // 2, *outer, 0x0004 | 0x0010)
     time.sleep(0.6)
 
 
+def bare_game(facts, size):
+    """The game at exactly that size, without title bar and edges. In full
+    screen it takes its display back at once, so it has to leave that first."""
+    hwnd, host = facts["game"]["hwnd"], facts["host"]
+    left, top, wide, high = _room(host)
+    if wide < size[0] or high < size[1]:                # over the taskbar
+        left, top, wide = host["left"], host["top"], host["width"]
+    want = (left + (wide - size[0]) // 2, top, *size)
+
+    def done() -> bool:
+        style = _user.GetWindowLongPtrW(w.HWND(hwnd), -16)
+        _user.SetWindowLongPtrW(w.HWND(hwnd), -16, style & ~0xCF0000 | 0x80000000)
+        _user.SetWindowPos(w.HWND(hwnd), None, *want, 0x0004 | 0x0010 | 0x0020)
+        time.sleep(0.8)
+        return doctor.client_rect(hwnd) == want
+
+    if done():
+        return None
+    for message, more in ((0x104, 0x201C0001), (0x105, 0xE01C0001 - 2 ** 32)):  # Alt + Enter
+        _user.PostMessageW(hwnd, message, 13, more)
+    for _ in range(30):
+        if _user.GetWindowLongPtrW(w.HWND(hwnd), -16) & 0xC00000 == 0xC00000:
+            break
+        time.sleep(0.1)
+    time.sleep(0.5)
+    return None if done() else "The game didn't take the new size."
+
+
 def move_game(facts):
     """All of the game's window onto its display."""
-    hwnd, host = facts["game"]["hwnd"], facts["host"]
+    hwnd = facts["game"]["hwnd"]
     extra, (_x, _y, wide, high) = _frame_of(hwnd), facts["game"]["window"]
-    left, top, room, tall = host.get("work") or (
-        host["left"], host["top"], host["width"], host["height"])
+    left, top, room, tall = _room(facts["host"])
     if wide + extra[0] > room or high + extra[1] > tall:
         plan = plan_size(facts)
-        if not plan or plan[0] != "window":
+        if not plan:
             return "The window is bigger than the display. Pick a smaller size in the game."
-        resize_game(facts, plan[1])
-        return None
+        return fix_size({**facts, "plan": plan})
     _user.SetWindowPos(w.HWND(hwnd), None, left + (room - wide - extra[0]) // 2,
                        top + (tall - high - extra[1]) // 2, 0, 0, 0x0001 | 0x0004 | 0x0010)
     time.sleep(0.4)
     return None
-
-
-class _Mode(ctypes.Structure):
-    _fields_ = [("device", ctypes.c_wchar * 32), ("spec", w.WORD), ("driver", w.WORD),
-                ("size", w.WORD), ("extra", w.WORD), ("fields", w.DWORD),
-                ("place", ctypes.c_byte * 16), ("old", ctypes.c_short * 5),
-                ("form", ctypes.c_wchar * 32), ("pixels", w.WORD), ("bits", w.DWORD),
-                ("width", w.DWORD), ("height", w.DWORD), ("flags", w.DWORD), ("rate", w.DWORD),
-                ("rest", w.DWORD * 8)]
-
-
-def _modes(name: str) -> list:
-    out, i = [], 0
-    while True:
-        mode = _Mode()
-        mode.size = ctypes.sizeof(mode)
-        if not _user.EnumDisplaySettingsW(name, i, ctypes.byref(mode)):
-            return out
-        out.append(mode)
-        i += 1
-
-
-def display_sizes(name: str) -> set:
-    """The sizes the display offers."""
-    return {(mode.width, mode.height) for mode in _modes(name)}
-
-
-def set_display(name: str, size, keep: bool = False) -> bool:
-    """That size on the display. Until it is kept, Windows forgets it with
-    `old_display`, and with the next start of the PC."""
-    now = _Mode()
-    now.size = ctypes.sizeof(now)
-    _user.EnumDisplaySettingsW(name, -1, ctypes.byref(now))
-    fits = [mode for mode in _modes(name) if (mode.width, mode.height) == tuple(size)
-            and mode.bits == now.bits]
-    if not fits:
-        return False
-    best = min(fits, key=lambda mode: abs(int(mode.rate) - int(now.rate)))
-    best.fields = 0x00080000 | 0x00100000 | 0x00400000      # width, height, rate
-    done = _user.ChangeDisplaySettingsExW(name, ctypes.byref(best), None, int(keep), None)
-    logging.info("Debug tool: %s set to %d x %d: %s", name, *size, done)
-    return done == 0
-
-
-def old_display(name: str) -> None:
-    _user.ChangeDisplaySettingsExW(name, None, None, 0, None)
 
 
 # --- mouse and keyboard ---------------------------------------------------------
@@ -230,7 +217,8 @@ FIXES = {
     "filter_settings": ("Open that setting", filter_settings,
                         "Turn the filter off there, then press Check again."),
     "move_game": ("Move it back", move_game, "All of the game is on the screen now."),
-    "resolution": ("Fix the size", None, "The game has a good size now."),
+    "resolution": ("Fix the size", fix_size,
+                   "The game has a good size now. After a restart of the game, it may need this again."),
     "dxgi_on": ("Turn it on", None, "Capture through DXGI is on now."),
     "mouse_buttons": ("Swap them back", mouse_buttons, "The mouse buttons are back to normal."),
     "filter_keys": ("Turn them off", filter_keys, "Filter keys are off now."),
