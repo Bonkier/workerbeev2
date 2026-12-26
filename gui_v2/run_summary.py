@@ -5,12 +5,16 @@ Pure functions of the page state dicts: no widgets, no settings I/O, so the
 wording can be tested without a window. Each returns a list of sections,
 [(caption, [(label, value), ...]), ...]."""
 
-from .run_config import (HOLLOW_LABEL, MAO_LABEL, MAO_STARTER_GIFT,
-                         PLANNED_SLOTS, PRESET_GRACES, RUN_FLIPS, RUN_SLOTS,
-                         SAIKAI_LABEL, _GRACE_ORDER, floors_phrase,
-                         mao_searched_floors, market_actions, market_gifts_for,
-                         own_team, planned_tags, run_pack_names, scripted_run,
-                         shares_tags, skip_floor_set, slot_start_actions)
+from .run_config import (BULLET_LABEL, HOLLOW_LABEL, IDEAL_LABEL, PLANNED_SLOTS,
+                         THRILL_LABEL,
+                         PRESET_GRACES, RUN_FIGHTS, RUN_FLIPS, RUN_HEALS,
+                         RUN_SLOTS, RUN_STARTERS, SAIKAI_LABEL, _GRACE_ORDER,
+                         floors_phrase,
+                         market_actions, market_gifts_for, own_team,
+                         planned_floor_tags, planned_tags, run_pack_names,
+                         scripted_run,
+                         searched_floors, shares_tags, skip_floor_set,
+                         slot_start_actions)
 
 # Behaviour toggles by state key. pack_search is left out: it is reported
 # with the pack settings instead of as a bare toggle.
@@ -25,11 +29,12 @@ BEHAVIOUR_LABELS = {
     "swap_max_energy": "Swap for max energy",
     "wishmaking": "Wishmaking",
     "skip_restshop": "Skip rest shop",
-    "skip_ego_check": "Skip EGO check",
     "skip_ego_fusion": "Skip EGO fusion",
     "skip_ego_enhancing": "Skip EGO enhancing",
     "skip_ego_buying": "Skip EGO buying",
     "skip_sinner_healing": "Skip sinner healing",
+    "skip_ego_check": "Skip gift list",
+    "last_card": "Card after floor 5",
     "bank_last": "Bank last run",
     "altf4": "Close Limbus when finished",
     "logout_on_finish": "Log out of Windows when finished",
@@ -61,7 +66,7 @@ def _own_starter(strategy) -> str:
     if strategy == HOLLOW_LABEL:
         from wbcore.hollow import STARTING_GIFT
         return STARTING_GIFT
-    return MAO_STARTER_GIFT if strategy == MAO_LABEL else ""
+    return RUN_STARTERS.get(strategy, "")
 
 
 def _starter_gift(md, strategy=""):
@@ -126,16 +131,14 @@ def _difficulty(md, strategy=""):
 def _pack_search(md, strategy=""):
     refreshes = int(md.get("pack_refreshes", 0) or 0)
     tail = ", %d refresh%s" % (refreshes, "" if refreshes == 1 else "es")
-    if strategy == SAIKAI_LABEL:
-        return "The run's own packs" + tail
-    if strategy == MAO_LABEL:
-        on = sorted(mao_searched_floors(md))
+    if strategy in RUN_STARTERS or strategy == SAIKAI_LABEL:
+        on = sorted(searched_floors(strategy, md))
     else:
         floors = ((md.get("pack_search_cfg") or {}).get("floors") or {})
         on = sorted(int(k) for k, ent in floors.items()
                     if isinstance(ent, dict) and ent.get("enabled")
                     and ent.get("pack") and str(k).isdigit())
-    if strategy == HOLLOW_LABEL or strategy == MAO_LABEL and len(on) == 5:
+    if strategy == HOLLOW_LABEL or strategy and len(on) == 5:
         return "One pack per floor" + tail
     if not on:
         return "No floor set up" + tail
@@ -156,7 +159,9 @@ def _market(md, strategy=""):
         return "Nothing, every shop is left right away"
     slot = RUN_SLOTS.get(strategy, "normal")
     if slot in PLANNED_SLOTS:
-        plan = _hollow_market(md) if slot == "hollow" else _mao_market(md)
+        plan = {"hollow": _hollow_market, "bullet": _bullet_market,
+                "ideal": _bullet_market, "thrill": _thrill_market,
+                }.get(slot, _mao_market)(md, slot)
         if actions == slot_start_actions(slot):
             return plan
         return "%s. %s" % (", ".join(_ACTION_WORDS[a] for a in actions), plan)
@@ -179,13 +184,13 @@ def _market(md, strategy=""):
 
 
 _STEP_WORDS = {
-    "skip_restshop": "rest shop", "skip_ego_check": "gift check",
-    "skip_ego_fusion": "fusion", "skip_ego_enhancing": "upties",
-    "skip_ego_buying": "buying", "skip_sinner_healing": "healing",
+    "skip_restshop": "rest shop", "skip_ego_fusion": "fusion",
+    "skip_ego_enhancing": "upties", "skip_ego_buying": "buying",
+    "skip_sinner_healing": "healing",
 }
 
 
-def _hollow_market(md):
+def _hollow_market(md, _slot):
     """Hollow's shop plan; Torn Bandolier's first uptie only when it is the
     starter gift taken."""
     from wbcore.hollow import STARTING_GIFT
@@ -203,11 +208,30 @@ def _hollow_market(md):
             "enhancing.")
 
 
-def _mao_market(md):
-    """What Hard Mao's tags have its shops do, in the order the shop itself
+def _bullet_market(md, slot):
+    """The shop plan of Bullet Hell or Ideal, out of its tags."""
+    from wbcore import bullet, ideal
+    from wbcore.bullet import FIRST_UPTIE, market_plan
+    plan = market_plan(tags=planned_tags(slot, md.get("market_gifts_" + slot)))
+    bits = []
+    if str(md.get("starter_gift") or FIRST_UPTIE[0]) == FIRST_UPTIE[0]:
+        bits.append("Enhances %s on floor 1." % FIRST_UPTIE[0])
+    if plan["fuse"]:
+        bits.append("Goes for %s, in that order." % _join(plan["fuse"], limit=8))
+    for level, times in (("enhance2", "twice"), ("enhance1", "once")):
+        if plan[level]:
+            bits.append("Enhances %s %s." % (_join(plan[level], limit=8), times))
+    bits.append("Pays for refreshes from floor %d on. With every craft done, sells "
+                "what isn't protected." % {"ideal": ideal}.get(
+                    slot, bullet).MARKET_FROM_FLOOR)
+    return " ".join(bits)
+
+
+def _mao_market(md, slot):
+    """What a Mao run's tags have its shops do, in the order the shop itself
     spends the cost."""
     from wbcore.mao import market_plan
-    plan = market_plan(planned_tags("mao", md.get("market_gifts_mao")))
+    plan = market_plan(planned_tags(slot, md.get("market_gifts_" + slot)))
     bits = []
     if "heal" in market_actions(md):
         bits.append("Heals first.")
@@ -224,6 +248,34 @@ def _mao_market(md):
         bits.append("Takes %s when they show up, from floor 4 on or once "
                     "the rest is done." % _join(plan["extra"], limit=8))
     return " ".join(bits or ["Makes the skill swaps."])
+
+
+def _thrill_market(md, slot):
+    """Thrillvade's shop plan, out of its tags."""
+    from wbcore.mao import market_plan
+    tags = planned_tags(slot, md.get("market_gifts_" + slot))
+    plan = market_plan(tags)
+    bits = []
+    if plan["fuse"]:
+        bits.append("Spends everything on %s first and sells tier 1 gifts for it."
+                    % _join(plan["fuse"], limit=8))
+    for level, times in ((2, "twice"), (1, "once")):
+        names = [n for n, lv in plan["levels"].items() if lv == level]
+        if names:
+            bits.append("%s %s %s, in that order." % (
+                "Then enhances" if bits else "Enhances", _join(names, limit=8), times))
+    wanted = {n: range(1, 6) for n in tags.get("buy") or ()}
+    floors = planned_floor_tags(slot, md.get("market_gifts_" + slot),
+                                (md.get("market_floors") or {}).get(slot))
+    for floor in sorted(floors):
+        for name in (floors[floor].get("tags") or {}).get("buy") or ():
+            if not isinstance(wanted.get(name), range):
+                wanted.setdefault(name, []).append(int(floor))
+    if wanted:
+        bits.append("With all of that done, buys %s." % ", ".join(
+            "%s on %s" % (name, "every floor" if isinstance(on, range)
+                          else floors_phrase(on)) for name, on in wanted.items()))
+    return " ".join(bits or ["Heals."])
 
 
 def _floor_settings(md, slot):
@@ -287,16 +339,23 @@ def md_summary(md: dict, app: dict | None = None) -> list:
         ]
         if (md.get("behaviour") or {}).get("swap_max_energy"):
             team.append(("Swap exclusion", _join(md.get("hollow_exclude"), "None")))
-    elif strategy == MAO_LABEL:
+    elif strategy in RUN_STARTERS:
+        from wbcore.thrill import HEAL_FROM_FLOOR
         team = [
             ("Team name", own_team(strategy, md)[1]),
-            ("Sinner order", _join(md.get("mao_order"), "Default", limit=12)),
-            ("Fights", "Skills get chained one by one on floors 1 to 3. The "
-                       "bosses of floors 2 and 3, and all fights from floor 4 "
-                       "on, use Win Rate. Hell's Chicken gets Lasso."),
+            ("Sinner order", _join(md.get(slot + "_order"), "Default", limit=12)),
+            ("Fights", RUN_FIGHTS[strategy]),
         ]
+        if strategy in (BULLET_LABEL, IDEAL_LABEL):
+            first = strategy in RUN_HEALS and "%s on floor 1, " % (
+                md.get(slot + "_heal") or RUN_HEALS[strategy][1]) or ""
+            team.append(("Shop heals", first + "Yi Sang on floor 5"
+                         if "heal" in market_actions(md) else "None"))
+        elif strategy == THRILL_LABEL:
+            team.append(("Shop heals", "Whoever is down, and everybody from floor %d on"
+                         % HEAL_FROM_FLOOR if "heal" in market_actions(md) else "None"))
         if (md.get("behaviour") or {}).get("swap_max_energy"):
-            team.append(("Swap exclusion", _join(md.get("mao_exclude"), "None",
+            team.append(("Swap exclusion", _join(md.get(slot + "_exclude"), "None",
                                                  limit=12)))
     elif strategy == SAIKAI_LABEL:
         team = [
@@ -337,13 +396,14 @@ def md_summary(md: dict, app: dict | None = None) -> list:
     if floors:
         shop.append(("Floor settings", floors))
 
-    # Hollow and Hard Mao decide win rate themselves and always scan the
-    # owned shelf for their plans, so those two toggles do not apply.
-    overridden = {"winrate", "skip_ego_check"} if planned else set()
+    # The runs with a plan decide win rate themselves.
+    overridden = {"winrate"} if planned else set()
     if not behaviour.get("bonus", True):
         overridden = overridden | {"bonus_one"}    # no charge is spent at all
     if runs >= 9999:
         overridden = overridden | {"bank_last"}    # there is no last run
+    if _difficulty(md, strategy) not in ("Hard", "Hard on every floor"):
+        overridden = overridden | {"last_card"}    # the game doesn't ask then
     on = [label for key, label in BEHAVIOUR_LABELS.items()
           if behaviour.get(key) and key not in overridden]
     options = [("Switched on", _join(on, "Nothing", limit=99))]

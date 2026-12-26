@@ -48,14 +48,13 @@ def test_a_reward_that_cannot_be_claimed_is_given_up_with_a_picture(lost, monkey
     assert "could not be claimed and is given up" in caplog.text
 
 
-def test_a_lost_run_with_no_enkephalin_left_stops_the_bot(lost, monkeypatch):
-    g = lost()
-    monkeypatch.setitem(_SHOWS, "question", {"out_of_fuel"})
-    monkeypatch.setattr(p, "ALTF4", False)
-    monkeypatch.setattr(p, "APP", None)
-    with pytest.raises(B.StopExecution):
-        B.dungeon_fail()
-    assert not g.claimed and "GiveUp" not in g.clicks
+def test_a_lost_run_there_are_no_modules_for_keeps_its_reward(lost, monkeypatch):
+    g = lost(asks=True)
+    g.modules = False
+    monkeypatch.setattr(B, "win_click", lambda *_xy: setattr(g, "at", "window"))
+    B.dungeon_fail()
+    assert g.at == "lobby" and p.NO_MODULES and not g.claimed
+    assert "GiveUp" not in g.clicks and "pictures" not in g.moves
 
 
 def test_the_bonuses_can_be_kept_whatever_the_setting(monkeypatch):

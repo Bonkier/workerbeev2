@@ -455,3 +455,32 @@ def test_finder_real_png_end_to_end():
     # FHD-lifted: cropped (120, 80) + region origin (300, 400) = (420, 480).
     assert (hit.x, hit.y) == (420, 480)
     assert hit.confidence > 0.99
+
+
+@pytest.mark.parametrize("wide, high", [(1366, 768), (1920, 1080), (2560, 1440)])
+def test_the_drive_button_is_found_under_a_long_activate_windows(wide, high):
+    """In Russian the text of an unactivated Windows runs across the button."""
+    from src.wbcore.utils.paths import PTH, REG
+    data = _REPO / "tests" / "data"
+    menu = cv2.resize(cv2.imread(str(data / "schema" / "menu.webp")),
+                      (wide, high), interpolation=cv2.INTER_AREA)
+    both = cv2.imread(str(data / "windows_text.png"), 0)
+    x, y, w, h = (round(v * wide / 1920) for v in REG["Drive"])
+
+    def look(im):
+        return Finder(window=WindowGeometry(0, 0, wide, high),
+                      backend=_RecordingBackend(im[y:y + h, x:x + w]),
+                      loader=TemplateLoader()).find(
+                          PTH["Drive"], region=Region.coerce(REG["Drive"]))
+
+    for text in (both[:38], both[38:, :409]):
+        for above in (126, 132, 138, 144, 150):         # the lower edge
+            th, tw = text.shape
+            top, left = high - above, wide - 92 - tw
+            im, a = menu.astype(np.float32), text[..., None] / 255 * .7
+            cut = im[top:top + th, left:left + tw]
+            im[top:top + th, left:left + tw] = cut * (1 - a) + 173 * a
+            hit = look(im.astype(np.uint8))
+            assert hit is not None, above
+            assert abs(hit.x - 1435) <= 2 and abs(hit.y - 924) <= 2, above
+    assert look(np.full_like(menu, 14)) is None

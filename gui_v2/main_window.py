@@ -502,11 +502,12 @@ class MainWindow(QMainWindow):
 
     def pull_down(self, at: QPoint):
         """Dragged while it fills the screen: its own size again, with the
-        pointer at the same share of its width."""
+        pointer at the same share of its width, and never below it."""
         full, own = self.geometry(), self.normalGeometry()
         share = (at.x() - full.x()) / max(1, full.width())
+        down = min(at.y() - full.y(), own.height() - Sizing.TITLEBAR_HEIGHT)
         self.showNormal()       # its size only follows a moment later
-        self.setGeometry(at.x() - round(share * own.width()), full.y(),
+        self.setGeometry(at.x() - round(share * own.width()), at.y() - down,
                          own.width(), own.height())
 
     def nativeEvent(self, event_type, message):

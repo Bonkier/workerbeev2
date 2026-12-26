@@ -11,7 +11,6 @@ them as it always has."""
 import datetime
 import json
 import logging
-import webbrowser
 from copy import deepcopy
 
 from PySide6.QtCore import QObject, QTimer, Signal
@@ -22,8 +21,8 @@ from . import (
     file_windows, pixel_look, presets, seasonal, stats, themes, web_data,
     web_state,
 )
-from .settings import (SCALES, load_section, load_settings, save_section,
-                       save_settings, set_ui_scale, ui_scale)
+from .settings import (layout, load_section, load_settings, save_section,
+                       save_settings, set_layout)
 
 _JSON = "Config files (*.json)"
 _VIEWS = {"dashboard": "dashboard", "mirror_dungeon": "md-basic",
@@ -31,6 +30,7 @@ _VIEWS = {"dashboard": "dashboard", "mirror_dungeon": "md-basic",
           "stats": "stats-runs", "logs": "logs", "settings": "settings",
           "help": "help"}
 _RUNS = {"md": "md", "exp": "EXP", "thread": "Thread", "schema": "schema"}
+_MODE = "md_view"                       # Basic or Advanced, whichever was used last
 
 
 class Countdown(QObject):
@@ -71,6 +71,7 @@ class Pages(QWidget):
     reported = Signal()                 # the page has loaded
     shown = Signal()                    # and drawn itself
     dressed = Signal()                  # other colours or another season
+    laid_out = Signal()                 # another size, or the tabs elsewhere
 
     def __init__(self, run_js, parent: QWidget | None = None):
         super().__init__(parent)
@@ -97,6 +98,7 @@ class Pages(QWidget):
         self._at = {}                   # part -> number of its last message
         self._resting = self._blocked = self._fills = False
         self._view, self._level = "dashboard", "DEBUG"
+        self._mode = load_section(_MODE).get("mode")
         self._runs, self._told, self._began = [], {}, None
         self._mirror = self._md.state()
         self._shown, self._sent = {}, {}
@@ -217,11 +219,20 @@ class Pages(QWidget):
         self.reported.emit()
         self.settle()
         self._tell_all(fonts=True)
-        self.push(rest=self._resting, block=self._blocked, full=self._fills)
+        self.push(rest=self._resting, block=self._blocked, full=self._fills,
+                  adv=self._mode == "advanced")
 
     def _on_view(self, view: str):
         self._view = view
+        if view.startswith("md-"):
+            self._mode = "basic" if view == "md-basic" else "advanced"
+            self._keep_mode()
         self._watch_log()
+
+    def _keep_mode(self):
+        """For the next start. A config brings along the one it was saved with."""
+        if self._mode and load_section(_MODE).get("mode") != self._mode:
+            save_section(_MODE, {"mode": self._mode})
 
     def _on_state(self, x):
         seq, part, value = x
@@ -287,9 +298,8 @@ class Pages(QWidget):
         ui = load_section("ui")
         if "legacy" in value and value["legacy"] != (ui.get("skin") == "legacy"):
             save_section("ui", {**ui, "skin": "legacy" if value["legacy"] else "voxel"})
-        scale = value.get("scale")
-        if scale in (0, *SCALES) and scale != ui_scale():
-            set_ui_scale(scale)
+        if set_layout(value):
+            self.laid_out.emit()
         self._sent = {**value}
         self._tell_set()
 
@@ -363,7 +373,7 @@ class Pages(QWidget):
         return {**web_state.settings_to_page(self._set.state(), themes.current_theme()),
                 "jolly": seasonal.is_jollybee(),
                 "legacy": load_section("ui").get("skin") == "legacy",
-                "scale": ui_scale()}
+                **layout()}
 
     def _tell_set(self):
         """Settings the app keeps differently from what the page sent."""
@@ -481,6 +491,7 @@ class Pages(QWidget):
     # --- presets and configs
     def _reload_after_config(self):
         """The settings file holds other settings now."""
+        self._keep_mode()
         self._late.stop()
         self._stale = False
         self._dress()
@@ -560,6 +571,7 @@ class Pages(QWidget):
         if seasonal.season():
             seasonal.set_enabled(True)
         self._reload_after_config()
+        self.laid_out.emit()
 
     # --- running
     def _do_start(self, what: str):
@@ -631,9 +643,9 @@ class Pages(QWidget):
         self._set._test_bot()
         self.push(set={"status": self._set._discord_status.text()})
 
-    def _do_invite(self, _x):
-        from .help_page import _DISCORD_INVITE
-        webbrowser.open(_DISCORD_INVITE)
+    def _do_discname(self, _x):
+        from .help_page import copy_discord_name
+        copy_discord_name()
 
     # --- the input backend
     def _do_check(self, _x):

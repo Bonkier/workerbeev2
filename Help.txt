@@ -4,11 +4,19 @@ and clicks through Logitech G HUB, so the game has to stay visible during a
 run.
 - Game window: it has to be 16:9, like 1920x1080 or 1280x720. Windowed and
   fullscreen both work.
+- BlueStacks: the phone version works too. In BlueStacks, set the resolution
+  to 1920 x 1080 under Settings > Display. When a run starts, WorkerBee leaves
+  fullscreen there and gives the window the right shape. A new device shows
+  E.G.O scenes slowly. E.G.O Fast-forward Speed x3.0 in the game's settings,
+  under General, makes them shorter.
+- MuMuPlayer: found the same way, but not tested yet. Its resolution has to be
+  1920 x 1080 too.
 - Language: English, with the game's normal letters. WorkerBee looks for the
   words on the buttons.
+- UI style: the game's Default and Dark both work. Skins from events may not.
 - Logitech G HUB: needed to move the mouse. The right version is in the
-  WorkerBee Discord. Press Check connection under Settings > Input backend to
-  see if it works.
+  WorkerBee Discord, which is invite only: add @bnkir on Discord to get in.
+  Press Check connection under Settings > Input backend to see if it works.
 - Monitor: pick the screen the game is on, under Settings > Display.
 - Start: set up a run on the Mirror Dungeon page and press start. Ctrl+Q does
   the same from anywhere. F9 pauses the run, and F2 stops it.
@@ -19,7 +27,8 @@ run.
 Dashboard:
 The first page after the start. The honeycomb shows the latest runs. The more
 honey is in a cell, the further that run got. Click a cell to see its packs
-and gifts, or click the one with the bee in it to start a run.
+and gifts, or click the one with the bee in it to start a run. The box below
+counts all runs, and so does the top of the Stats page.
 
 Mirror Dungeon:
 There are two ways to set up a run. Switch between them at the top.
@@ -28,10 +37,10 @@ There are two ways to set up a run. Switch between them at the top.
   nothing old gets in the way. Only the run count stays.
 - Advanced: change everything by hand, on four tabs: General, Build, Floor
   Packs/Market and EGO Gift Search.
-- The name at the top: the preset or config in use. It says Custom once
-  something is changed.
-- Difficulty: click a floor to play on Hard from there on. Extreme can't be
-  played yet.
+- The name at the top: what Start plays, a preset or a config. It says Custom
+  once something is changed.
+- Difficulty: click a floor to play on Hard from there on. Click a lit one to
+  start Hard one floor later. Extreme can't be played yet.
 - Teams: the teams take turns, one per run. Their keywords decide which
   sinners get picked. If a team is called something else in the game, set that
   under Name in the game.
@@ -46,7 +55,8 @@ There are two ways to set up a run. Switch between them at the top.
   around, add some or take some out. The same one can be there twice. With an
   empty list, the shop is left right away.
 - Heal: brings back anyone who went down, and heals the team. A Hollow run only
-  heals the chosen sinner, and Faust before the last bosses.
+  heals the chosen sinner, and Faust before the last bosses. Bullet Hell does
+  the same with Yi Sang, and Ideal heals only him, on floor 5.
 - Market gifts: tag a gift to say what happens with it: buy, fuse, enhance,
   sell or keep. The numbers give the order, lowest first. The gifts for each
   team are tagged from the start, and Starter tags brings those back.
@@ -58,8 +68,14 @@ There are two ways to set up a run. Switch between them at the top.
   one. Only want to play three floors? Turn it on for floor 4.
 - Claim rewards on defeat: claims the rewards of lost runs too. That costs
   modules like always, but the weekly bonuses are saved for finished runs.
+- Card after floor 5: only for runs that are Hard on every floor. With the
+  game's Parallel Superposition Mode, they go on past floor 5 for one more
+  reward card, starlight if there is any, and then give floor 6 up. The run
+  still counts as finished, and pays the same.
 - Bank last run: leaves the last run's rewards waiting in the game. The next
   start claims them.
+- Out of modules? The rewards of that run are left waiting the same way, and
+  WorkerBee stops in the game's main menu.
 - Configs: save a setup under a name, load it again, or share it as a file.
   Desc shows what's inside.
 
@@ -70,10 +86,21 @@ apply its preset under Basic.
 - Hollow: Faust does nearly all of it by herself, with her Hollow E.G.O (Le
   Trou). Minibosses are too much for one sinner, so pick some fallback
   sinners too.
-- Hard Mao: a Rupture team around the three Mao Branch identities, with every
-  floor on Hard. On floors 1 to 3 the skills get picked one by one, and Skill 3
-  is saved for later. If Faust has Lasso equipped, she throws it at the Hell's
-  Chicken boss.
+- Bullet Hell: Faust clears the way with Hollow, and from floor 3 on Yi Sang
+  takes the bosses with Fell Bullet. The shot goes through the whole team, so
+  the other sinners don't have to be strong.
+- Ideal: Yi Sang plays Fell Bullet in every fight, on Hard from the first floor.
+  The shot is at its best when a friend dies of it, so this run wants a few
+  sinners of a low level.
+- Mao Normal: a Rupture team around the three Mao Branch identities, on Normal
+  up to floor 4 and on Hard after that. On floors 1 to 3 the skills get picked
+  one by one, and Skill 3 is saved for later. If Faust has Lasso equipped, she
+  throws it at the Hell's Chicken boss.
+- Hard Mao: the same team and one sinner more, with every floor on Hard.
+- Thrillvade: the run for new accounts, with every floor on Normal. Six plain
+  LCB Sinners are enough, and no E.G.O is needed. The first shop makes the
+  gift Thrill. From then on the team only dodges, and Thrill and Barbed Lasso
+  do the damage.
 - The team: set who gets picked first, who never gets swapped out, and what
   the team is called in the game under Settings > Custom run teams. If that's
   still empty, WorkerBee asks once before the start.
@@ -96,8 +123,8 @@ A list of things to do, played from top to bottom.
 - Config: every Mirror Dungeon task can have its own setup: the current one, a
   preset or a saved config. Playing Hollow, then Hard Mao, then Hollow again
   saves some starlight, for example.
-- Hollow and Hard Mao in one list: Hard Mao wants Lasso on Faust, and Hollow is
-  better without it. So make two teams in the game, and give each run its own
+- Hollow and a Mao run in one list: the Mao runs want Lasso on Faust, and Hollow
+  is better without it. So make two teams in the game, and give each run its own
   team name under Settings > Custom run teams.
 - On and off: click a task to skip it without taking it out.
 
@@ -124,7 +151,7 @@ Settings:
   Legacy v2 UI.
 - Configs: load, save, share and delete Mirror Dungeon setups.
 - Sinners: who gets picked first for each team, and who never gets swapped out.
-- Custom run teams: the teams for SAIKAI, Hollow and Hard Mao.
+- Custom run teams: the team of each custom run.
 - Humanized input: how the mouse moves, and how fast. More speed saves time.
   Leave Capture through DXGI on, it reads the screen best.
 - Advanced: a few extra switches. Not sure about one? Then leave it as it is.
@@ -144,6 +171,7 @@ The first five can be changed under Settings > Keyboard shortcuts.
 - F2: stop the run.
 - Ctrl+K: search for something.
 - Arrow keys and Enter: move around and select.
+- 0 to 9: type a number while pointing at one, like the run count.
 - Shift and an arrow key: move something up or down in a list.
 
 Updates:

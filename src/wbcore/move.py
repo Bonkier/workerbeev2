@@ -1,4 +1,5 @@
 from .forfeit import forfeit_on_map
+from .hollow import hollow_run
 from .utils.utils import *
 
 # Weights = average battle time in seconds.
@@ -146,9 +147,17 @@ def next_step(nodes, extra_connections, middle=1):
     # to floor 3 too. A miniboss, played with the fallback sinners, takes
     # minutes.
     pri = priority
-    if getattr(p, "RUN_SCRIPT", "") == "hollow":
+    if hollow_run():
         pri = dict(priority, Normal=28, Focused=32 if p.LVL < 4 else 90,
                    Risky=100, Miniboss=150)
+    elif p.RUN_SCRIPT == "saikai_ryoshu" and p.LVL > 1:
+        # SAIKAI: alone by then, she is through a focused fight sooner than a
+        # normal one, and a risky one takes far longer.
+        pri = dict(priority, Normal=40, Focused=32, Risky=90, Miniboss=90)
+    elif p.RUN_SCRIPT == "thrill":
+        # THRILLVADE: one enemy with all the HP takes twice as long as a normal
+        # fight's crowd. Dodging is harder against what a risky one brings.
+        pri = dict(priority, Normal=50, Focused=100, Risky=75, Miniboss=130)
     unseen = pri["?"] = 0.65 * pri["Normal"]
 
     def dfs(i, j):
@@ -170,8 +179,36 @@ def next_step(nodes, extra_connections, middle=1):
     return best, nodes[0][best]
 
 
+# "Exploring Floor 3" at the top left of the map: the place of the number.
+_FLOOR_NUMBER = (364, 126, 44, 52)
+# A node's panel shows the node itself at its left. There the boss's shield
+# burns red: 0.14 of the place and up, 0.05 at most on any other node.
+_PANEL_NODE = (354, 330, 300, 240)
+_panel_red = 0.0
+
+
+def read_floor():
+    """Started in the middle of a floor, no pack screen has told which one
+    it is. The map's title does."""
+    if getattr(p, "FLOOR_PACK", "") or p.EXTREME:
+        return
+    seen = {n: LocateGray.get_conf(PTH[f"floor{n}"], region=_FLOOR_NUMBER)
+            for n in range(1, 6)}
+    first, second = sorted(seen, key=seen.get, reverse=True)[:2]
+    if first == p.LVL or seen[first] < 0.9 or seen[first] - seen[second] < 0.04:
+        return
+    p.LVL = first
+    logging.info("The run goes on from floor %d.", first)
+    from .pack import _maybe_switch_difficulty
+    _maybe_switch_difficulty(first)
+
+
 def enter(wait=1.2):
+    global _panel_red
     if now.button("enter", wait=wait):
+        red = cv2.inRange(screenshot(region=_PANEL_NODE), np.array([0, 0, 170]),
+                          np.array([60, 60, 255]))
+        _panel_red = float((red > 0).mean())
         gui.press("space")
         connection()
         return True
@@ -212,9 +249,8 @@ def _map_ready(since, fresh=False):
 def _pick(key, region, name):
     """Choose the node with its key and enter it, with the mouse when the key
     was lost."""
-    if getattr(p, "RUN_SCRIPT", "") == "hollow" and not p.HOLLOW_CORRODED:
-        from .hollow import read_map_sp
-        read_map_sp()                   # the strip has faded in by now
+    if hollow_run() and not p.HOLLOW_CORRODED:
+        hollow_run().read_map()         # the strip has faded in by now
     if p.KEY_ERRORS < 3:
         slow = name in ("Boss", "Shop", "Unknown")      # the view travels there
         gui.press(key)
@@ -425,6 +461,7 @@ def move():
         if now.button("suicide"): return False
     
     if forfeit_on_map(): return True
+    read_floor()
 
     # run fail detection
     dead = LocateRGB.locate_all(PTH["0"], region=REG["alldead"], conf=0.9, threshold=40)
@@ -432,10 +469,9 @@ def move():
     # HOLLOW fields Faust alone most of the time: her own death ends the
     # run, a fallback sinner lost in a miniboss does not.
     squad = len(p.SELECTED)
-    if getattr(p, "RUN_SCRIPT", "") == "hollow":
-        from .hollow import forfeit_threshold, read_map_sp
-        squad = forfeit_threshold(dead, REG["alldead"])
-        read_map_sp()
+    if hollow_run():
+        squad = hollow_run().forfeit_threshold(dead, REG["alldead"])
+        hollow_run().read_map()
     if p.DEAD >= squad:
         gui.press("esc")
         time.sleep(0.5)
@@ -458,19 +494,13 @@ def move():
             timer=2)
         if not now_rgb.button("Danteh"):
             gui.press("space")
-            if enter():
-                logging.info("Entering unknown node")
-                _entering_node("")
-                return True
-            return False
+            return enter() and _entered_unknown()
     
     regions = directions(is_aligned=False)
 
     if len(regions) == 0:
         if input_with_fallback("space", lambda: win_click(705, 411), enter) or move_fallback():
-            logging.info("Entering unknown node")
-            _entering_node("")
-            return True
+            return _entered_unknown()
         return False
     elif len(regions) == 1:
         region_idx = next(iter(regions.keys()))
@@ -499,11 +529,14 @@ def move():
         id, name = next_step(nodes, links)
         return id is not None and _take(int(id - shift), regions[id], name)
     dump_template_diag("map_unread", "Danteh", "_up", "_forward", "_down", "coin")
-    if move_fallback():
-        logging.info("Entering unknown node")
-        _entering_node("")
-        return True
-    return False
+    return move_fallback() and _entered_unknown()
+
+
+def _entered_unknown():
+    node = "Boss" if _panel_red >= 0.09 else ""
+    logging.info("Entering %s", node or "unknown node")
+    _entering_node(node)
+    return True
 
 
 def _entering_node(node):
@@ -515,14 +548,13 @@ def _entering_node(node):
     # The map still shows for a moment. Read again now, it would be walked
     # on, with keys pressed into the screen that comes.
     wait_while_condition(lambda: now.button("Move"), interval=0.05, timer=3)
-    if getattr(p, "RUN_SCRIPT", "") != "hollow":
+    if not hollow_run():
         return
-    from .hollow import squad_for
     p.HOLLOW_NODE = node
-    p.SELECTED = squad_for(node)
+    p.SELECTED = hollow_run().squad_for(node)
     if len(p.SELECTED) > 1:
-        logging.info("HOLLOW: %s node - fielding the fallback squad %s.",
-                     node, p.SELECTED)
+        logging.info("%s: %s node - fielding %s.", p.RUN_SCRIPT.upper(), node,
+                     p.SELECTED)
 
 
 def move_fallback():

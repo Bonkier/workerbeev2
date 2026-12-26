@@ -90,6 +90,21 @@ def match(p, font, only=None):
     return d, v
 
 
+def line(text, font, h):
+    """A picture of these figures side by side, h high. A slash reaches a little over them."""
+    set_, wid = samples(font)
+    parts, over, gap = [], round(h * .1), round(h * .13)
+    for d in text:
+        w = max(3, round(wid[d] * h))
+        e = round(w * H / h)                             # its own width within the frame of the samples
+        p = set_[d][:, max(0, (W - e) // 2):(W - e) // 2 + e]
+        t = h + 2 * over if d == "/" else h
+        q = np.zeros((h + 2 * over, w + gap), np.float32)
+        q[(h + 2 * over - t) // 2:][:t, :w] = cv2.resize(p, (w, t), interpolation=cv2.INTER_AREA)
+        parts.append(q)
+    return np.pad(np.hstack(parts)[:, :-gap], 2)
+
+
 def split(p, font):
     """Figures that touch: the best chain of digits of their usual widths."""
     h, w = p.shape

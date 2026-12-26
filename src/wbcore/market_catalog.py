@@ -110,6 +110,7 @@ RECIPES = {
     "Soothe the Dead": ("Secret Cookbook", "Dust to Dust", "Ashes to Ashes"),
     "Purloined Flame": ("Charred Disk", "Decamillennial Hearthflame",
                         "Burning Intellect"),
+    "Uniform - Liu Assoc.": ("Red Necktie", "Lowest Star", "Polarization"),
     "Devotion": ("Millarca", "Arrested Hymn"),
     "Bloody Mist": ("Devotion", "Smokes and Wires", "Rusted Muzzle"),
     "Hemorrhagic Shock": ("Ruptured Blood Sac", "Rusted Cutting Knife",
@@ -176,6 +177,8 @@ def recipe_parts(names) -> list:
 # it counts on the sinners who fell staying down.
 MARKET_ACTIONS = ("swap", "heal", "buy", "fuse", "sell", "enhance")
 RUN_ACTIONS = {"mao": ("swap", "heal", "buy", "enhance", "fuse", "enhance"),
+               "mao_normal": ("swap", "heal", "buy", "enhance", "fuse", "enhance"),
+               "thrill": ("fuse", "enhance", "heal", "buy", "enhance"),
                "saikai": ("swap", "buy", "fuse", "sell", "enhance")}
 
 
@@ -312,7 +315,7 @@ SAIKAI_MARKET_FUSE = [
 ]
 SAIKAI_MARKET_ENH2 = [
     "Clear Mirror, Calm Water", "Stone Tomb", "Emerald Elytra", "Nebulizer",
-    "Contaminated Needle & Thread", "Artistic Sense",
+    "Artistic Sense",
 ]
 SAIKAI_MARKET_TAGS = {
     "keep_fuse": list(SAIKAI_MARKET_KEEP),

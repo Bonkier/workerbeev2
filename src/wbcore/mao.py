@@ -24,11 +24,13 @@ import cv2
 import numpy as np
 
 from .utils.utils import *               # noqa: F401,F403 (bot module style)
-from .utils import params as p
+from .utils import game_window, params as p
+from . import aim
 from . import grab as G
 from .market_catalog import made_of, recipe_parts
-from .hollow import (win_rate, execute_and_hold, _card_centre, _close_menu,
-                     _enemy_slots, _frame, _menu_open, _start_shown)
+from .hollow import (choose_by, execute_and_hold, _BY_DAMAGE, _BY_WIN_RATE,
+                     _card_centre, _close_menu, _enemy_slots, _frame,
+                     _menu_open, _start_shown)
 
 MAO_SCRIPT = "mao"
 
@@ -49,7 +51,11 @@ MARKET_KEEP = (_BOLUS, _TALISMAN, _POWDER, _THRILL, _BRANCH, _BATTERY, _WINE,
 MARKET_BUY = (_TALISMAN, _WINE, _SEEKER)
 MARKET_FUSE = (_THRILL, _BRANCH, _BATTERY)
 MARKET_ENHANCE_TWICE = (_TALISMAN, _POWDER, _THRILL, _BRANCH)
-NO_CRAFT_FLOORS = (1,)            # stock up there, craft from the next shop on
+MARKET_OPTIONAL = (_WINE, _SEEKER)        # only the run that's Hard throughout
+# Stock up there, craft from the next shop on: Hard throughout, and Normal up
+# to floor 4.
+NO_CRAFT_FLOORS = (1,)
+NO_CRAFT_FLOORS_NORMAL = (1, 2)
 
 # --- the fights ----------------------------------------------------------
 CHAIN_FLOORS = (1, 2, 3)          # chained by hand; win rate on the others
@@ -58,6 +64,11 @@ LASSO_FLOOR = 2
 LASSO_PACK = "HellsChicken"
 LASSO_TURNS = 2                   # turn 1, or turn 2 when turn 1 could not
 AIM_TRIES = 3                     # a turn, each on another of the boss's slots
+# On these turns every skill goes onto the boss by hand, and onto which part
+# of it: with the first turn survived, both rates send them to the Knight of
+# Despair's sword, or to the roses around the Sign of Roses.
+BY_HAND = {"HatredandDespair": ((2,), ()),
+           "Line2": ((2,), (aim.SIGNPOST, aim.FLESH))}
 
 # --- geometry (FHD) ------------------------------------------------------
 _BADGE_ROW = (470, 940, 880, 110)
@@ -80,6 +91,11 @@ _UNKNOWN_NODES = ("", "Unknown")
 
 def _floor() -> int:
     return int(getattr(p, "LVL", 1) or 1)
+
+
+def _log(text, *args, level=logging.INFO):
+    """A line under the name of the run on: Thrillvade shops with parts of this."""
+    logging.log(level, "%s: " + text, (p.RUN_SCRIPT or MAO_SCRIPT).upper(), *args)
 
 
 def begin_run():
@@ -124,6 +140,10 @@ def win_rate_turn(focused: bool):
             execute_and_hold()
             return
         logging.info("MAO: turn %d goes without Lasso.", p.MAO_TURN)
+    turns, parts = BY_HAND.get(getattr(p, "FLOOR_PACK", "") or "", ((), ()))
+    if (getattr(p, "NODE_KIND", "") == "Boss" and p.MAO_TURN in turns
+            and not aim.everybody_on_the_boss(parts)):
+        _set_win_rate()
     execute_and_hold()
 
 
@@ -139,9 +159,13 @@ def _lasso_due(focused: bool) -> bool:
 
 
 def _set_win_rate():
-    """Win rate on. P switches it off again, so it is read first."""
-    if not now.button("winrate_on", "winrate", method=cv2.TM_SQDIFF_NORMED):
-        win_rate()
+    """Win rate on, or damage rate at a boss the run fights by it. P switches
+    either off again, so it is read first."""
+    by_damage = (getattr(p, "NODE_KIND", "") == "Boss"
+                 and _floor() in (getattr(p, "BOSS_DAMAGE_FLOORS", None) or ()))
+    sign = _BY_DAMAGE if by_damage else _BY_WIN_RATE
+    if not now.button(sign, "winrate", method=cv2.TM_SQDIFF_NORMED):
+        choose_by(sign)
 
 
 def _lasso_ready():
@@ -288,6 +312,10 @@ def _light_lasso(column: int):
     sits, until Lasso lights up there. The spot to click, which is the slot
     itself when nothing lit."""
     x = round(909 + (column - 909) * 0.942)       # the columns lean inwards
+    if game_window.on_a_phone():
+        logging.info("MAO: win rate took the skill above Lasso; clicking "
+                     "Faust's bottom slot.")
+        return x, _EGO_SLOT_YS[0]
     for y in _EGO_SLOT_YS:
         win_moveTo((x, y), tsize=(6, 6))
         if _lasso_tile(0.6):
@@ -315,7 +343,7 @@ def _pick_up_lasso(spot) -> bool:
 def _on_the_boss() -> bool:
     """Whether win rate has aimed Lasso at the boss already: a slot that is
     pointed at names the skill that meets it. The middle one goes first."""
-    row = _boss_slots(_slot_frames())
+    row = [] if game_window.on_a_phone() else _boss_slots(_slot_frames())
     if len(row) < 2:
         return False
     middle = (row[0][0] + row[-1][0]) / 2
@@ -542,9 +570,9 @@ def get_gift_low_hp(image, owned_x, trials_image, taken=None):
     for x, name, box in G.trial_boxes(trials_image):
         if not G._same_card(x, taken):
             left[x] = (trial_hp(name, read_numeral(strip, box), _floor()), name)
-    logging.info("MAO: trials on offer: %s; %d taken.",
-                 ", ".join("%s +%g%% Max HP at x %d" % (left[x][1], left[x][0], x)
-                           for x in sorted(left)) or "none read", len(taken))
+    _log("trials on offer: %s; %d taken.",
+         ", ".join("%s +%g%% Max HP at x %d" % (left[x][1], left[x][0], x)
+                   for x in sorted(left)) or "none read", len(taken))
     view = image.copy()
     doubles = _second_copies(image, owned_x) if owned_x else []
     fair = {x: hp for x, (hp, _name) in left.items()
@@ -561,7 +589,7 @@ def get_gift_low_hp(image, owned_x, trials_image, taken=None):
         x = min(fair, key=lambda at: (fair[at],
                                       not G.far_from_owned((at, 0), owned_x), at))
         win_click(x, 600, tsize=(150, 170))
-        logging.info("MAO: took the gift at x %d for its trial.", x)
+        _log("took the gift at x %d for its trial.", x)
     if x is None:
         return image
     taken.append(x)
@@ -597,7 +625,7 @@ def _plan_gift_x(view, owned_x):
         at = None if name in have else _reward_at(name, view)
         if at and G.far_from_owned(at, owned_x):
             win_click(at, tsize=(150, 160))
-            logging.info("MAO: %s is among the rewards; taken.", name)
+            _log("%s is among the rewards; taken.", name)
             return int(at[0])
     return None
 
@@ -716,7 +744,7 @@ def _step(S, what, call):
     except (gui.PauseException, StopExecution):
         raise
     except Exception as exc:
-        logging.warning("MAO: %s errored: %s", what, exc)
+        _log("%s errored: %s", what, exc, level=logging.WARNING)
         try:
             S.close_panel()
         except Exception:
@@ -792,11 +820,11 @@ def _buy_named(S, names, kept) -> int:
         left = S._buy_shelf_gift(seen[name], funds, tsize=(90, 90))
         if left is None:
             dud.append(name)
-            logging.info("MAO: %s on the shelf would not sell.", name)
+            _log("%s on the shelf would not sell.", name)
             continue
         _owned().add(name)
         p.RUN_BOUGHT.add(name)
-        logging.info("MAO: bought %s (%d cost left).", name, left)
+        _log("bought %s (%d cost left).", name, left)
 
 
 def _buy_fodder(S, plan, kept):
@@ -824,7 +852,7 @@ def _buy_fodder(S, plan, kept):
                      pick[0], left)
 
 
-def _hunt(S, plan):
+def _hunt(S, plan, most=None):
     """The gifts to buy and uptie, on the shelf as it is, after the free
     refresh, then by Keyword Refresh while the cost also covers the gift
     and the upties owed on what is in hand. Fuel on a shelf that is about
@@ -832,7 +860,8 @@ def _hunt(S, plan):
     from .market_catalog import load_market_catalog
     cat = load_market_catalog()
     paid, blind = 0, 0
-    most = HUNT_REFRESHES.get(_floor(), _HUNT_REFRESHES_LATER)
+    if most is None:
+        most = HUNT_REFRESHES.get(_floor(), _HUNT_REFRESHES_LATER)
     while _missing(plan["hunt"]):
         kept = _owned_bill(S, plan)
         shown = _buy_named(S, plan["hunt"], 0)
@@ -848,23 +877,21 @@ def _hunt(S, plan):
                         + 2 * S._keyword_fee())
         blind = 0 if shown else blind + 1
         if blind >= S._BLIND_SHELVES_CAP:
-            logging.warning("MAO: %d shelves in a row show no gift at all; no "
-                            "more refreshes.", blind)
+            _log("%d shelves in a row show no gift at all; no more refreshes.",
+                 blind, level=logging.WARNING)
             return
         if not S._refresh_fee():
             S.new_shelf()
             continue
         fee, funds = S._keyword_fee(), S._settled_cost()
         if paid >= most or funds - fee < need:
-            logging.info("MAO: %s not found after %d Keyword Refresh(es); %d "
-                         "cost left, %d kept for upties.", left[0], paid,
-                         funds, kept)
+            _log("%s not found after %d Keyword Refresh(es); %d cost left, %d "
+                 "kept for upties.", left[0], paid, funds, kept)
             return
         if not S.new_shelf(entry.get("keyword")):
             return
         paid += 1
-        logging.info("MAO: Keyword Refresh %d for %s (%d cost before it).",
-                     paid, left[0], funds)
+        _log("Keyword Refresh %d for %s (%d cost before it).", paid, left[0], funds)
 
 
 def _stock_for_later(S, plan):
@@ -894,13 +921,18 @@ def _craft(S, plan, buying):
         keep = {n: swaps + upties.get(n, 0) for n in keep}
     logging.info("MAO: cost kept back while buying fuel: %s.",
                  ", ".join("%s %d" % kv for kv in keep.items()))
+    _fuse(S, plan, buying, keep, stock=_bill(S, plan, plan["levels"]) + swaps)
+
+
+def _fuse(S, plan, buying, keep, **trip):
+    """The session itself: `keep` stays in hand while fuel is bought, and no
+    gift of the plan goes as fuel."""
     p.RUN_HELD = set(getattr(p, "RUN_HELD", None) or ()) | _owned()
     locked = list((p.MARKET_GIFTS or {}).get("keep_fuse") or [])
     try:
         with S._keeping("keep_fuse", plan["keep"]):
             S._fuse_session(plan["fuse"], _crafted(), buy_allowed=buying, keep=keep,
-                            stock=_bill(S, plan, plan["levels"]) + swaps,
-                            outright=True, aside=plan["keep"], locked=locked)
+                            outright=True, aside=plan["keep"], locked=locked, **trip)
     finally:
         _owned().update(_crafted())
         _owned().difference_update(p.RUN_SPENT)

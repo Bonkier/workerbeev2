@@ -75,8 +75,9 @@ def _own_settings(tmp_path_factory, monkeypatch):
 def _game_in_front(monkeypatch):
     """To the bot the game is the front window, whatever stands on the screen
     of the PC the tests run on."""
-    from wbcore.utils import os_windows_backend, params
+    from wbcore.utils import game_window, os_windows_backend, params
     monkeypatch.setattr(os_windows_backend, "getActiveWindowTitle", lambda: params.LIMBUS_NAME)
+    monkeypatch.setattr(game_window, "_tops", list)
 
 
 @pytest.fixture(autouse=True)
@@ -91,6 +92,26 @@ def _black_screen(monkeypatch):
         return np.zeros((int(height), int(width), 3), np.uint8)
     monkeypatch.setitem(sys.modules, "dxcam", None)
     monkeypatch.setattr(os_windows_backend, "screenshot_gdi", black)
+
+
+@pytest.fixture
+def in_a_window(monkeypatch):
+    """The bot's screenshots show a picture of 1920x1080, as it is at that
+    moment, in a window of `wide` pixels. One of that width stays as it is."""
+    import cv2
+    from wbcore.utils import os_windows_backend, params, utils
+
+    def show(image, wide=1920):
+        def shot(_file=None, region=None, _all=False):
+            view = image if wide == image.shape[1] else cv2.resize(
+                image, (wide, wide * 9 // 16), interpolation=cv2.INTER_AREA)
+            x, y, w, h = (int(v) for v in region or (0, 0, wide, wide * 9 // 16))
+            return view[y:y + h, x:x + w].copy()
+        monkeypatch.setattr(os_windows_backend, "screenshot", shot)
+        monkeypatch.setattr(params, "WINDOW", (0, 0, wide, wide * 9 // 16))
+        utils._reset_pipeline_cache()
+    yield show
+    utils._reset_pipeline_cache()
 
 
 def destroy(*objects):

@@ -193,10 +193,11 @@ def test_saikai_preset_shape():
     # The optional Artistic Sense is the last fuse target.
     assert SAIKAI_MARKET_TAGS["fuse"] == [
         "Clear Mirror, Calm Water", "Sundered Memory", "Artistic Sense"]
-    # ++ where the sheet marks it; Endorphin Kit and Sundered Memory stay plain.
+    # ++ where the sheet marks it; Endorphin Kit, the Needle and Sundered
+    # Memory stay plain.
     assert SAIKAI_MARKET_TAGS["enhance2"] == [
         "Clear Mirror, Calm Water", "Stone Tomb", "Emerald Elytra",
-        "Nebulizer", "Contaminated Needle & Thread", "Artistic Sense"]
+        "Nebulizer", "Artistic Sense"]
     tagged = (set(SAIKAI_MARKET_TAGS["buy"]) | set(SAIKAI_MARKET_TAGS["fuse"])
               | set(SAIKAI_MARKET_TAGS["enhance2"]))
     assert tagged <= set(SAIKAI_MARKET_KEEP)          # nothing the run wants is fuel

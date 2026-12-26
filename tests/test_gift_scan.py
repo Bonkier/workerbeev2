@@ -8,6 +8,8 @@ import types
 import numpy as np
 
 from wbcore import shop as S
+from wbcore.utils import params as p
+from wbcore.utils import utils as U
 
 
 def test_the_shelf_pages_are_captured_until_the_bottom(monkeypatch):
@@ -23,6 +25,27 @@ def test_the_shelf_pages_are_captured_until_the_bottom(monkeypatch):
     assert [int(f[0, 0, 0]) for f in frames] == [10, 20, 30] and drags == [False, False]
 
 
+def test_a_pull_the_screen_shows_late_still_turns_the_page(monkeypatch):
+    """An emulator moves the shelf 0.2 s after the pull. The picture before
+    that passed for the end of the shelf: one page of two was named."""
+    now, pulls = [0.0], []
+
+    def shot(region=None):
+        now[0] += 0.01
+        page = sum(now[0] >= at + 0.2 for at in pulls)
+        return np.full((4, 4, 3), 10 * (page + 1), np.uint8)
+    monkeypatch.setattr(S, "screenshot", shot)
+    for module in (S, U):
+        monkeypatch.setattr(module, "time", types.SimpleNamespace(
+            time=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s)))
+    monkeypatch.setattr(S, "win_moveTo", lambda *a, **k: None)
+    monkeypatch.setattr(S, "win_dragTo", lambda *a, **k: pulls.append(now[0]))
+    monkeypatch.setattr(S, "now_rgb", types.SimpleNamespace(
+        button=lambda name, *a, **k: len(pulls) == 2 if name == "scroll.0" else True))
+    frames = S._capture_shelf(1083)
+    assert [int(f[0, 0, 0]) for f in frames] == [10, 20, 30]
+
+
 def test_a_single_page_shelf_is_one_frame(monkeypatch):
     frame = np.zeros((4, 4, 3), np.uint8)
     monkeypatch.setattr(S, "screenshot", lambda region=None: frame)
@@ -30,6 +53,16 @@ def test_a_single_page_shelf_is_one_frame(monkeypatch):
     monkeypatch.setattr(S, "browse_fast", lambda hook, up=False: (_ for _ in ()).throw(AssertionError("no drag")))
     monkeypatch.setattr(S.time, "sleep", lambda s: None)
     assert len(S._capture_shelf(1083)) == 1
+
+
+def test_the_list_can_be_left_out(monkeypatch):
+    monkeypatch.setattr(p, "GIFTS", [{"checks": ["x"]}], raising=False)
+    monkeypatch.setattr(S, "_open_fuse_keyword", lambda checks: opened.append(checks))
+    monkeypatch.setattr(S, "close_panel", lambda: None)
+    for p.SKIP_GIFT_LIST, menus in ((True, 0), (False, 1)):
+        monkeypatch.setattr(p, "SKIP_GIFT_LIST", p.SKIP_GIFT_LIST)
+        opened = []
+        assert S.scan_run_gifts() == [] and len(opened) == menus
 
 
 def _naming(monkeypatch):

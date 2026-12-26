@@ -88,6 +88,35 @@ def test_a_cost_that_does_not_read_leaves_it_to_the_dialog(upties, monkeypatch):
     assert upties.did == ["opened", (BRANCH, 2, 1), (BRANCH, 1, 0), (POWDER, 2, 1), (POWDER, 1, 0), "closed"]
 
 
+def _card(level):
+    """The chosen gift's card in the enhance menu with its plus signs."""
+    view = np.full((1080, 1920, 3), (20, 60, 190), np.uint8)
+    for x in ((343, 391) if level == 2 else (385,) if level else ()):
+        view[284:298, x - 19:x + 19] = view[272:310, x - 7:x + 7] = (10, 200, 255)
+    return view
+
+
+@pytest.mark.parametrize("wide", [1920, 1600, 1366, 1280])
+@pytest.mark.parametrize("level", [0, 1, 2])
+def test_a_gifts_level_is_read_off_its_card(in_a_window, level, wide):
+    in_a_window(_card(level), wide)
+    assert S._level_shown() == level
+
+
+def test_an_uptie_from_before_the_start_is_not_tried_at_every_shop(upties, monkeypatch, caplog):
+    dialog = S._enhance_dialog
+    monkeypatch.setattr(S, "_enhance_dialog", lambda want: None if upties.at == THRILL else dialog(want))
+    monkeypatch.setattr(S, "_level_shown", lambda: 2)
+    with caplog.at_level("INFO"):
+        S._enhance_catalog([(THRILL, 2), (BRANCH, 2)], sure=True)
+    assert p.CUSTOM_ENHANCE_DONE == {THRILL: 2, BRANCH: 2} and upties.cost == 775
+    assert "'Thrill' is at level 2 already" in caplog.text
+    monkeypatch.setattr(S, "_level_shown", lambda: 0)      # the menu only did not answer
+    p.CUSTOM_ENHANCE_DONE.clear()
+    S._enhance_catalog([(THRILL, 2)], sure=True)
+    assert p.CUSTOM_ENHANCE_DONE == {}
+
+
 # --- the fuel plan ---------------------------------------------------------
 
 def test_a_tier_4_needs_two_tier_3_and_a_tier_2():
@@ -1077,8 +1106,7 @@ def test_team_stems_match_the_plan_names():
 def _all_steps_on(monkeypatch):
     """A visit with every shop step on and the usual actions, which touches
     neither the shelf nor a swap."""
-    for flag in ("SKIP_EGO_BUYING", "SKIP_EGO_FUSION", "SKIP_EGO_ENHANCING",
-                 "SKIP_EGO_CHECK"):
+    for flag in ("SKIP_EGO_BUYING", "SKIP_EGO_FUSION", "SKIP_EGO_ENHANCING"):
         monkeypatch.setattr(p, flag, False, raising=False)
     monkeypatch.setattr(p, "MARKET_ACTIONS", None)
     monkeypatch.setattr(p, "SKILL_REPLACE_ACTIVE", set())
@@ -1092,6 +1120,7 @@ def test_the_plan_protections_reach_the_scan_when_the_tab_is_empty(monkeypatch):
     seen = {}
     _all_steps_on(monkeypatch)
     monkeypatch.setattr(S, "_hollow_plan", lambda **k: plan)
+    monkeypatch.setattr(p, "RUN_SCRIPT", "hollow")
     monkeypatch.setattr(S, "_fuse_session", lambda *a, **k: seen.update(
         keep=list(p.MARKET_GIFTS.get("keep_fuse") or []), kw=dict(k)))
     monkeypatch.setattr(S, "_enhance_catalog", lambda *a, **k: None)
@@ -1172,10 +1201,12 @@ def _market_visit(monkeypatch, plan, done_fuse, floor):
     seen = {"enhanced": None}
     _all_steps_on(monkeypatch)
     monkeypatch.setattr(S, "_hollow_plan", lambda **k: plan)
+    monkeypatch.setattr(p, "RUN_SCRIPT", "hollow")
     monkeypatch.setattr(S, "_fuse_session", lambda *a, **k: None)
     monkeypatch.setattr(S, "_uptie_reserve", lambda *a, **k: 0)
     monkeypatch.setattr(S, "_enhance_catalog",
                         lambda t, **k: seen.__setitem__("enhanced", list(t)))
+    monkeypatch.setattr(p, "MARKET_ACTIONS", ["buy", "fuse", "sell", "enhance"])
     monkeypatch.setattr(p, "MARKET_GIFTS", {})
     monkeypatch.setattr(p, "CUSTOM_FUSE_DONE", set(done_fuse))
     monkeypatch.setattr(p, "CUSTOM_ENHANCE_DONE", {})
@@ -1192,9 +1223,11 @@ def test_a_floor_plan_hands_the_fuse_session_its_ranked_reserve(monkeypatch):
     seen = {}
     _all_steps_on(monkeypatch)
     monkeypatch.setattr(S, "_hollow_plan", lambda **k: plan)
+    monkeypatch.setattr(p, "RUN_SCRIPT", "hollow")
     monkeypatch.setattr(S, "_fuse_session", lambda *a, **k: seen.update(k))
     monkeypatch.setattr(S, "_enhance_catalog", lambda *a, **k: None)
     monkeypatch.setattr(S, "_hollow_sell", lambda *a: None)
+    monkeypatch.setattr(p, "MARKET_ACTIONS", ["buy", "fuse", "sell", "enhance"])
     monkeypatch.setattr(p, "MARKET_GIFTS", {})
     monkeypatch.setattr(p, "CUSTOM_ENHANCE_DONE", {})
     # Kept back at the floor 3 shop too, where the upties themselves wait.
@@ -1218,16 +1251,6 @@ def test_the_upties_wait_until_every_gift_is_crafted(monkeypatch):
     plan_done = dict(plan, fuse=[])
     assert _market_visit(monkeypatch, plan_done, four, 3) == [(n, 2) for n in four[2:]]
     assert _market_visit(monkeypatch, plan, four[:1] + four[2:], 4) == [(n, 2) for n in four[2:]]
-
-
-def test_an_unscanned_shelf_ends_the_session_with_a_warning(fuse_menu, monkeypatch, caplog):
-    log = fuse_menu
-    monkeypatch.setattr(S, "get_inventory", lambda: ({}, {}, {}))   # Skip EGO check
-    names = ["Fragment of Conceit", "Fragment of Decay"]
-    with caplog.at_level("WARNING"):
-        S._fuse_session(names, set())
-    assert log["keywords"] == ["repoise"] and log["crafts"] == []
-    assert "Skip EGO check" in caplog.text
 
 
 # --- the floor 4 and 5 shops sell for the upties' cost ----------------------
@@ -1316,6 +1339,7 @@ def test_the_floor_4_visit_sells_between_the_fuse_session_and_the_upties(sell_pa
     plan = {"protected": FOUR, "fuse": [], "enhance2": FOUR[2:]}
     _all_steps_on(monkeypatch)
     monkeypatch.setattr(S, "_hollow_plan", lambda **k: plan)
+    monkeypatch.setattr(p, "RUN_SCRIPT", "hollow")
     monkeypatch.setattr(S, "_fuse_session", lambda *a, **k: log["order"].append("fuse"))
     monkeypatch.setattr(S, "_enhance_catalog", lambda t, **k: log["order"].append("enhance"))
     monkeypatch.setattr(p, "CUSTOM_FUSE_DONE", set(FOUR))
@@ -1342,6 +1366,7 @@ def test_a_sell_error_leaves_the_tags_and_the_upties_intact(sell_pass, monkeypat
     _all_steps_on(monkeypatch)
     monkeypatch.setattr(S, "sell", boom)
     monkeypatch.setattr(S, "_hollow_plan", lambda **k: plan)
+    monkeypatch.setattr(p, "RUN_SCRIPT", "hollow")
     monkeypatch.setattr(S, "_fuse_session", lambda *a, **k: None)
     monkeypatch.setattr(S, "_enhance_catalog", lambda t, **k: log["order"].append("enhance"))
     monkeypatch.setattr(p, "CUSTOM_FUSE_DONE", set(FOUR))

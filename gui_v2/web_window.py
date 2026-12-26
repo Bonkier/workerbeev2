@@ -19,7 +19,7 @@ from PySide6.QtWidgets import QApplication, QStackedWidget, QVBoxLayout, QWidget
 
 from . import pixel_look
 from .main_window import _QWIDGETSIZE_MAX, MainWindow
-from .settings import load_section, save_section
+from .settings import layout, load_section, save_section
 from .splash import SplashWidget
 from .theme import Sizing
 
@@ -27,6 +27,7 @@ _PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "index.h
 _CLIENT = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
 _EDGE = 5               # px of the window around the page, to resize it by
+_RAIL, _DOCK = 56, 44   # of the closed column of tabs, and of their row at the bottom
 _HEAD_START_MS = 700    # for the browser, before the pages are built here
 _PATIENCE_MS = 8000     # for the page to report once they are
 _DRAWN_MS = 1500        # for it to draw itself after that
@@ -193,8 +194,11 @@ class WebWindow(MainWindow):
         return w - 2 * _EDGE, h - 2 * _EDGE
 
     def _run_js(self, script: str, back=None):
+        """An answer is handled after the browser's own call: until that one
+        is over it sends nothing else, however long a dialog stays open."""
         if self._web is not None:
-            self._web.runJavaScript(script, back or (lambda _answer: None))
+            self._web.runJavaScript(script, lambda answer: back
+                                    and QTimer.singleShot(0, lambda: back(answer)))
 
     def _visited(self, url: QUrl):
         if url.scheme() != "wb":
@@ -297,6 +301,7 @@ class WebWindow(MainWindow):
         pages.shown.connect(lambda: self._ready("web"))
         pages.window_asked.connect(self._on_asked)
         pages.dressed.connect(self._tint)
+        pages.laid_out.connect(self._keep_room)
         self._main = pages
         self._tint()
         if self._rung:
@@ -341,13 +346,20 @@ class WebWindow(MainWindow):
         self._stack.hide()
         w, h = self._page_size()
         self.setGeometry(self._centered_rect(w + 2 * _EDGE, h + 2 * _EDGE))
-        self.setMinimumSize(960 + 2 * _EDGE, 600 + 2 * _EDGE)
+        self._keep_room()
         self._position_titlebar()
         self._splash.deleteLater()
         self._focus_page()
         self._opened()
 
     # --- the window --------------------------------------------------------
+    def _keep_room(self):
+        """No smaller than a page and its tabs need."""
+        tabs = layout()["tabs"]
+        w = 960 + (_RAIL if tabs in ("Left", "Right") else 0)
+        h = 600 + (_DOCK if tabs == "Bottom" else 0)
+        self.setMinimumSize(w + 2 * _EDGE, h + 2 * _EDGE)
+
     def _position_titlebar(self):
         """The page has a title bar of its own; it fills the window."""
         if self._web is not None and not self._on_splash:

@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Help page - renders Help.txt as titled sections, plus an About
-block and a Join Discord button."""
+block with the name to add on Discord."""
 
 import logging
 import os
 import re
-import webbrowser
 from html import escape
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QMessageBox, QProgressDialog, QVBoxLayout,
     QWidget,
@@ -21,7 +21,13 @@ from .widgets import Card, GhostButton, PageHeader
 _log = logging.getLogger(__name__)
 
 
-_DISCORD_INVITE = "https://discord.gg/8z9npH2Q2B"
+# There is no public invite: people add this name and get one.
+DISCORD_NAME = "bnkir"
+_COPY_NAME = "Copy Discord name"
+
+
+def copy_discord_name() -> None:
+    QGuiApplication.clipboard().setText(DISCORD_NAME)
 
 
 def _help_path() -> str:
@@ -132,14 +138,20 @@ class HelpPage(QWidget):
         update_btn.clicked.connect(self._on_update_now)
         btn_row.addWidget(update_btn)
 
-        discord = GhostButton("Join Discord", self)
-        discord.clicked.connect(lambda: webbrowser.open(_DISCORD_INVITE))
-        btn_row.addWidget(discord)
+        self._discord = GhostButton(_COPY_NAME, self)
+        self._discord.setToolTip("Copies %s, the name to add on Discord." % DISCORD_NAME)
+        self._discord.clicked.connect(self._on_copy_name)
+        btn_row.addWidget(self._discord)
         btn_row.addStretch(1)
         about.body.addLayout(btn_row)
         outer.addWidget(about)
 
         outer.addStretch(1)
+
+    def _on_copy_name(self):
+        copy_discord_name()
+        self._discord.setText("Copied")
+        QTimer.singleShot(1500, self, lambda: self._discord.setText(_COPY_NAME))
 
     @staticmethod
     def _body(rich: str, host: QWidget) -> QLabel:

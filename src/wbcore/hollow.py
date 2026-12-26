@@ -28,7 +28,9 @@ Every step is gated by run_script == HOLLOW_SCRIPT and called from the
 generic fight/shop/move loops."""
 
 import logging
+import sys
 import time
+from typing import NamedTuple
 
 import cv2
 import numpy as np
@@ -39,6 +41,7 @@ from .teams import TEAMS as _TEAM_TABLE
 
 HOLLOW_SCRIPT = "hollow"
 FAUST = "FAUST"
+KEY = (FAUST,)                           # the run is lost without them
 STARTING_GIFT = "Torn Bandolier"
 STARTING_KEYWORD = "PIERCE"              # the starter screen keyword it is under
 FIRST_UPTIE = (STARTING_GIFT, 2)         # floor 1 shop, before the heal and the plan
@@ -80,21 +83,24 @@ MARKET_ROCK_FLOOR = 1
 _PORTRAIT_Y = 990                 # the sinner badge under the chain bar
 _SOLO_SLOT_X = 902                # Faust's single skill slot, both modes
 _SLOT_Y = 845
-_CARD_DX, _CARD_PITCH = 130, 122  # chain bar card centres from the left gear
+_SLOT_DX, _CARD_PITCH = -5, 122  # the row of slots against the middle of the two gears
+# The ring: 0.80 and more in a focused fight, any other wheel 0.68 at most. The
+# gear's picture, which the row was measured by, fits it that far to the left.
+_RING_BAND, _RING_MIN, _RING_DX = (0, 780, 900, 170), 0.74, 13
 _PORTRAIT_BAND = (560, 940, 820, 110)
 _EGO_MENU_REGION = (0, 150, 1920, 420)
 _HUD_AIM_REGION = (1700, 15, 130, 90)
 _HUD_AIM_CLICK = (1766, 58)
 _ENEMY_BAND = (300, 150, 1320, 500)
-# The enemy slot frame sits under its icon; how far depends on the boss, so
-# each icon cut carries the distance measured on its own capture, and the
-# frame itself is looked for around that distance.
-_ICON_TO_SLOT_DY = {"hollow_ribcage": 96, "hollow_skull": 96,
-                    "hollow_ribcage2": 61}
-_ICON_SCALES = (1.0, 0.85, 0.75, 1.15)
-_SLOT_SEARCH = 45                 # px either side of the expected distance
-_SLOT_ABOVE_BOTTOM = 18           # click this far above the frame's bottom edge
-_SLOT_MAX_HEIGHT = 80             # taller than any slot frame: not a frame
+# The middle of an enemy slot is this far under its icon, by the icon cut that
+# sees it. The camera's zoom scales both alike.
+_ICON_TO_SLOT_DY = {"hollow_ribcage": 96, "hollow_skull": 96, "hollow_ribcage2": 61,
+                    "hollow_hand": 96, "hollow_hand2": 96}
+_BODY_ICONS = ("hollow_ribcage", "hollow_skull", "hollow_ribcage2")
+_HANDS = ("hollow_hand", "hollow_hand2")            # all the Wayward Passenger has
+_ICON_SCALES = (1.0, 0.85, 0.75, 0.66, 0.58, 1.15)  # the Siltcurrent stands far back
+_FULL_SIZE = ("hollow_ribcage2", *_HANDS)           # any smaller, they pass for anything
+_CORNER = (1888, 901)             # nothing of a fight is ever there
 _SHOP_HEAL_BUTTON = (293, 705)
 _SHOP_HEAL_SINGLE = (1530, 320)
 _SHOP_PORTRAIT_Y = 970
@@ -105,12 +111,34 @@ _HEAL_BUTTON_REGION = (1500, 900, 400, 140)   # Select, Leave or Return
 _SP_BADGE_BOX = (-2, 20, 50, 36)   # SP number box, relative to a portrait
 
 _X_BIAS = 4                       # the cursor lands a touch left of the mark
-_PLATES = ("hollow_letrou", "hollow_boucher")   # the card's two names
-_SP_CONF = 0.965                  # -45 against -42 is one digit: exact only
+
+class Card(NamedTuple):
+    """An E.G.O card to slot: the pictures of its name plates in the menu,
+    of the overclock warning on it and of the sign in the slot, and where
+    that sign is looked for."""
+    plates: tuple
+    warning: str
+    sign: str
+    where: tuple
+
+
+LE_TROU = Card(("hollow_letrou", "hollow_boucher"),     # the card's two names
+               "hollow_overclock", "hollow_overclock_slot", (600, 760, 720, 200))
+# The digits in the pictures of the two 45 badges, the map's -45 and the
+# shop's: rows, columns, and the score each takes at full size and in a small
+# window. On the dark red of the map a 0 or an 8 comes near the 5.
+_MAP_45 = ((slice(9, 35), slice(17, 31), (0.8, 0.8)),
+           (slice(9, 35), slice(28, 42), (0.92, 0.885)))
+_SHOP_45 = ((slice(7, 32), slice(13, 26), (0.9, 0.9)),
+            (slice(7, 32), slice(26, 39), (0.9, 0.9)))
 _MAP_SP_REGION = (425, 1005, 80, 60)   # Faust's SP badge in the map strip
 _MAP_PORTRAIT = (389, 940, 100, 71)    # her portrait there, frame and all
+_MAP_PITCH = 115.5                     # from one sinner of the strip to the next
 _FACE = (23, 71, 23, 77)               # the picture inside it: rows, columns
 _FACE_MIN = 0.85                       # hers reads 0.94 and up, the others' 0.79
+_FACE_AT = (range(31, 48, 2), range(31, 38, 2))   # where a slot's cut holds it: x, y
+_UNCOVERED = 0.6                       # of a portrait, at the least
+_COVERED_MIN = 0.94                    # over those: 0.94 and up, the others' 0.92
 _RETRY_COG = (1850, 60)
 _RETRY_STAGE = (960, 557)
 _SQUAD_CARD_Y = 986 - 118         # a sinner's skill card above the hex row
@@ -125,6 +153,26 @@ ROSTER = ("YISANG", "FAUST", "DONQUIXOTE", "RYOSHU", "MEURSAULT", "HONGLU",
 
 def active() -> bool:
     return getattr(p, "RUN_SCRIPT", "") == HOLLOW_SCRIPT
+
+
+def hollow_run():
+    """The module of a run that is played like this one, with one E.G.O that
+    clears the way and a floor plan for the shops: this one, Bullet Hell's,
+    Ideal's, or None in any other run."""
+    script = getattr(p, "RUN_SCRIPT", "")
+    if script == "bullet":
+        from . import bullet
+        return bullet
+    if script == "ideal":
+        from . import ideal
+        return ideal
+    return sys.modules[__name__] if script == HOLLOW_SCRIPT else None
+
+
+def own_turn(gear_start=None, gear_end=None) -> bool:
+    """Whether the run's own module has played this turn. Hollow's turns are
+    the fight loop's."""
+    return False
 
 
 # --- squad ---------------------------------------------------------------
@@ -150,18 +198,21 @@ def squad_for(node: str) -> list:
     return squad
 
 
-def forfeit_threshold(dead_boxes, strip) -> int:
-    """How many dead sinners end the run: one when Faust herself is among
-    them (her column of the map's sinner strip shows a 0), otherwise the
-    whole squad she can field, so a fallback sinner lost in a miniboss does
-    not end it."""
+def down_in(dead_boxes, strip) -> set:
+    """Whose columns of the map's sinner strip show a 0."""
     x0, _y, w, _h = strip
     col = w / len(ROSTER)
-    faust = ROSTER.index(FAUST)
-    for x, _y, bw, _bh in dead_boxes:
-        if int((x + bw / 2 - x0) // col) == faust:
-            logging.info("HOLLOW: Faust is down; the run cannot go on.")
-            return 1
+    return {ROSTER[min(int((x + bw / 2 - x0) // col), len(ROSTER) - 1)]
+            for x, _y, bw, _bh in dead_boxes}
+
+
+def forfeit_threshold(dead_boxes, strip) -> int:
+    """How many dead sinners end the run: one when Faust herself is among
+    them, otherwise the whole squad she can field, so a fallback sinner lost
+    in a miniboss does not end it."""
+    if down_in(dead_boxes, strip).intersection(KEY):
+        logging.info("HOLLOW: Faust is down; the run cannot go on.")
+        return 1
     return 1 + len(getattr(p, "HOLLOW_FALLBACK", None) or [])
 
 
@@ -187,6 +238,11 @@ def starting_gift_row():
                         "screen.", STARTING_GIFT, STARTING_KEYWORD.title(),
                         usual)
     return row
+
+
+def pack_for(floor: int, name):
+    """The pack to look for on a floor: the one that is set for it."""
+    return name
 
 
 def paid_refreshes(name: str, floor=None) -> bool:
@@ -253,16 +309,24 @@ def _with_fallback() -> bool:
     return len(getattr(p, "SELECTED", None) or []) > 1
 
 
+def _digits_read(name: str, digits, region) -> bool:
+    """Whether a badge shows the number in the picture `name`, each digit read
+    by itself: as a whole a 45 looks almost like a 43 or a 35, and the portrait
+    beside the badge differs from one identity to the next."""
+    badge, small = cv2.imread(PTH[name]), p.WINDOW[2] < 1920
+    return all(LocateRGB.check(badge[rows, columns], region=region, wait=False,
+                               conf=conf[small])
+               for rows, columns, conf in digits)
+
+
 def read_map_sp() -> bool:
     """On the map: does Faust's badge in the sinner strip read -45? That
     decides the next fight (corroded: the E.G.O is already chosen, plain win
-    rate; otherwise the full menu and overclock loop). Exact match only, -42
-    looks almost the same."""
+    rate; otherwise the full menu and overclock loop)."""
     if "hollow_map_sp45" not in PTH:
         return False
     _remember_face()
-    corroded = bool(LocateRGB.locate(PTH["hollow_map_sp45"],
-                                     region=_MAP_SP_REGION, conf=_SP_CONF))
+    corroded = _digits_read("hollow_map_sp45", _MAP_45, _MAP_SP_REGION)
     if corroded != p.HOLLOW_CORRODED:
         logging.info("HOLLOW: map reads Faust %s.",
                      "at -45 SP (corroded)" if corroded else "not at -45 SP")
@@ -270,12 +334,16 @@ def read_map_sp() -> bool:
     return corroded
 
 
+def read_map():
+    read_map_sp()
+
+
 def begin_run():
     p.HOLLOW_FIRST_UPTIE_DONE = False
     p.HOLLOW_AIM_CHECKED = False
     p.HOLLOW_CORRODED = False
     p.HOLLOW_NODE = ""
-    p.HOLLOW_FACE = None
+    p.FACES = {}
     p.SELECTED = [FAUST]
 
 
@@ -293,13 +361,15 @@ def _tpl(name) -> bool:
     return False
 
 
-def _frame(region):
+def _frame(region, grow=cv2.INTER_CUBIC):
     """The region as an FHD-sized BGR frame, whatever the window size, so
-    pixel arithmetic on it is in the same units as the regions."""
+    pixel arithmetic on it is in the same units as the regions. `grow` is
+    how a smaller window's picture gets there; with None it stays as it is."""
     x, y, w, h = region
     img = screenshot(region=region)
-    if img.shape[1] != w or img.shape[0] != h:
-        img = cv2.resize(img, (w, h), interpolation=cv2.INTER_LINEAR)
+    small = img.shape[1] < w or img.shape[0] < h
+    if img.shape[:2] != (h, w) and not (small and grow is None):
+        img = cv2.resize(img, (w, h), interpolation=grow if small else cv2.INTER_LINEAR)
     return img
 
 
@@ -382,31 +452,81 @@ def _colour(view) -> float:
     return float(np.percentile(hsv[..., 1] * hsv[..., 2] / 255, 95))
 
 
-def _remember_face():
-    """Keep Faust's portrait from the map strip. The slots of a fight stand
-    in the order of speed, and only the portrait tells hers from the others'."""
-    if getattr(p, "HOLLOW_FACE", None) is not None:
+def _remember_face(who=FAUST):
+    """Keep a sinner's portrait from the map strip. The slots of a fight
+    stand in the order of speed, and only the portrait tells one from the
+    others."""
+    if who in p.FACES:
         return
-    view = _frame(_MAP_PORTRAIT)
+    x, y, w, h = _MAP_PORTRAIT
+    aside = (ROSTER.index(who) - ROSTER.index(FAUST)) * _MAP_PITCH
+    view = _frame((int(round(x + aside)), y, w, h))
     top = cv2.cvtColor(view[:24], cv2.COLOR_BGR2HSV)
     frame = cv2.inRange(top, np.array([0, 150, 150]), np.array([22, 255, 255]))
     if cv2.countNonZero(frame) < 350:
         return                            # the strip is not up
     r0, r1, c0, c1 = _FACE
     face = view[r0:r1, c0:c1]
-    p.HOLLOW_FACE = (cv2.cvtColor(face, cv2.COLOR_BGR2GRAY), _colour(face))
+    p.FACES[who] = (cv2.cvtColor(face, cv2.COLOR_BGR2GRAY), _colour(face))
 
 
-def _face_slot(slots):
-    """The one of `slots` that shows Faust's portrait, and whether she can
-    act this turn. (None, False) when none does."""
-    kept = getattr(p, "HOLLOW_FACE", None)
+def _uncovered_fit(views, face) -> tuple:
+    """(score, index) of the one of `views` that fits a portrait best, going by
+    the part of its pixels that fits best. The rest may lie under the banner of
+    a substitute, the words of a boss or the pointer. A view with another
+    contrast does not count, nor one that fits in the dark parts only."""
+    t = face.ravel().astype(np.float32)
+    v = np.stack([view.ravel() for view in views]).astype(np.float32)
+    keep = int(t.size * _UNCOVERED)
+    gain, lift = np.ones((len(v), 1), np.float32), np.zeros((len(v), 1), np.float32)
+    for _ in range(6):
+        off = np.abs(v - gain * t - lift)
+        near = off <= np.partition(off, keep, axis=1)[:, keep:keep + 1]
+        count = near.sum(axis=1, keepdims=True)
+        mean_t = (near * t).sum(axis=1, keepdims=True) / count
+        mean_v = (near * v).sum(axis=1, keepdims=True) / count
+        dt, dv = near * (t - mean_t), near * (v - mean_v)
+        both = (dt * dv).sum(axis=1, keepdims=True)
+        own = (dt * dt).sum(axis=1, keepdims=True) + 1e-3
+        gain = both / own
+        lift = mean_v - gain * mean_t
+    score = both / np.sqrt(own * ((dv * dv).sum(axis=1, keepdims=True) + 1e-3))
+    fits = (gain >= 0.7) & (gain <= 1.15) & (own / count >= 0.72 * t.var())
+    score = np.where(fits, score, 0)[:, 0]
+    i = int(score.argmax())
+    return float(score[i]), i
+
+
+def _covered_face(zones, face) -> tuple:
+    """(score, x, view) of the slot whose portrait fits where nothing covers
+    it. `zones` are the cuts around the slots, by x."""
+    best = (0.0, None, None)
+    for x, zone in zones.items():
+        gray = cv2.cvtColor(zone, cv2.COLOR_BGR2GRAY)
+        for scale in (1.03, 1.06):
+            tpl = cv2.resize(face, None, fx=scale, fy=scale,
+                             interpolation=cv2.INTER_LINEAR)
+            h, w = tpl.shape
+            at = [(left, top) for top in _FACE_AT[1] for left in _FACE_AT[0]]
+            for _ in range(2):                # every other pixel, then around the best
+                score, i = _uncovered_fit([gray[b:b + h, a:a + w] for a, b in at], tpl)
+                a, b = at[i]
+                at = [(a + dx, b + dy) for dy in (0, -1, 1) for dx in (0, -1, 1)]
+            if score > best[0]:
+                best = (score, x, zone[b:b + h, a:a + w])
+    return best
+
+
+def _face_slot(slots, who=FAUST):
+    """The one of `slots` that shows the sinner's portrait, and whether they
+    can act this turn. (None, False) when none does."""
+    kept = p.FACES.get(who)
     if kept is None:
         return None, False
     face, colour = kept
-    best, at, view = 0.0, None, None
+    best, at, view, zones = 0.0, None, None, {}
     for x in slots:
-        zone = _frame((int(x) - 50, 925, 134, 140))
+        zone = zones[int(x)] = _frame((int(x) - 50, 925, 134, 140))
         gray = cv2.cvtColor(zone, cv2.COLOR_BGR2GRAY)
         for scale in (1.0, 1.03, 1.06):
             tpl = cv2.resize(face, None, fx=scale, fy=scale,
@@ -416,12 +536,16 @@ def _face_slot(slots):
             if score > best:
                 th, tw = tpl.shape
                 best, at, view = score, int(x), zone[my:my + th, mx:mx + tw]
-    if best < _FACE_MIN:
-        logging.info("HOLLOW: Faust's portrait is in none of the slots %s "
-                     "(best %.2f).", list(slots), best)
+    covered = best < _FACE_MIN and _covered_face(zones, face)
+    if covered and covered[0] >= _COVERED_MIN:
+        best, at, view = covered
+    elif covered:
+        logging.info("HOLLOW: %s's portrait is in none of the slots %s "
+                     "(best %.2f).", who.title(), list(slots), best)
         return None, False
-    free = _colour(view) >= 0.5 * colour
-    logging.info("HOLLOW: Faust is at x=%d (%.2f)%s.", at, best,
+    free = _colour(view) >= (0.3 if covered else 0.5) * colour
+    logging.info("HOLLOW: %s is at x=%d (%.2f%s)%s.", who.title(), at, best,
+                 ", partly covered" if covered else "",
                  "" if free else " and cannot act this turn")
     return at, free
 
@@ -437,10 +561,13 @@ def _spaced(xs, gap=30) -> list:
 
 
 def _gear_slots() -> list:
-    """Slot x positions from the chain gears, found with a softer match
-    than the fight loop uses (busy boss arenas hide them from it)."""
+    """Slot x positions from what stands at both ends of the sinners' row,
+    found with a softer match than the fight loop uses (busy boss arenas hide
+    the gears from it). A focused fight has a plain ring on the left."""
     try:
-        g1 = LocateEdges.locate(PTH["gear"], region=(0, 761, 900, 179), conf=0.55)
+        ring = LocateGray.locate(PTH["gear_ring"], region=_RING_BAND, conf=_RING_MIN)
+        g1 = ((ring[0] - _RING_DX, *ring[1:]) if ring else
+              LocateEdges.locate(PTH["gear"], region=(0, 761, 900, 179), conf=0.55))
         g2 = LocateEdges.locate(PTH["gear2"], region=(350, 730, 1570, 232),
                                 conf=0.55)
     except Exception as exc:
@@ -454,18 +581,31 @@ def _gear_slots() -> list:
     return _slot_xs(gs, ge)
 
 
+def gear_slots() -> list:
+    """The same once two readings agree. A single one now and then misses the
+    gears as a turn begins, or meets them on their way in."""
+    seen = []
+    for _ in range(20):
+        slots = _gear_slots()
+        if slots and len(slots) == len(seen) and abs(slots[0] - seen[0]) <= 4:
+            return slots
+        seen = slots or seen
+        time.sleep(0.03)
+    return seen
+
+
 def _slot_xs(gear_start=None, gear_end=None) -> list:
     """Skill slot centres: from the gears in a chain battle, otherwise the
     one place a solo slot sits."""
     if gear_start is not None and gear_end is not None:
         n = max(1, int(round((gear_end[0] - gear_start[0] - 140) / 115)))
-        return [int(gear_start[0] + _CARD_DX + i * _CARD_PITCH)
-                for i in range(n)]
+        first = (gear_start[0] + gear_end[0] - (n - 1) * _CARD_PITCH) / 2 + _SLOT_DX
+        return [int(first + i * _CARD_PITCH) for i in range(n)]
     return [_SOLO_SLOT_X]
 
 
 def _close_menu():
-    win_click(1888, 901)
+    win_click(*_CORNER)
     time.sleep(0.3)
 
 
@@ -474,10 +614,10 @@ def _menu_open() -> bool:
     return not now.button("winrate")
 
 
-def _find_plate(conf=0.86):
+def _find_plate(conf=0.86, card=LE_TROU):
     """The card's name plate in the open menu: Le Trou, or Boucher un trou
     once an Ashen Bullet is up (turn 2 on)."""
-    for name in _PLATES:
+    for name in card.plates:
         if name in PTH:
             box = LocateRGB.locate(PTH[name], region=_EGO_MENU_REGION, conf=conf)
             if box:
@@ -485,13 +625,13 @@ def _find_plate(conf=0.86):
     return None
 
 
-def open_ego_menu(x: int, alone: bool = True):
+def open_ego_menu(x: int, alone: bool = True, card=LE_TROU):
     """Hold the badge at `x` until the E.G.O menu shows the card. Returns
-    its name plate box, or None (no menu, or not Faust's). A menu that opens
-    without a readable plate is matched again at a softer floor when Faust
-    is `alone` (it can only be hers) and captured once per battle for the
-    log."""
-    if not _tpl("hollow_letrou"):
+    its name plate box, or None (no menu, or not the right one). A menu that
+    opens without a readable plate is matched again at a softer floor when
+    Faust is `alone` (it can only be hers) and captured once per battle for
+    the log."""
+    if not _tpl(card.plates[0]):
         return None
     win_moveTo(x, _PORTRAIT_Y)
     time.sleep(0.03)
@@ -501,17 +641,17 @@ def open_ego_menu(x: int, alone: bool = True):
     try:
         while time.time() - start < _MENU_OPEN_MAX:
             time.sleep(0.05)
-            box = _find_plate()
+            box = _find_plate(card=card)
             if box:
                 break
     finally:
         gui.mouseUp()
     if not box:
         time.sleep(0.3)
-        box = _find_plate()
+        box = _find_plate(card=card)
     if not box and _menu_open():
         best = 0.0
-        for name in _PLATES:
+        for name in card.plates:
             if name in PTH:
                 try:
                     best = max(best, float(LocateRGB.get_conf(
@@ -522,9 +662,9 @@ def open_ego_menu(x: int, alone: bool = True):
                      "not match (best %.2f).", x, best)
         if not getattr(p, "HOLLOW_MENU_DUMPED", False):
             p.HOLLOW_MENU_DUMPED = True
-            dump_template_diag("hollow_menu", *_PLATES)
+            dump_template_diag("hollow_menu", *card.plates)
         if alone and best >= 0.72:
-            box = _find_plate(conf=0.72)
+            box = _find_plate(conf=0.72, card=card)
     elif not box:
         logging.info("HOLLOW: no menu opened from x=%d.", x)
     if box:
@@ -559,9 +699,9 @@ def _card_centre(name_box):
     return (int(x + w // 2), int(y - 110))      # art sits above the plate
 
 
-def overclock(name_box) -> bool:
-    """Hold on the Le Trou card until it shows the overclock warning."""
-    if not _tpl("hollow_overclock"):
+def overclock(name_box, card=LE_TROU) -> bool:
+    """Hold on the card until it shows the overclock warning."""
+    if not _tpl(card.warning):
         return False
     cx, cy = _card_centre(name_box)
     win_moveTo(cx, cy)
@@ -572,7 +712,7 @@ def overclock(name_box) -> bool:
     try:
         while time.time() - start < _OVERCLOCK_MAX:
             time.sleep(0.05)
-            if LocateRGB.locate(PTH["hollow_overclock"],
+            if LocateRGB.locate(PTH[card.warning],
                                 region=(cx - 170, cy - 170, 340, 340),
                                 conf=0.8):
                 seen = True
@@ -585,12 +725,11 @@ def overclock(name_box) -> bool:
     return seen
 
 
-def _slotted() -> bool:
-    """The overclocked E.G.O is in her slot. After an overclock the game puts
+def _slotted(card=LE_TROU, conf=0.8) -> bool:
+    """The overclocked E.G.O is in the slot. After an overclock the game puts
     it there by itself on the turns that follow, and it cannot be taken out."""
-    return ("hollow_overclock_slot" in PTH
-            and bool(LocateRGB.locate(PTH["hollow_overclock_slot"],
-                                      region=(600, 760, 720, 200), conf=0.8)))
+    return (card.sign in PTH
+            and bool(LocateRGB.locate(PTH[card.sign], region=card.where, conf=conf)))
 
 
 def _affordable(name_box, timer: float = 0.3) -> bool:
@@ -603,10 +742,10 @@ def _affordable(name_box, timer: float = 0.3) -> bool:
     return True
 
 
-def slot_card(name_box, overclocked: bool) -> bool:
-    """Put the card into Faust's skill slot. After an overclock hold one
-    click does it; a card that was not held needs a double click. The menu
-    closing is the proof it slotted."""
+def slot_card(name_box, overclocked: bool, card=LE_TROU) -> bool:
+    """Put the card into the skill slot. After an overclock hold one click
+    does it; a card that was not held needs a double click. The menu closing
+    is the proof it slotted."""
     cx, cy = _card_centre(name_box)
     for attempt in range(2):
         win_click(cx, cy, tsize=(20, 20))
@@ -623,8 +762,8 @@ def slot_card(name_box, overclocked: bool) -> bool:
         logging.warning("HOLLOW: the card would not slot; closing the menu.")
         _close_menu()
         return False
-    if overclocked and "hollow_overclock_slot" in PTH:
-        ok = wait_while_condition(lambda: not _slotted(), interval=0.05, timer=0.4)
+    if overclocked and card.sign in PTH:
+        ok = wait_while_condition(lambda: not _slotted(card), interval=0.05, timer=0.4)
         logging.info("HOLLOW: overclocked E.G.O %s in the slot.",
                      "is" if ok else "not seen")
         return ok
@@ -644,24 +783,41 @@ def _choosing() -> str:
     return ""
 
 
+def _put_down():
+    """A card in hand keeps the dashboard down, and no key works then. A click
+    on nothing puts it back. Beside the gears the camera may have put a sinner,
+    and a click on an icon of theirs opens a window."""
+    for _ in range(3):
+        if wait_while_condition(lambda: not now.button("winrate"), interval=0.03, timer=0.4):
+            return
+        logging.info("%s: a card is still in hand; a click into the empty "
+                     "corner puts it back.", p.RUN_SCRIPT.upper())
+        win_click(*_CORNER, tsize=(12, 12), delay=0)
+
+
 def choose_by(sign: str) -> bool:
     """P goes round win rate, damage and neither. It is pressed until `sign`
-    is lit; the mouse takes over when the key does nothing."""
-    lit = _choosing()
-    for tries in range(5):
+    is lit, and a key that did nothing makes way for the mouse. A boss with
+    an event has it announced as the turn begins, over and over, and until a
+    click ends that no key works."""
+    _put_down()
+    lit, by_mouse = _choosing(), False
+    for _ in range(8):
         if lit == sign:
             return True
         before = lit
-        box = tries > 2 and LocateGray.locate(PTH["winrate"], region=REG["winrate"])
+        box = by_mouse and LocateGray.locate(PTH["winrate"], region=REG["winrate"])
         if box:
             x, y = gui.center(box)          # the Damage button, win rate above it
             win_click(x, y - (59 if sign == _BY_WIN_RATE else 0), tsize=(30, 10))
+            win_moveTo(*_CORNER)            # under the pointer either button is lit
         else:
             gui.press("p", 1, 0.1)
         changed = wait_while_condition(lambda: _choosing() == before,
                                        interval=0.05, timer=1.2)
         if not changed and _start_shown(0.2):
             return True                     # chosen, the lit button just looks different
+        by_mouse = not changed and not by_mouse
         lit = _choosing()
     return lit == sign
 
@@ -704,20 +860,29 @@ def _choose_her_ego(slot_x: int):
     win_rate()
 
 
-def execute_and_hold(enter=True):
+def execute_and_hold(enter=True) -> bool:
     """Start the turn with Enter (unless the chain drag already did), press
     it once more if nothing started, then keep the mouse held so the E.G.O
     animation runs at full speed, until the next turn or the end of the
-    battle."""
+    battle. A turn that still waits has a sinner without a skill, whom win
+    rate gives one. True when it had to."""
     from .battle import hold_through_turn, turn_started
+    given = False
     if enter:
         gui.press("enter", 1, 0.1)
-    if not turn_started(1.5):
-        logging.info("%s: the turn did not start; pressing Enter.",
-                     p.RUN_SCRIPT.upper())
+    for key in ("Enter", "P and Enter"):
+        if turn_started(1.5):
+            break
+        logging.info("%s: the turn did not start; pressing %s.",
+                     p.RUN_SCRIPT.upper(), key)
+        if key != "Enter" and now.button("winrate"):
+            choose_by(_BY_DAMAGE)
+            given = win_rate()
         gui.press("enter", 1, 0.1)
+    else:
         turn_started(1.5)
     hold_through_turn()
+    return given
 
 
 # --- the two kinds of turn -------------------------------------------------
@@ -759,21 +924,23 @@ def _swap_in_the_ego(gear_start, gear_end, slot_x):
     return True
 
 
-def _drag_in_the_ego(gear_start, gear_end) -> bool:
+def _drag_in_the_ego(gear_start, gear_end, top=()) -> bool:
     """Chain the turn the way SAIKAI picks a skill: one drag from the start
     gear through every column, each taken at its BOTTOM card (where the
-    E.G.O always sits), out past the end gear, which starts the turn. True
-    when the turn started."""
+    E.G.O always sits) and those in `top` at the one above it, out past the
+    end gear, which starts the turn. True when the turn started."""
     from .battle import (chain, chain_started, _skill_count,
-                         _SAIKAI_S3_BOTTOM_OFF)
+                         _SAIKAI_S3_BOTTOM_OFF, _SAIKAI_S3_UPPER_OFF)
     columns = max(1, _skill_count(gear_start, gear_end))
     width = max(1, int(round(gear_end[0] - gear_start[0] - 200)))
     band = screenshot(region=(int(round(gear_start[0] + 100)), 775, width, 10))
     chain(gear_start, gear_end, band, execute=True,
-          force_offsets={col: _SAIKAI_S3_BOTTOM_OFF for col in range(columns)})
+          force_offsets={col: _SAIKAI_S3_UPPER_OFF if col in top else
+                         _SAIKAI_S3_BOTTOM_OFF for col in range(columns)})
     started = chain_started()
-    logging.info("HOLLOW: chained %d column%s through the bottom card; the "
+    logging.info("HOLLOW: chained %d column%s, %s through the bottom card; the "
                  "turn %s.", columns, "" if columns == 1 else "s",
+                 "all but %s" % [col + 1 for col in sorted(top)] if top else "all",
                  "started" if started else "did not start, win rate then")
     return started
 
@@ -830,65 +997,22 @@ def chain_turn(gear_start, gear_end):
     execute_and_hold()
 
 
-def _runs(flags, min_len):
-    """[start, end] index runs of consecutive true flags, min_len or longer."""
-    runs, start = [], None
-    for i, on in enumerate(flags):
-        if on and start is None:
-            start = i
-        elif not on and start is not None:
-            runs.append([start, i - 1])
-            start = None
-    if start is not None:
-        runs.append([start, len(flags) - 1])
-    return [r for r in runs if r[1] - r[0] + 1 >= min_len]
-
-
-def _slot_below(cx, cy, expected):
-    """Y to click for the enemy slot under an icon, or None. The slot frame
-    is the saturated warm (gold or red) band of rows found around the
-    expected distance; its bottom edge is sharp, so the point sits 18 px
-    above that, inside the frame whatever its height and whatever warm
-    number sits above it. A band that runs out of the window or is taller
-    than any frame has swallowed something else, and None lets the caller
-    take the measured distance instead."""
-    top = cy + expected - _SLOT_SEARCH
-    try:
-        strip = _frame((cx - 30, top, 60, 2 * _SLOT_SEARCH))
-    except Exception as exc:
-        logging.debug("HOLLOW: slot strip under (%d, %d) failed: %s", cx, cy, exc)
-        return None
-    hsv = cv2.cvtColor(strip, cv2.COLOR_BGR2HSV)
-    hue, sat, val = hsv[..., 0], hsv[..., 1], hsv[..., 2]
-    # Saturation 130 keeps the frames (gold or red, 150 and up) and drops
-    # the dull warm ground some arenas have.
-    warm = (((hue <= 38) | (hue >= 170)) & (sat >= 130) & (val >= 80)).sum(axis=1)
-    merged = []
-    for band in _runs(warm >= 12, 1):
-        if merged and band[0] - merged[-1][1] < 10:
-            merged[-1][1] = band[1]
-        else:
-            merged.append(band)
-    merged = [b for b in merged if b[1] - b[0] + 1 >= 20]
-    if not merged:
-        return None
-    a, b = min(merged, key=lambda b: abs((b[0] + b[1]) / 2 - _SLOT_SEARCH))
-    if b >= len(warm) - 1 or b - a + 1 > _SLOT_MAX_HEIGHT:
-        return None
-    return int(top + b - _SLOT_ABOVE_BOTTOM)
-
-
 def _enemy_slots():
-    """Centres of the enemy skill slots, found by the icon above each at a
-    few camera zooms; the icon cut that sees the most icons decides, and
-    each slot frame is then looked for under its icon."""
+    """Centres of the enemy skill slots."""
+    return _read_slots()[0] or _read_slots(_HANDS)[0]
+
+
+def _read_slots(kinds=_BODY_ICONS, band=_ENEMY_BAND):
+    """The enemy skill slots, found by the icon above each at a few camera
+    zooms, and how far below its icon a slot is; the icon cut that sees the
+    most icons decides. A boss of several parts has another icon on each."""
     best, best_name, best_scale = [], None, 1.0
-    for name in _ICON_TO_SLOT_DY:
+    for name in kinds:
         if name not in PTH:
             continue
-        for scale in _ICON_SCALES:
+        for scale in (1.0,) if name in _FULL_SIZE else _ICON_SCALES:
             try:
-                boxes = LocateGray.locate_all(PTH[name], region=_ENEMY_BAND,
+                boxes = LocateGray.locate_all(PTH[name], region=band,
                                               conf=0.84, comp=scale)
             except Exception as exc:
                 logging.debug("HOLLOW: %s @%.2f failed: %s", name, scale, exc)
@@ -903,20 +1027,12 @@ def _enemy_slots():
                 best, best_name, best_scale = icons, name, scale
             if icons:
                 break
-    found = []
-    for cx, cy in best:
-        expected = int(_ICON_TO_SLOT_DY[best_name] * best_scale)
-        sy = _slot_below(cx, cy, expected)
-        if sy is None:
-            sy = cy + expected
-            logging.debug("HOLLOW: no slot frame under (%d, %d); %d px down.",
-                          cx, cy, expected)
-        found.append((cx, sy))
-    found.sort()
+    drop = _ICON_TO_SLOT_DY.get(best_name, 0) * best_scale
+    found = sorted((cx, int(cy + drop)) for cx, cy in best)
     if found:
         logging.info("HOLLOW: %d enemy slot(s) by %s at %.2f: %s",
                      len(found), best_name, best_scale, found)
-    return found
+    return found, drop
 
 
 def _boss_row(slots) -> list:
@@ -978,8 +1094,6 @@ def _aim(slot_x: int, attempt: int):
                         attempt + 1)
         return None
     tx, ty = targets[attempt % len(targets)]
-    if attempt == 1:
-        ty -= 10                  # a touch higher, towards the frame's middle
     if attempt == 2:
         win_moveTo(slot_x + _X_BIAS, _SLOT_Y)
         time.sleep(0.15)
@@ -1020,10 +1134,9 @@ def _retry_stage() -> bool:
                          interval=1, timer=4)
     wait_while_condition(asked, lambda: gui.press("space"), interval=0.4, timer=4)
     loading_halt()
-    p.HOLLOW_TURN, p.HOLLOW_EGO_IN = 0, False
     p.HOLLOW_RETRIES = int(getattr(p, "HOLLOW_RETRIES", 0) or 0) + 1
-    logging.info("HOLLOW: boss not down by turn 2; stage retried (%d).",
-                 p.HOLLOW_RETRIES)
+    logging.info("HOLLOW: stage started over on turn %d (%d).", p.HOLLOW_TURN, p.HOLLOW_RETRIES)
+    p.HOLLOW_TURN, p.HOLLOW_EGO_IN = 0, False
     return True
 
 
@@ -1079,7 +1192,7 @@ def squad_boss_turn():
     p.HOLLOW_TURN = int(getattr(p, "HOLLOW_TURN", 0) or 0) + 1
     check_attack_position()
     if not getattr(p, "HOLLOW_EGO_IN", False):
-        slot, free = _face_slot(_gear_slots() or _SQUAD_SLOT_XS)
+        slot, free = _face_slot(gear_slots() or _SQUAD_SLOT_XS)
         box = open_ego_menu(slot, alone=False) if free else None
         if box is not None and _affordable(box):
             overclock(box)
@@ -1171,11 +1284,10 @@ def _heal_target_index():
     return ROSTER.index("YISANG")
 
 
-def _sp_badge(portrait_index: int, name: str, conf=0.8) -> bool:
+def _sp_badge(portrait_index: int, name: str) -> bool:
     x = _SHOP_PORTRAIT_X[portrait_index]
     dx, dy, w, h = _SP_BADGE_BOX
-    return bool(LocateRGB.locate(PTH[name], region=(x + dx, _SHOP_PORTRAIT_Y + dy,
-                                                     w, h), conf=conf))
+    return _digits_read(name, _SHOP_45, (x + dx, _SHOP_PORTRAIT_Y + dy, w, h))
 
 
 def _at_shop() -> bool:
@@ -1214,7 +1326,7 @@ def _badge_reads(index: int, name: str) -> bool:
     box = (_SHOP_PORTRAIT_X[index] + dx, _SHOP_PORTRAIT_Y + dy, w, h)
     for _ in range(2):
         wait_still(box, timer=0.6, looks=2)
-        if _sp_badge(index, name, conf=0.9):
+        if _sp_badge(index, name):
             return True
     return False
 
@@ -1251,12 +1363,18 @@ def shop_visit() -> bool:
     floor calls for it (Faust a second time while her badge does not read
     45 SP), and come back to the shop screen for the market plan. True when
     handled."""
-    faust = ROSTER.index(FAUST)
+    target = _heal_target_index()
+    return heal_visit(target, target == ROSTER.index(FAUST))
+
+
+def heal_visit(target, full: bool) -> bool:
+    """Heal the sinner at roster position `target`, None for nobody. With
+    `full` it is their 45 SP that counts: the badge is read after the heal,
+    and one more follows while it does not read that."""
     floor = int(getattr(p, "LVL", 1) or 1)
     if getattr(p, "SKIP_SINNER_HEALING", False):
         logging.info("HOLLOW: no heal (Behaviour: Skip sinner healing).")
         return True
-    target = _heal_target_index()
     if target is None:
         logging.info("HOLLOW: no heal on floor %d.", floor)
         return True
@@ -1266,14 +1384,19 @@ def shop_visit() -> bool:
     except RuntimeError:
         logging.warning("HOLLOW: could not read the cost; no heal this shop.")
         return True
-    for done in range(FAUST_HEALS if target == faust else 1):
-        owed, funds = _heal(target, floor, funds, again=done > 0)
+    for done in range(FAUST_HEALS if full else 1):
+        owed, funds = _heal(target, floor, funds, again=done > 0, full=full)
         if not owed:
             break
     return True
 
 
-def _heal(target: int, floor: int, funds: int, again: bool = False):
+def _sane_again(target: int):
+    if target == ROSTER.index(FAUST):
+        p.HOLLOW_CORRODED = False
+
+
+def _heal(target: int, floor: int, funds: int, again: bool = False, full: bool = True):
     """One heal of the sinner at roster position `target`, with `funds`
     cost in hand; `again` for a second one in the same shop. The heal is
     judged by the cost dropping. Returns (owed, funds): whether another
@@ -1281,16 +1404,14 @@ def _heal(target: int, floor: int, funds: int, again: bool = False):
     45 SP and the shop screen is back), and the cost left, reckoned at
     100 a heal since the screen is still settling when the next one
     starts."""
-    faust = ROSTER.index(FAUST)
     if funds < 100:
         logging.info("HOLLOW: under 100 cost, no %sheal this shop.",
                      "second " if again else "")
         return False, funds
-    if "hollow_sp45" in PTH and _sp_badge(target, "hollow_sp45", conf=0.9):
+    if "hollow_sp45" in PTH and _sp_badge(target, "hollow_sp45"):
         logging.info("HOLLOW: %s already reads 45 SP; no %sheal needed.",
                      ROSTER[target], "second " if again else "")
-        if target == faust:
-            p.HOLLOW_CORRODED = False
+        _sane_again(target)
         return False, funds
     ClickAction(_SHOP_HEAL_BUTTON, ver="return").execute(click)
     # The type list still has Return and shows every badge; the sinner
@@ -1299,8 +1420,7 @@ def _heal(target: int, floor: int, funds: int, again: bool = False):
     if "hollow_sp45" in PTH and _badge_reads(target, "hollow_sp45"):
         logging.info("HOLLOW: %s reads 45 SP on the heal screen; nothing to "
                      "heal, Return.", ROSTER[target])
-        if target == faust:
-            p.HOLLOW_CORRODED = False
+        _sane_again(target)
         _leave_heal_menu()
         return False, funds
     logging.info("HOLLOW: healing %s%s (floor %d).", ROSTER[target],
@@ -1314,8 +1434,7 @@ def _heal(target: int, floor: int, funds: int, again: bool = False):
         # pick, and this stage has no way back.
         logging.warning("HOLLOW: %s is greyed out on the heal screen (nothing "
                         "to heal).", ROSTER[target])
-        if target == faust:
-            p.HOLLOW_CORRODED = False
+        _sane_again(target)
         _leave_heal_menu()
         return False, funds
     win_click(_SHOP_PORTRAIT_X[target], _SHOP_PORTRAIT_Y, tsize=(20, 20))
@@ -1333,17 +1452,15 @@ def _heal(target: int, floor: int, funds: int, again: bool = False):
         lambda: not _heal_button("hollow_heal_leave") and not _at_shop(),
         interval=0.05, timer=4)
     back = bool(_leave_heal_menu())
-    if target == faust:
-        p.HOLLOW_CORRODED = False
-        if "hollow_sp45" in PTH and back:
-            # The 45 badge is close to the 0 and 20 ones; only a tight
-            # match means anything. Reading it is proof enough; not reading
-            # it is not proof of failure (an event may have cost her SP).
-            if _badge_reads(faust, "hollow_sp45"):
-                logging.info("HOLLOW: Faust's badge reads 45 SP after the heal.")
-                return False, funds - 100
-            logging.info("HOLLOW: Faust's badge does not read 45 SP after the "
-                         "heal.")
+    _sane_again(target)
+    if full and "hollow_sp45" in PTH and back:
+        # Reading 45 is proof enough; not reading it is not proof of failure
+        # (an event may have cost SP).
+        who = ROSTER[target].title()
+        if _badge_reads(target, "hollow_sp45"):
+            logging.info("HOLLOW: %s's badge reads 45 SP after the heal.", who)
+            return False, funds - 100
+        logging.info("HOLLOW: %s's badge does not read 45 SP after the heal.", who)
     if healed:
         return back, funds - 100
     from .shop import balance

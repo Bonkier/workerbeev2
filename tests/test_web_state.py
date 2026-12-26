@@ -85,7 +85,7 @@ def shuffled(md, seed):
             page["ftags"][floor] = {
                 m: r.sample(gifts, 2) if m in ("buy", "fuse") else []
                 for m in _MARKET_MODES}
-        for step in W.STEPS.values():
+        for step in W.FLOOR_STEPS.values():
             page["fsteps"][floor][step] = r.choice(["On", "Off", "Default"])
         page["swapF"][floor] = r.random() < .7
         page["forfeit"][floor] = r.random() < .2
@@ -105,7 +105,7 @@ def shuffled(md, seed):
         swap["n"] = {k: r.randint(0, 4) for k in swap["n"]}
     page["order"] = [r.choice(list(MARKET_ACTIONS)).capitalize()
                      for _ in range(r.randint(0, 6))]
-    for k in ("bonus", "winrate", "altf4", "bank_last"):
+    for k in ("bonus", "winrate", "altf4", "bank_last", "last_card"):
         page["beh"][k] = r.random() < .5
     page["beh"]["pack_refreshes"] = r.randint(0, 99)
     page["beh"]["retry_count"] = r.randint(0, 99)

@@ -139,6 +139,8 @@ def an_event(monkeypatch, clock):
     monkeypatch.setattr(E, "win_moveTo", lambda *a, **k: None)
     monkeypatch.setattr(E, "win_get_position", lambda: (1800, 520))
     monkeypatch.setattr(E, "connection", lambda: None)
+    monkeypatch.setattr(p, "RUN_SCRIPT", "")
+    monkeypatch.setattr(p, "SELECTED", [])
     return state
 
 
@@ -146,6 +148,32 @@ def test_of_equal_odds_the_sinner_nearest_to_commence_is_sent(an_event):
     an_event.row = ["VeryLow", "VeryHigh", "Low", "VeryHigh", "High"] + ["Low"] * 7
     assert E.event() is True
     assert an_event.did == ["space", "choice", "space", (3, 2), "Commence", "Continue"]
+
+
+@pytest.mark.parametrize("script, row, sent", [
+    ("bullet", ["High", "VeryHigh"] + ["VeryLow"] * 9 + ["Low"], 11),
+    ("ideal", ["Low"] + ["VeryLow"] * 11, 11),            # as it was when he was lost
+    ("ideal", ["Low", "High"] + ["VeryLow"] * 10, 1),     # Faust is nobody special there
+    ("hollow", ["Low", "High"] + ["VeryLow"] * 10, 0),
+    ("saikai_ryoshu", ["Low"] * 3 + ["VeryHigh"] + ["VeryLow"] * 8, 2),
+    ("mao", ["Low", "VeryHigh"] + ["High"] * 10, 1),
+])
+def test_the_sinner_a_run_is_lost_without_stays_out_of_a_check(an_event, monkeypatch, script, row, sent):
+    monkeypatch.setattr(p, "RUN_SCRIPT", script)
+    an_event.row = row
+    assert E.event() is True and an_event.picked == sent
+
+
+def test_they_go_when_nobody_else_can(an_event, monkeypatch):
+    monkeypatch.setattr(p, "RUN_SCRIPT", "ideal")
+    an_event.takes = lambda slot: slot == 0
+    assert E.event() is True and an_event.picked == 0
+
+
+def test_of_equal_odds_somebody_who_does_not_fight_is_sent(an_event, monkeypatch):
+    monkeypatch.setattr(p, "SELECTED", list(E.ROSTER[5:]))
+    an_event.row = ["High"] * 4 + ["Low"] + ["High"] * 7
+    assert E.event() is True and an_event.picked == 3
 
 
 def test_a_sinner_who_cannot_be_sent_leaves_it_to_the_next(an_event):
@@ -590,6 +618,45 @@ def test_the_main_loop_only_rests_when_nothing_was_there(monkeypatch, clock):
         monkeypatch.setattr(p, name, value, raising=False)
     assert B.main_loop() is True
     assert ticks == [0.0, 0.0, 0.05]
+
+
+def test_a_focus_lost_at_any_step_pauses_the_run_and_does_not_end_it(monkeypatch, clock):
+    clicks, told = [], []
+
+    def click(*at, **_k):                                 # an event's effect, on floor 4
+        clicks.append(at)
+        if len(clicks) < 3:
+            raise B.gui.PauseException("Some notice")
+    monkeypatch.setattr(B, "win_click", click)
+    monkeypatch.setattr(B, "pause", told.append)
+    monkeypatch.setattr(B, "dungeon_start", lambda: True)
+    monkeypatch.setattr(B, "dungeon_end", lambda: None)
+    monkeypatch.setattr(B, "wait_while_condition", lambda *a, **k: True)
+    monkeypatch.setattr(B.gui, "getActiveWindowTitle", lambda: p.LIMBUS_NAME)
+    monkeypatch.setattr(B, "now", types.SimpleNamespace(
+        button=lambda name, *a, **k: name == ("EventEffect" if len(clicks) < 4 else "victory")))
+    for name, value in (("HARD", False), ("EXTREME", False), ("LVL", 4), ("STUCK_FORFEIT", False)):
+        monkeypatch.setattr(p, name, value, raising=False)
+    assert B._play() is True
+    assert told == ["Some notice", "Some notice"] and len(clicks) == 4
+    assert p.LVL == 4
+
+
+def test_a_run_resumed_off_the_lobby_reads_its_floor_again(monkeypatch, clock):
+    starts = []
+    for phase in ("pack", "move", "fight", "event", "grab_EGO", "confirm", "grab_card", "shop"):
+        monkeypatch.setattr(B, phase, lambda: False)
+    monkeypatch.setattr(B, "dungeon_start", lambda: not starts.append(p.LVL))
+    monkeypatch.setattr(B, "dungeon_end", lambda: None)
+    monkeypatch.setattr(B, "wait_while_condition", lambda *a, **k: True)
+    monkeypatch.setattr(B.gui, "getActiveWindowTitle", lambda: p.LIMBUS_NAME)
+    monkeypatch.setattr(B, "now", types.SimpleNamespace(
+        button=lambda name, *a, **k: name == ("Drive" if len(starts) < 2 else "victory")))
+    for name, value in (("HARD", False), ("EXTREME", False), ("LVL", 4), ("FLOOR_PACK", "Line2"),
+                        ("STUCK_FORFEIT", False)):
+        monkeypatch.setattr(p, name, value, raising=False)
+    assert B.main_loop() is True
+    assert starts == [4, 4] and (p.LVL, p.FLOOR_PACK) == (1, "")
 
 
 @pytest.mark.parametrize("seen, kind", [

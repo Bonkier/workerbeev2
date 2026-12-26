@@ -25,6 +25,7 @@ def _module_to_be_had():
 def check_enkephalin(shift=0):
     # If enkephalin is convertible, click through the convert-to-modules dialog.
     logging.debug("check_enkephalin(shift=%d) running", shift)
+    clear_lobby()
     if not is_full(shift=shift):
         logging.debug("enkephalin not detected as convertible -> skip")
         return
@@ -611,8 +612,10 @@ def start_lux():
             Action("Drive", ver="Lux").execute(click)
         if now.button("Lux"):
             Action("Lux", ver="Exp").execute(click)
-    except RuntimeError:
+    except RuntimeError as exc:
         logging.warning("Lux init failed")
+        if getattr(exc, "button", "") == "Lux":
+            uncover_lobby()
 
 
 def team_setup(teams, index):
@@ -629,6 +632,7 @@ def grind_lux(count_exp, count_thd, teams):
 
     while count_exp:
         try:
+            clear_lobby()
             if not now.button("winrate") and not now.button("Exp"): start_lux()
             if p.LIMBUS_NAME not in (win := gui.getActiveWindowTitle()): pause(win)
             time.sleep(0.5)
@@ -663,6 +667,7 @@ def grind_lux(count_exp, count_thd, teams):
     team_setup(teams, index=1)
     while count_thd:
         try:
+            clear_lobby()
             if not now.button("winrate") and not now.button("Exp"): start_lux()
             if p.LIMBUS_NAME not in (win := gui.getActiveWindowTitle()): pause(win)
 
@@ -706,6 +711,7 @@ def grind_lux(count_exp, count_thd, teams):
             pause(e.window)
 
     wait_while_condition(lambda: not now.button("Exp"))
+    clear_lobby()
     time.sleep(1)
     gui.press("esc")
     if p.BONUS: collect_dailies()

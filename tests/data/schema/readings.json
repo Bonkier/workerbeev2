@@ -481,5 +481,65 @@
  },
  "respite": {
   "screen": "respite"
+ },
+ "level_up": {
+  "screen": "popup_pass"
+ },
+ "pack_ego_only": {
+  "screen": "cards",
+  "cards": [
+   {
+    "x": 738,
+    "ego": true,
+    "sw": null
+   },
+   {
+    "x": 989,
+    "ego": true,
+    "sw": null
+   },
+   {
+    "x": 1239,
+    "ego": true,
+    "sw": null
+   },
+   {
+    "x": 1489,
+    "ego": true,
+    "sw": null
+   },
+   {
+    "x": 1739,
+    "ego": true,
+    "sw": null
+   }
+  ],
+  "picks": {
+   "id": [
+    0,
+    0
+   ],
+   "ego": [
+    0,
+    2
+   ]
+  },
+  "craft": [
+   865,
+   865
+  ],
+  "slivers": 0,
+  "left": [
+   15,
+   15
+  ],
+  "full": [
+   false,
+   false,
+   false,
+   false,
+   false
+  ],
+  "select": []
  }
 }

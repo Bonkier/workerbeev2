@@ -14,12 +14,20 @@ from typing import Callable, Union
 import cv2
 import numpy as np
 
-from ..detection import ColorMode, Match, MatchMethod, match_all, match_one
+from ..detection import (
+    ColorMode,
+    Match,
+    MatchMethod,
+    match_all,
+    match_one,
+    match_under,
+)
 from ..regionspec import (
     Region,
     WindowGeometry,
     lift_match_to_fhd,
 )
+from ..utils.paths import DARK
 from .capture import CaptureFn, capture
 from .loader import PathLike, TemplateLoader
 
@@ -44,6 +52,13 @@ RECENT_MISSES: deque = deque(maxlen=12)
 
 # The best score each template was found with in this run, by name.
 RECENT_HITS: dict = {}
+
+# The look the game's buttons had when one with two pictures was last found.
+LOOK: dict = {"dark": False}
+
+# Dark buttons that a text can lie across, with the brightest level they get.
+# "Activate Windows" reaches the Drive button in the languages with a long one.
+UNDER_TEXT = {"Drive": 95}
 
 
 class Finder:
@@ -73,20 +88,16 @@ class Finder:
 
     # --- internal helpers --------------------------------------------------
 
-    def _prepare_frame(
-        self, frame: np.ndarray | None, region: Region
-    ) -> np.ndarray:
-        if frame is not None:
-            return frame
-        return capture(region, self.window, self.backend)
+    def _looks(self, template: TemplateRef) -> tuple:
+        """The picture and its Dark UI twin, the look seen last first."""
+        twin = (None if isinstance(template, np.ndarray)
+                else DARK.get(str(template)))
+        if twin is None:
+            return (template,)
+        return (twin, template) if LOOK["dark"] else (template, twin)
 
-    def _prepare_template(
-        self, template: TemplateRef, **load_kwargs
-    ) -> np.ndarray:
-        # Default to baking in the live window scale (legacy behaviour);
-        # callers wanting raw size pass window=None via load_kwargs.
-        load_kwargs.setdefault("window", self.window)
-        return self.loader.load(template, **load_kwargs)
+    def _found_in(self, template: TemplateRef, look: TemplateRef) -> None:
+        LOOK["dark"] = look is not template
 
     def _emit(self, template_name: str, hit: Match | None) -> None:
         if hit is None or self.on_match is None:
@@ -112,39 +123,30 @@ class Finder:
             template_name=raw.template_name,
         )
 
-    def _prepare_inputs(
-        self,
-        template: TemplateRef,
-        region: Region,
-        conf: float,
-        frame: np.ndarray | None,
-        load_kwargs: dict,
-    ) -> tuple[np.ndarray, np.ndarray, float, WindowGeometry]:
-        """Capture/scale the frame and load the template for matching.
+    def _prepare_frame(
+        self, frame: np.ndarray | None, region: Region, load_kwargs: dict
+    ) -> tuple[np.ndarray, WindowGeometry, dict]:
+        """Capture/scale the frame for matching.
 
-        Returns (frame, template, conf, lift_window). Below FHD, when we
-        capture the frame ourselves, upscale it to FHD and match the template
-        at native size; the match then lifts with an identity window since the
-        frame is already FHD-scale. The confidence floor is left untouched.
-        Callers that pass their own frame or an explicit `window` keep the
-        legacy shrink-the-template behaviour.
+        Returns (frame, lift_window, how to load a template for it). Below
+        FHD, when we capture the frame ourselves, upscale it to FHD and match
+        the template at native size; the match then lifts with an identity
+        window since the frame is already FHD-scale. Callers that pass their
+        own frame or an explicit `window` keep the legacy
+        shrink-the-template behaviour.
         """
         captured = frame is None
-        frame = self._prepare_frame(frame, region)
-        upscale = (
-            captured
-            and self.window.scale < _FHD_SCALE_EPS
-            and "window" not in load_kwargs
-        )
-        if not upscale:
-            tmpl = self._prepare_template(template, **load_kwargs)
-            return frame, tmpl, conf, self.window
+        if captured:
+            frame = capture(region, self.window, self.backend)
+        if (not captured or self.window.scale >= _FHD_SCALE_EPS
+                or "window" in load_kwargs):
+            return frame, self.window, {"window": self.window, **load_kwargs}
         inv = self.window.inv_scale
         frame = cv2.resize(
             frame, None, fx=inv, fy=inv, interpolation=cv2.INTER_CUBIC
         )
-        tmpl = self.loader.load(template, window=None, **load_kwargs)
-        return frame, tmpl, conf, WindowGeometry.identity()
+        return (frame, WindowGeometry.identity(),
+                {"window": None, **load_kwargs})
 
     # --- public API --------------------------------------------------------
 
@@ -166,15 +168,26 @@ class Finder:
         name = self._name_of(template)
         captured = frame is None
 
-        frame, tmpl, conf, lift_window = self._prepare_inputs(
-            template, region, conf, frame, load_kwargs
+        frame, lift_window, load = self._prepare_frame(
+            frame, region, load_kwargs
         )
-
-        raw = match_one(
-            frame, tmpl,
-            conf=conf, method=self.method, color_mode=self.color_mode,
-            template_name=name,
-        )
+        looks, raw = self._looks(template), None
+        for look in looks:
+            seen = match_one(
+                frame, self.loader.load(look, **load),
+                conf=conf, method=self.method, color_mode=self.color_mode,
+                template_name=name,
+            )
+            if seen is not None and (
+                    raw is None or seen.confidence > raw.confidence):
+                raw = seen
+                if conf > 0:
+                    if len(looks) > 1:
+                        self._found_in(template, look)
+                    break
+        if raw is None and name in UNDER_TEXT:
+            raw = match_under(frame, self.loader.load(template, **load),
+                              UNDER_TEXT[name], conf, name)
         if raw is None:
             if captured and conf > 0 and not isinstance(template, np.ndarray):
                 RECENT_MISSES.append((name, str(template),
@@ -204,15 +217,20 @@ class Finder:
         conf = conf if conf is not None else self.default_conf
         name = self._name_of(template)
 
-        frame, tmpl, conf, lift_window = self._prepare_inputs(
-            template, region, conf, frame, load_kwargs
+        frame, lift_window, load = self._prepare_frame(
+            frame, region, load_kwargs
         )
-
-        raw_hits = match_all(
-            frame, tmpl,
-            conf=conf, method=self.method, color_mode=self.color_mode,
-            nms_threshold=nms_threshold, template_name=name,
-        )
+        looks = self._looks(template)
+        for look in looks:
+            raw_hits = match_all(
+                frame, self.loader.load(look, **load),
+                conf=conf, method=self.method, color_mode=self.color_mode,
+                nms_threshold=nms_threshold, template_name=name,
+            )
+            if raw_hits:
+                if len(looks) > 1:
+                    self._found_in(template, look)
+                break
         lifted = [self._lift(h, region, lift_window) for h in raw_hits]
         for h in lifted:
             self._emit(name, h)

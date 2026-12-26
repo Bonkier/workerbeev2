@@ -15,7 +15,7 @@ from wbcore.utils import params as p
 # Recipe gifts whose picture came into the catalogue with the table.
 NEW = ("Secret Cookbook", "Soothe the Dead", "Purloined Flame", "Hemorrhagic Shock",
        "Coupled Oscillation", "Surging Globe", "Impending Wave", "Cask Spirits", "Insulator",
-       "T-5 Perpetual Motion Machine", "T-1 Perpetual Motion Machine")
+       "T-5 Perpetual Motion Machine", "T-1 Perpetual Motion Machine", "Uniform - Liu Assoc.")
 EFFIGY, RUIN, TRANCE, THRILL = "Eerie Effigy", "Ruin", "Enrapturing Trance", "Thrill"
 SHARD, STAKE = "Shard of Apocalypse", "Bone Stake"
 BRANCH, REVOLVER = "Thunderbranch", "Broken Revolver"
@@ -23,6 +23,8 @@ BATTERY, CUFFS, BUNDLE = "Standard-duty Battery", "Thorny Rope Cuffs", "Talisman
 # Gifts of other keywords, by tier: two 3s and a 2 make a tier 4, one 3 and two
 # 2s a tier 3.
 VIOLIN, CROWN, URN, LEDGER = "Broken Violin", "Crown of Thorns", "Golden Urn", "Black Ledger"
+# The one recipe with a gift of another keyword in it, a Blunt one.
+UNIFORM, NECKTIE, STAR, SUN = "Uniform - Liu Assoc.", "Red Necktie", "Lowest Star", "Polarization"
 
 
 # --- the table ---------------------------------------------------------------
@@ -30,7 +32,8 @@ VIOLIN, CROWN, URN, LEDGER = "Broken Violin", "Crown of Thorns", "Golden Urn", "
 def test_every_recipe_is_of_gifts_the_scan_knows(catalogue):
     for name, parts in MC.RECIPES.items():
         gifts = [catalogue[n] for n in parts]
-        assert {g["keyword"] for g in gifts} == {catalogue[name]["keyword"]}, name
+        others = [n for n in parts if catalogue[n]["keyword"] != catalogue[name]["keyword"]]
+        assert others == ([STAR] if name == UNIFORM else []), name
         # A tier 3 comes of a 2 and a 1, a tier 4 of a 3, another 3 or a 2, and a 1.
         tiers = tuple(g["tier"] for g in gifts)
         assert tiers in {3: ((2, 1),), 4: ((3, 3, 1), (3, 2, 1))}[catalogue[name]["tier"]], name
@@ -150,7 +153,7 @@ def shop(monkeypatch):
                         ("MARKET_GIFTS", {}), ("MARKET_REFRESH_COUNT", 0),
                         ("MARKET_REFRESH_UNTIL_COST", False), ("BUY_EGO_FUEL", True),
                         ("SKIP_EGO_BUYING", False), ("SKIP_EGO_FUSION", False),
-                        ("SKIP_EGO_ENHANCING", False), ("SKIP_EGO_CHECK", False),
+                        ("SKIP_EGO_ENHANCING", False), ("SKIP_GIFT_LIST", False),
                         ("CUSTOM_FUSE_DONE", set()), ("CUSTOM_ENHANCE_DONE", {}),
                         ("CUSTOM_FUSE_ACTIVE", False), ("RUN_BOUGHT", set()), ("RUN_HELD", set()),
                         ("RUN_SPENT", set()), ("SWAPS_OPEN", False), ("SHELF_REFRESHES", 0),
@@ -168,6 +171,17 @@ def test_the_exact_gifts_are_fused_and_nothing_else(shop):
     assert p.RUN_SPENT == {BATTERY, CUFFS, BUNDLE}
     S.run_market(["buy", "fuse"])                          # made: no menu, no gift of it bought
     assert shop.log == ["menu"]
+
+
+def test_a_run_without_a_gift_list_fuses_all_the_same(shop):
+    """A user's report: no gift was ever fused. The switch for the list of
+    gifts in Stats was off, and fusing hung on it."""
+    p.SKIP_GIFT_LIST = True
+    shop.owned, shop.gives, shop.funds = [VIOLIN, CROWN, URN], [THRILL], 0
+    p.MARKET_GIFTS = {"fuse": [THRILL, TRANCE]}
+    assert S._recipes_owed() == [TRANCE]
+    S.run_market(["fuse"])
+    assert shop.fused == [{VIOLIN, CROWN, URN}] and shop.owned == [THRILL]
 
 
 def test_a_part_with_a_recipe_of_its_own_comes_first(shop):
@@ -213,6 +227,18 @@ def test_a_missing_part_is_fused_for_with_gifts_nobody_needs(shop, caplog):
     assert "fusing for 'Standard-duty Battery', which goes into 'Enrapturing Trance'" in caplog.text
     assert shop.fused == [{VIOLIN, URN, LEDGER}, {BATTERY, CUFFS, BUNDLE}]
     assert p.CUSTOM_FUSE_DONE == {TRANCE}
+
+
+def test_a_part_of_another_keyword_is_bought_and_never_fused_for(shop, monkeypatch, caplog):
+    monkeypatch.setattr(p, "TEAM", ["BURN"])
+    p.MARKET_GIFTS = {"fuse": [UNIFORM]}
+    shop.owned = [NECKTIE, SUN, VIOLIN, URN, LEDGER, "Four-leaf Clover"]
+    with caplog.at_level("INFO"):
+        S.run_market(["fuse"])
+    assert shop.fused == [] and "'Uniform - Liu Assoc.' still takes Lowest Star" in caplog.text
+    shop.shelves = [[STAR]]
+    S.run_market(["fuse"])
+    assert shop.fused == [{NECKTIE, STAR, SUN}] and p.CUSTOM_FUSE_DONE == {UNIFORM}
 
 
 def test_the_teams_gifts_and_the_fuel_of_a_target_are_not_spent_on_a_part(shop, monkeypatch):

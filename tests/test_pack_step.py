@@ -5,6 +5,8 @@ misses the pack on the last row". The search list is walked to its real end
 and only the wanted card is taken; the floor's cards are read while they still
 swing, a refresh is seen to deal new ones, and a dropped pull is made again."""
 
+from pathlib import Path
+
 import cv2
 import numpy as np
 import pytest
@@ -15,7 +17,7 @@ from wbcore.pack_search_catalog import PACK_SEARCH_KEYS
 from wbcore.regionspec import WindowGeometry
 from wbcore.utils import params as p
 from wbcore.utils import utils as U
-from wbcore.utils.paths import FLOORS, HARD_FLOORS, PTH
+from wbcore.utils.paths import FLOORS, HARD_FLOORS, PACK_TWINS, PACKS, PTH
 from wbcore.vision.finder import Finder
 
 
@@ -270,13 +272,13 @@ def test_a_card_that_only_looks_like_it_is_passed_over(monkeypatch, wanted, like
 
 
 def test_the_two_sections_of_line_4_are_told_apart_by_their_number(monkeypatch):
-    # They share one card art; the 3 in its corner is another number on the
-    # other one.
+    # They share one card art; the 3 in its corner is a 4 on the other one, and
+    # the 3's picture fits that well enough to pass for it.
     art = "Masquerade Line 4"
     x, y, w, h = pack._PS_DIGIT_BOX
     sec3 = cv2.imread(PTH["ps_" + art])
     sec4 = sec3.copy()
-    sec4[y:y + h, x:x + w] = np.rot90(sec3[y:y + h, x:x + w], 2)
+    sec4[y:y + h, x:x + w] = cv2.imread(PTH["ps_line4digit4"])
 
     class Gray:
         @staticmethod
@@ -321,12 +323,16 @@ class Floor:
     hand hangs from its time on; `gap` seconds before that the old one has
     left and nothing is in place. `arrows_off` are more stretches in which the
     arrows are dark, and `blur` is {slot: until} for the cards no look can
-    read before then."""
+    read before then. A hand needs `slide` seconds to its slots: it comes from
+    the left with the cards pushed together. `clips` are the cards whose clip
+    can be seen."""
 
-    def __init__(self, hands, gap=1.0, arrows_off=(), blur=None):
+    def __init__(self, hands, gap=1.0, arrows_off=(), blur=None, slide=0.0,
+                 clips=range(5)):
         self.hands, self.gap = hands, gap
         self.arrows_off = arrows_off
         self.blur = blur or {}
+        self.slide, self.clips = slide, clips
         self.clock = _Clock()
         self.clicks = []
         rng = np.random.default_rng(3)
@@ -343,15 +349,28 @@ class Floor:
                 return None
         return current
 
+    def way(self, slot):
+        """How far the card is from its slot."""
+        since = self.clock.now - max(at for at, _keys in self.hands
+                                     if at <= self.clock.now)
+        return round(75 * slot * max(0.0, 1 - since / self.slide)) if self.slide else 0
+
     def band(self):
         keys = self.hand()
         if keys is None:
             return self.moving[int(self.clock.now * 20) % 4]
         image = np.full((140, 1632, 3), 9, np.uint8)
         for slot, key in enumerate(keys):
-            x = 21 + 322 * slot
+            x = 21 + 322 * slot - self.way(slot)
             if self.clock.now >= self.blur.get(slot, 0):
                 image[:, x:x + 291] = self.cards[key]
+        return image
+
+    def clip_row(self):
+        image = np.full((12, 1920, 3), 9, np.uint8)
+        for slot in self.clips if self.hand() else ():
+            x = 328 + 316 * slot - self.way(slot)
+            image[:, x - 11:x + 11] = 57
         return image
 
     def find(self, name, region=None, **kw):
@@ -374,7 +393,8 @@ class Floor:
         monkeypatch.setattr(pack, "ops", self)
         monkeypatch.setattr(pack, "time", self.clock)
         for module in (pack, U):
-            monkeypatch.setattr(module, "screenshot", lambda region=None: self.band())
+            monkeypatch.setattr(module, "screenshot", lambda region=None: (
+                self.clip_row() if region == pack._CLIP_ROW else self.band()))
         return self
 
 
@@ -447,6 +467,44 @@ def test_a_card_read_beside_its_slot_is_pulled_where_it_hangs(monkeypatch):
     assert pack._slot_again("CrawlingAbyss", 1, _SLOTS) == 2
     assert pack._slot_again("CrawlingAbyss", 2, _SLOTS) == 2
     assert pack._slot_again("Line2", 3, _SLOTS) == 3          # not there: kept
+
+
+def test_cards_that_still_slide_in_are_waited_for(monkeypatch):
+    # The arrows came 0.55 s early: the last card was read at 1347 instead of
+    # 1589, and the one before it was pulled.
+    floor = Floor([(0.0, _OLD)], slide=0.55).show(monkeypatch)
+    floor.clock.now = 0.1
+    early = pack._read_cards(_pool(), _SLOTS, _OLD[4], only=True)
+    assert early[_OLD[4]] == 3
+    assert pack._slot_again(_OLD[4], 3, _SLOTS) == 3
+    floor.clock.now = 0.0
+    assert pack._cards_in() is not None
+    assert 0.5 <= floor.clock.now < 0.8
+    assert pack._read_cards(_pool(), _SLOTS) == {k: i for i, k in enumerate(_OLD)}
+
+
+@pytest.mark.parametrize("clips, wait", (
+    (range(5), 0.0), (range(4), 0.0),                # a notice covers the last one
+    ((), pack._CLIP_WAIT)))                          # a look with other clips
+def test_cards_in_their_slots_hold_nothing_up(monkeypatch, clips, wait):
+    floor = Floor([(0.0, _OLD)], clips=clips).show(monkeypatch)
+    assert pack._cards_in() is not None
+    assert floor.clock.now == pytest.approx(wait + pack._ARROWS_SETTLE, abs=0.05)
+
+
+def test_the_clips_of_the_real_screen(monkeypatch):
+    # The usual look, the dark one, and the notices of floor 1 over the last clip.
+    rows = cv2.imread(str(Path(__file__).parent / "data" / "pack_clips.png"))
+    for top in (0, 12, 24):
+        for way, there in ((0, True), (4, True), (30, False), (120, False)):
+            row = np.roll(rows[top:top + 12], -way, axis=1)
+            monkeypatch.setattr(pack, "screenshot", lambda region: row)
+            assert pack._in_slots(5) is there, (top, way)
+
+
+@pytest.mark.parametrize("x, count", ((100, 5), (177, 5), (257, 4), (414, 3), (600, 3)))
+def test_the_arrows_tell_how_many_cards_there_are(x, count):
+    assert pack._card_count(_Hit((x, 500))) == count
 
 
 def test_a_templates_features_are_worked_out_once(monkeypatch):
@@ -536,6 +594,49 @@ def test_of_more_nameless_cards_the_one_its_art_fits_is_the_secured_pack(
     assert pack._pick_after_search(5, _SLOTS, "Line2", True) == 0
     after_search({"NocturnalSweeping": 1, "SpringCultivation": 3})
     assert pack._pick_after_search(5, _SLOTS, "TheBE", True) is None
+
+
+@pytest.fixture
+def twins(monkeypatch):
+    """Five real cards side by side: the names of a pack and its BokGak version
+    read alike."""
+    frame = np.zeros((1080, 1920, 3), np.uint8)
+    frame[240:920] = cv2.imread(str(Path(__file__).parent / "data" / "pack_twins.jpg"))
+    for module in (pack, U):
+        monkeypatch.setattr(module, "screenshot", lambda region: frame[
+            region[1]:region[1] + region[3], region[0]:region[0] + region[2]])
+
+
+_TWINS = {"SpringCultivationBokGak": 0, "NocturnalSweepingBokGak": 1,
+          "MurderontheWARPExpress": 2, "NocturnalSweeping": 3, "SpringCultivation": 4}
+
+
+def test_a_pack_and_its_bokgak_version_are_told_apart_by_their_art(twins):
+    packs = {}
+    pack._scan_cards(HARD_FLOORS[5], _SLOTS, packs)
+    assert packs == _TWINS
+    # A floor without the BokGak version has nothing to tell apart.
+    assert pack._twin_told("NocturnalSweeping", FLOORS[5], _SLOTS[1]) == "NocturnalSweeping"
+
+
+def test_the_last_look_does_not_walk_over_to_the_twin(twins):
+    for key, slot in _TWINS.items():
+        assert pack._slot_again(key, slot, _SLOTS) == slot, key
+
+
+def test_every_pack_that_can_be_kept_out_has_its_twin_beside_it():
+    assert all(PACK_TWINS[twin] == key for key, twin in PACK_TWINS.items())
+    assert PACK_TWINS["MurderontheWARPExpress"] == "WARPExpressBokGak"
+    assert len(PACK_TWINS) == 2 * (1 + sum(key.endswith("BokGak") and key[:-6] in PACKS
+                                           for key in PACKS))
+
+
+@pytest.mark.parametrize("key, normal, hard", (
+    ("SpringCultivationBokGak", [], [5]), ("SpringCultivation", [5], [5]),
+    ("NocturnalSweeping", [5], [4, 5]), ("LCBRegularCheckup", [5], [4, 5])))
+def test_the_floors_a_pack_hangs_on(key, normal, hard):
+    assert [f for f in range(1, 6) if key in FLOORS[f]] == normal
+    assert [f for f in range(1, 6) if key in HARD_FLOORS[f]] == hard
 
 
 # --- a refresh ---------------------------------------------------------------------

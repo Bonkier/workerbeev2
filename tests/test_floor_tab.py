@@ -101,6 +101,8 @@ def test_the_shop_steps_are_the_behaviour_skips_the_other_way_round(page):
     assert set(steps) == {"skip_restshop", "skip_ego_check", "skip_ego_fusion",
                           "skip_ego_enhancing", "skip_ego_buying", "skip_sinner_healing"}
     assert not any(k in page._behaviour for k in steps)
+    for rows in page._step_rows.values():                  # the gift list is the run's
+        assert set(rows) == set(steps) - {"skip_ego_check"} == set(RC.SHOP_STEP_KEYS)
     assert set(page._behaviour_groups) == {"RUN", "ON DEFEAT", "WHEN FINISHED"}
     for tog in steps.values():
         tog.setChecked(True)
@@ -206,23 +208,30 @@ def test_floor_tags_lie_over_the_run_wide_ones():
 def test_a_saved_floor_entry_is_read_back_defensively():
     from gui_v2.mirror_dungeon_page import _clean_market_floors
     raw = {"normal": {"2": {"tags": {"buy": ["A", 3], "junk": ["x"]},
-                            "steps": {"skip_ego_fusion": True, "nope": True,
+                            "steps": {"skip_ego_fusion": True, "skip_ego_check": True,
                                       "skip_ego_buying": "yes"}},
                       "9": {"steps": {"skip_ego_fusion": True}},
                       "3": {"tags": {"buy": []}}},
            "other": {"1": {"steps": {"skip_ego_fusion": True}}}}
     clean = _clean_market_floors(raw)
-    assert set(clean) == {"normal", "saikai", "hollow", "mao"}
+    from gui_v2.run_config import RUN_SLOTS
+    assert set(clean) == {"normal", *RUN_SLOTS.values()}
     assert clean["normal"] == {2: {"tags": {"keep_fuse": [], "keep_sell": [], "sell": [],
                                             "buy": ["A"], "fuse": [], "enhance1": [],
                                             "enhance2": []},
                                    "steps": {"skip_ego_fusion": True}}}
-    assert _clean_market_floors(None) == {"normal": {}, "saikai": {}, "hollow": {},
-                                          "mao": {}}
+    assert _clean_market_floors(None) == dict.fromkeys(clean, {})
 
 
-def test_hollow_keeps_its_gift_check_whatever_a_floor_says():
+def test_the_gift_list_is_the_users_in_every_run_and_no_floors():
     from gui_v2 import run_config as RC
+    for label in (None, *RC.RUN_SLOTS):
+        for off in (True, False):
+            _n, _t, settings, _h = RC.build_md_run(
+                {"custom_run": bool(label), "custom_strategy": label or RC.SAIKAI_LABEL,
+                 "teams": RC.DEFAULT_TEAMS,
+                 "behaviour": {"skip_ego_check": off}}, {}, {})
+            assert settings["skip_ego_check"] is off, label
     md = {"custom_run": True, "custom_strategy": RC.HOLLOW_LABEL,
           "market_floors": {"hollow": {"2": {"steps": {"skip_ego_check": True,
                                                        "skip_ego_buying": True}}},
@@ -265,8 +274,8 @@ def test_hollows_plan_lies_under_an_unseeded_slot_only():
     assert RC.planned_floor_tags("hollow", None, {}) == floors
     assert RC.planned_floor_tags("hollow", {"fuse": [H._MIRROR]}, {}) == {}
     kept = RC.planned_floor_tags("hollow", None,
-                                 {2: {"steps": {"skip_ego_check": True}}})
-    assert kept["2"] == {"steps": {"skip_ego_check": True},
+                                 {2: {"steps": {"skip_ego_buying": True}}})
+    assert kept["2"] == {"steps": {"skip_ego_buying": True},
                          "tags": {"keep_fuse": [H._WELCOME]}}
     assert kept["1"] == floors["1"]
 

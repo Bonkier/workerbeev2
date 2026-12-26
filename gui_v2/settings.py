@@ -85,17 +85,28 @@ def replace_all_settings(data: dict[str, Any]) -> None:
 
 
 SCALES = range(50, 201, 5)      # per cent
+_LAYOUT = {"scale": (0, *SCALES), "tabs": ("Top", "Bottom", "Left", "Right"),
+           "slim": (False, True)}
 
 
-def ui_scale() -> int:
-    """How big everything in the window is drawn; 0 leaves it to the size
-    of the window."""
-    scale = load_section("ui").get("scale")
-    return scale if scale in SCALES else 0
+def layout() -> dict[str, Any]:
+    """How the window is laid out on this PC: how big everything in it is
+    drawn (0 leaves it to the size of the window), where the tabs are, and
+    whether their column is closed to its icons."""
+    ui = load_section("ui")
+    return {k: ui[k] if ui.get(k) in known else known[0]
+            for k, known in _LAYOUT.items()}
 
 
-def set_ui_scale(scale: int) -> None:
-    save_section("ui", {**load_section("ui"), "scale": scale})
+def set_layout(new: dict) -> bool:
+    """Takes over what is known, the rest stays. True if anything changed."""
+    was = layout()
+    now = {k: new[k] if new.get(k) in known else was[k]
+           for k, known in _LAYOUT.items()}
+    if now == was:
+        return False
+    save_section("ui", {**load_section("ui"), **now})
+    return True
 
 
 # Named configs: a full snapshot of active settings, stored by name. Kept in
@@ -146,10 +157,9 @@ def load_config(name: str) -> bool:
         current = load_settings().get("discord")
         if current:
             snap["discord"] = current
-    scale = ui_scale()
+    mine = layout()                     # belongs to this PC as well
     replace_all_settings(snap)
-    if ui_scale() != scale:             # that one belongs to this PC
-        set_ui_scale(scale)
+    set_layout(mine)
     return True
 
 

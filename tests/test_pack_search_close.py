@@ -211,12 +211,19 @@ def test_the_fallback_pick_still_runs_on_the_floor_screen(env, monkeypatch):
 
 # --- stuck recovery ----------------------------------------------------
 
-def _fake_recovery(monkeypatch, known_after=None, menu_after=None):
+def _fake_recovery(monkeypatch, known_after=None, menu_after=None, there=None, takes_focus=""):
     """`known_after`: ESC count at which a known screen shows. `menu_after`:
-    ESC count at which the pause menu (forfeit) is up."""
-    state = {"esc": 0}
+    ESC count at which the pause menu (forfeit) is up. `there`: the window over
+    the corner. `takes_focus`: the one in front when ESC is pressed."""
+    state = {"esc": 0, "clicks": [], "paused": []}
 
     class Gui:
+        PauseException = U.gui.PauseException
+
+        @staticmethod
+        def title_at(x, y):
+            return p.LIMBUS_NAME if there is None else there
+
         @staticmethod
         def getActiveWindowTitle():
             return p.LIMBUS_NAME
@@ -227,6 +234,8 @@ def _fake_recovery(monkeypatch, known_after=None, menu_after=None):
 
         @staticmethod
         def press(key, *a, **k):
+            if takes_focus:
+                raise Gui.PauseException(takes_focus)
             if key == "esc":
                 state["esc"] += 1
 
@@ -245,9 +254,42 @@ def _fake_recovery(monkeypatch, known_after=None, menu_after=None):
     monkeypatch.setattr(U, "gui", Gui)
     monkeypatch.setattr(U, "now", Now)
     monkeypatch.setattr(U, "loc", Loc)
-    monkeypatch.setattr(U, "win_click", lambda *a, **k: None)
+    monkeypatch.setattr(U, "win_click", lambda *at, **k: state["clicks"].append(at))
+    monkeypatch.setattr(U, "pause", state["paused"].append)
     monkeypatch.setattr(U.time, "sleep", lambda s: None)
+    monkeypatch.setattr(p, "WINDOW", (0, 0, 1920, 1080))
     return state
+
+
+@pytest.mark.parametrize("there, clicks", [
+    (None, [(1888, 901)]), ("Malwarebytes Tray Notification", []), ("", [])])
+def test_recovery_clicks_its_corner_only_when_the_game_is_there(monkeypatch, there, clicks):
+    state = _fake_recovery(monkeypatch, there=there)
+    U.handle_fuckup()
+    assert state["clicks"] == clicks and state["esc"] == 2 and not state["paused"]
+
+
+def test_a_focus_lost_during_recovery_pauses_the_run(monkeypatch):
+    state = _fake_recovery(monkeypatch, takes_focus="Some notice")
+    U.handle_fuckup()
+    assert state["paused"] == ["Some notice"]
+
+
+def test_the_window_under_a_point_is_the_whole_one(monkeypatch):
+    from wbcore.utils import os_windows_backend as backend
+
+    class User:
+        """A button inside a notice."""
+        WindowFromPoint = staticmethod(lambda at: 7 if (at.x, at.y) == (1888, 901) else 0)
+        GetAncestor = staticmethod(lambda hwnd, kind: 3 if (hwnd, kind) == (7, 2) else 0)
+        GetWindowTextLengthW = staticmethod(lambda hwnd: 6 if hwnd == 3 else 0)
+
+        @staticmethod
+        def GetWindowTextW(hwnd, buff, size):
+            buff.value = "Notice" if hwnd == 3 else ""
+    monkeypatch.setattr(backend, "user32", User)
+    assert backend.title_at(1888.4, 901.0) == "Notice"
+    assert backend.title_at(10, 10) == ""
 
 
 def test_recovery_stops_at_the_first_esc_that_uncovers_a_known_screen(monkeypatch):

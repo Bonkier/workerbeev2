@@ -73,6 +73,7 @@ PACK_SEARCH_KEYS = {
     'Sinking Deluge': 'SinkingDeluge',
     'Slicers & Dicers': 'SlicersDicers',
     'Spring Cultivation': 'SpringCultivation',
+    'Spring Cultivation BokGak': 'SpringCultivationBokGak',
     'Sunk Gloom': 'SunkGloom',
     'Tangling Lust': 'TanglingLust',
     'Tearful Things': 'TearfulThings',

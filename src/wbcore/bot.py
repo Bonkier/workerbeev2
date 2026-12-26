@@ -8,6 +8,7 @@ from .event import event
 from .pack import pack
 from .move import move
 from .grab import grab_card, grab_EGO, confirm, get_adversity
+from .hollow import hollow_run
 from .shop import (shop, finish_gift_scan, late_gift_scan, snapshot_runwide,
                    start_skill_swaps, take_run_tags)
 from .lux import grind_lux, check_enkephalin
@@ -612,6 +613,25 @@ def _nothing_known(timer=4.0) -> bool:
         interval=0.2, timer=timer)
 
 
+def _goes_past_floor_5() -> bool:
+    """The game asks about the floors after the fifth with its Parallel
+    Superposition switch on, and only a run that was Hard on every floor."""
+    return bool(p.EXTREME or p.LAST_CARD and p.HARD_TARGET and p.HARD_FROM_FLOOR <= 1)
+
+
+def _floor_6_answered() -> bool:
+    """That question, answered; False when it isn't up. With Card after floor 5
+    the run goes on for one more reward card, then floor 6 is given up."""
+    if not now.button("suicide"):
+        return False
+    p.PAST_FLOOR_5 = p.LAST_CARD and not p.EXTREME
+    logging.info("Floor 5 is done; going on: %s.",
+                 "yes" if p.EXTREME else "for one more card" if p.LAST_CARD else "no")
+    win_click(1117 if p.EXTREME or p.LAST_CARD else 815, 700)
+    connection()
+    return True
+
+
 def dungeon_start() -> bool:
     """Walk the start sequence. True on entering the MD, False on permanent
     failure (so main_loop can count it and exit instead of spinning)."""
@@ -619,7 +639,7 @@ def dungeon_start() -> bool:
         Action("Drive"),
         Action("MD", ver="Start"),
         lambda: wait_still(REG["Start"], REG["infinite_off"], timer=1.4),
-        lambda: win_click(1588, 567) if p.EXTREME and now_rgb.button("infinite_off") else None,
+        lambda: win_click(1588, 567) if _goes_past_floor_5() and now_rgb.button("infinite_off") else None,
         Action("Start", retries=0),
         Action("enterInvert", ver="connecting"),
         # The dungeon connects before the team screen comes up.
@@ -660,12 +680,14 @@ def dungeon_start() -> bool:
         lambda: wait_while_condition(lambda: now.button("loading"), interval=0.1),
     ]
     
-    failed = 0
+    failed = covers = 0
     last_failed_key = None
     last_failed_exc = ""
     missed = ""
     while True:
         try:
+            if close_guide():
+                continue
             if now_click.button("resume"):
                 wait_while_condition(lambda: now.button("Start"), timer=5)
             if _claim_earlier_reward():
@@ -691,6 +713,9 @@ def dungeon_start() -> bool:
                 else: break
                 if key in ("Drive", "MD"):
                     p.FROM_LOBBY = True
+                    if covers < 3 and clear_lobby():
+                        covers += 1
+                        continue
             try:
                 chain_actions(try_click, ACTIONS[i:])
             except RuntimeError as exc:
@@ -708,6 +733,8 @@ def dungeon_start() -> bool:
                            region=_FULL_SCREEN,
                            note="start chain failed at %r (action %d): %s" % (
                                matched_key, i, last_failed_exc))
+                if (matched_key, missed) == ("Drive", "MD"):
+                    uncover_lobby()
                 win_moveTo(1509, 978)
         except gui.PauseException as e:
             pause(e.window)
@@ -726,9 +753,26 @@ def dungeon_start() -> bool:
 
 
 # END RUN
+def _in_the_menu():
+    """The Mirror Dungeons menu, where a claim that began there ends. It can be
+    read behind the windows of what was claimed too."""
+    return not now.button("Confirm.0") and (now.button("Start") or now.button("enterInvert"))
+
+
 def collect_rewards():
+    """What was claimed, confirmed until the lobby loads. A claim that began in
+    the menu is over once that has been bare for a second: it also shows for a
+    moment between two windows."""
+    bare = 0.0
+
+    def over():
+        nonlocal bare
+        bare = (bare or time.time()) if _in_the_menu() else 0.0
+        return (now.button("loading") or now.button("Drive")
+                or bare and time.time() - bare > 1)
+
     wait_while_condition(
-        condition=lambda: not (now.button("loading") or now.button("Drive")),
+        condition=lambda: not over(),
         action=lambda: gui.press("space") if now.button("Confirm.0") else None,
         interval=0.1
     )
@@ -809,6 +853,12 @@ def handle_bonus(use=None):
     logging.info("Weekly bonuses: %s.", ", ".join(
         _bonus_state(key) or "?" for key in _BONUS_TOGGLES))
 
+def _claim_over():
+    if not _in_the_menu():
+        loading_halt()
+        try_loc.button("Drive")
+
+
 TERMIN = [
     Action("victory", click=(1693, 841)),
     lambda: win_moveTo(1710, 982),
@@ -817,8 +867,7 @@ TERMIN = [
     Action("ClaimInvert"),
     Action("ConfirmInvert", ver="Confirm.0"),
     collect_rewards,
-    loading_halt,
-    lambda: try_loc.button("Drive")
+    _claim_over,
 ]
 
 end_locations = {
@@ -833,26 +882,27 @@ end_locations = {
 def _to_window():
     """The reward window left through To Window, its reward unclaimed, up to
     the lobby. What the game asks on the way is confirmed."""
-    clicked = [0.0]
+    left = said = 0.0
 
     def press():
-        if time.time() - clicked[0] < 3:
-            return
-        if (tap_center("ToWindow", REG["ToWindow"], tsize=(60, 16), wait=0)
-                or (clicked[0] and now_click.button("ConfirmInvert"))):
-            clicked[0] = time.time()
+        nonlocal left, said
+        at = time.time()
+        if left and at - said > 1 and now_click.button("ConfirmInvert"):
+            said = at
+        elif at - max(left, said) > 3 and tap_center(
+                "ToWindow", REG["ToWindow"], tsize=(60, 16), wait=0):
+            left = at
 
     if wait_while_condition(lambda: not now.button("Drive"), action=press,
                             interval=0.2, timer=40):
-        logging.info("Bank last run: left through To Window, the reward is "
-                     "still there to claim.")
+        logging.info("Left through To Window; the reward is still there to claim.")
         return
     dump_template_diag("bank", "ToWindow", "ConfirmInvert", "Drive",
-                       note="bank last run: the lobby did not show after To Window")
+                       note="the lobby did not show after To Window")
     if now.button("ToWindow"):
         raise RuntimeError("To Window did not take")
-    logging.warning("Bank last run: To Window was clicked, but the lobby was "
-                    "not recognised after it.")
+    logging.warning("To Window was clicked, but the lobby was not recognised "
+                    "after it.")
 
 
 BANK = [
@@ -870,6 +920,48 @@ bank_locations = {
 }
 
 
+def _to_list():
+    """The reward window of the Mirror Dungeons menu only goes back there (To
+    List). Esc closes the menu, and the lobby is one of the buttons below."""
+    win_click(960, 817)
+    if wait_while_condition(lambda: not _in_the_menu(), interval=0.2, timer=8):
+        # While the window is still fading out Esc does nothing.
+        wait_while_condition(_in_the_menu, lambda: gui.press("esc"), interval=1, timer=6)
+    try:
+        Action("Window", ver="Settings").execute(try_click)
+    except RuntimeError:
+        logging.warning("The reward is left in the game, but the lobby was not "
+                        "recognised after it.")
+    else:
+        logging.info("Left through To List; the reward is still there to claim.")
+
+
+def _leave_unclaimed():
+    """The claim takes more modules than there are, and the game asks for
+    enkephalin over it: that is put away and the reward left where it is. The
+    game shows it again on the Mirror Dungeons menu."""
+    p.NO_MODULES = True
+    logging.error("There are not enough modules to claim the reward. It is "
+                  "left in the game, to be claimed later.")
+    for put_away in (lambda: win_click(780, 801), lambda: gui.press("esc")):
+        put_away()
+        if wait_while_condition(lambda: now.button("out_of_fuel"),
+                                interval=0.1, timer=3):
+            break
+    if now.button("ClaimInvert") and not now.button("ToWindow"):
+        _to_list()
+    else:
+        _walk_end(BANK, bank_locations)
+
+
+def _out_of_modules():
+    """The end of the series: another run could not be claimed either."""
+    doctor.raise_trouble("fuel", dump=False)
+    if p.ALTF4: close_limbus()
+    if p.APP: QMetaObject.invokeMethod(p.APP, "stop_execution", Qt.ConnectionType.QueuedConnection)
+    raise StopExecution
+
+
 def _claim_earlier_reward() -> bool:
     """A reward window met before anything of this run was played is an
     earlier run's, banked or left behind: it is claimed and this run goes
@@ -884,14 +976,16 @@ def _claim_earlier_reward() -> bool:
     logging.info("An earlier run's reward is waiting; claiming it before this "
                  "run starts.")
     _walk_end(TERMIN, end_locations)
+    if p.NO_MODULES:
+        _out_of_modules()
     return True
 
 
 def dungeon_end():
-    if p.BANK_RUN:
-        _walk_end(BANK, bank_locations)
-    else:
-        _walk_end(TERMIN, end_locations)
+    chain, locations = (BANK, bank_locations) if p.BANK_RUN else (TERMIN, end_locations)
+    if now.button("defeat"):
+        chain, locations = [FAIL[0]] + chain[1:], {"defeat": 0, **locations}
+    _walk_end(chain, locations)
     _log_run_summary()
 
 
@@ -900,24 +994,24 @@ def _walk_end(chain, locations):
     failed = 0
     while True:
         try:
-            for key in locations.keys():
-                if now.button(key):
-                    i = locations[key]
+            key = next((k for k in locations if now.button(k)), None)
+            if key in (None, "Confirm.0"):
+                # A message over the lobby reads like the claim's own.
+                if clear_lobby():
+                    continue
+                if key is None or now.button("Drive"):
                     break
-            else: break
+            i = locations[key]
             try:
                 chain_actions(try_click, chain[i:])
             except RuntimeError:
                 failed += 1
                 win_moveTo(1710, 982)
+            if chain is not BANK and now.button("out_of_fuel"):
+                _leave_unclaimed()
+                return
         except gui.PauseException as e:
             pause(e.window)
-        if now.button("out_of_fuel"):
-            logging.error("We are out of enkephalin!")
-            doctor.raise_trouble("fuel", dump=False)
-            if p.ALTF4: close_limbus()
-            if p.APP: QMetaObject.invokeMethod(p.APP, "stop_execution", Qt.ConnectionType.QueuedConnection)
-            raise StopExecution
         if failed > 5:
             logging.error("Termination error")
             break
@@ -930,10 +1024,9 @@ def _log_run_summary():
         dur = time.time() - start if start > 0 else 0.0
         mins, secs = divmod(int(dur), 60)
         logging.info(
-            "RUN DONE: %d floor(s), %d pack(s), %d shop(s), %d skill-replace(s), "
+            "RUN DONE: %d floor(s), %d shop(s), %d skill-replace(s), "
             "%dW/%dL battles, %d event(s), total %dm%02ds",
             int(getattr(p, "RUN_FLOORS_ENTERED", 0) or 0),
-            int(getattr(p, "RUN_PACKS_PICKED", 0) or 0),
             int(getattr(p, "RUN_SHOP_VISITS", 0) or 0),
             int(getattr(p, "RUN_SKILL_REPLACES", 0) or 0),
             int(getattr(p, "RUN_BATTLES_WON", 0) or 0),
@@ -1024,7 +1117,7 @@ def dungeon_fail():
         logging.info("Claim rewards on defeat: claiming what the lost run "
                      "earned; the weekly bonuses are kept.")
         _walk_end(LOST, lost_locations)
-        if not (now.button("GiveUp") or now.button("Claim")):
+        if p.NO_MODULES or not (now.button("GiveUp") or now.button("Claim")):
             return
         dump_template_diag("defeat_claim", "ClaimInvert", "Claim", "GiveUp",
                            "ConfirmInvert", note="the lost run's reward could "
@@ -1032,6 +1125,16 @@ def dungeon_fail():
         logging.warning("Claim rewards on defeat: the reward could not be "
                         "claimed and is given up.")
     _walk_end(FAIL, fail_locations)
+
+
+def _play() -> bool:
+    """main_loop(), entered again when the focus was lost at a step that has
+    no pause of its own: an open run goes on from where it is."""
+    while True:
+        try:
+            return main_loop()
+        except gui.PauseException as e:
+            pause(e.window)
 
 
 def main_loop():
@@ -1042,7 +1145,6 @@ def main_loop():
     forfeited = False
     ck = False
     p.MOVE_ANIMATION = False
-    p.LVL = 1
     while True:
         if getattr(p, "STUCK_FORFEIT", False):
             p.STUCK_FORFEIT = False
@@ -1071,14 +1173,13 @@ def main_loop():
 
         if p.LIMBUS_NAME not in (win := gui.getActiveWindowTitle()): pause(win)
 
-        if p.HARD and now.button("suicide"):
-            if not p.EXTREME:
-                win_click(815, 700)
-            else:
-                win_click(1117, 700)
-            connection()
-        
-        if now.button("victory"):
+        if p.HARD:
+            _floor_6_answered()
+
+        # Whatever happened after it, the five floors before pay in full.
+        if now.button("victory") or p.PAST_FLOOR_5 and now.button("defeat"):
+            if p.PAST_FLOOR_5:
+                p.FORFEITED, p.LVL = 0, 5
             logging.info('Run Completed')
             dungeon_end()
             return True
@@ -1124,6 +1225,9 @@ def main_loop():
             pause(e.window)
 
         if ck == False:
+            # Its Confirm reads like one of the start's.
+            if _floor_6_answered() or close_guide():
+                continue
             # check if start
             for key in start_locations.keys():
                 if now.button(key):
@@ -1134,7 +1238,8 @@ def main_loop():
                     if dungeon_start():
                         error = 0
                         last_error = 0
-                        p.LVL = 1
+                        # The map's title tells the floor of one resumed.
+                        p.LVL, p.FLOOR_PACK = 1, ""
                     else:
                         error += 1
                         last_error = time.time()
@@ -1264,7 +1369,6 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
     # the flip kicks in (1 for plain runs). pack() flips p.HARD at that floor.
     p.HARD_TARGET = bool(hard)
     p.HARD_FROM_FLOOR = int(settings.get('hard_from_floor', 1) or 1)
-    p.HARD = p.HARD_TARGET and (1 >= p.HARD_FROM_FLOOR)
     p.RUN_SCRIPT = settings.get('run_script', '') or ''
     p.SAIKAI_BATTLE = 0
     p.SAIKAI_S3_ONLY = bool(settings.get('saikai_s3_only', False))
@@ -1275,6 +1379,7 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
     p.SAIKAI_DEPLOYED = min(len((teams.get(0) or {}).get("sinners") or []) or 7, 12)
     p.HOLLOW_HEAL = str(settings.get('hollow_heal', '') or '')
     p.HOLLOW_FALLBACK = [str(n) for n in (settings.get('hollow_fallback') or [])]
+    p.BOSS_DAMAGE_FLOORS = {int(f) for f in (settings.get('boss_damage_floors') or ())}
     p.STARTER_GIFT = str(settings.get('starter_gift') or '')
     p.SWAP_MAX_ENERGY = bool(settings.get('swap_max_energy', False))
     p.STUCK_FORFEIT = False
@@ -1283,7 +1388,8 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
     p.BONUS = settings['bonus']
     p.BONUS_ONE = bool(settings.get('bonus_one', False))
     p.BANK_LAST = bool(settings.get('bank_last', False))
-    p.BANK_RUN = False
+    p.BANK_RUN = p.NO_MODULES = False
+    p.LAST_CARD = bool(settings.get('last_card', False))
     p.RESTART = settings['restart']
     p.ALTF4, p.ALTF4_lux = settings['altf4']
     p.NETZACH = settings['enkephalin']
@@ -1295,7 +1401,7 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
     p.EXTREME = settings['infinity']
     # Skip flags from the UI Behaviour section; default off.
     p.SKIP_RESTSHOP       = bool(settings.get('skip_restshop', False))
-    p.SKIP_EGO_CHECK      = bool(settings.get('skip_ego_check', False))
+    p.SKIP_GIFT_LIST      = bool(settings.get('skip_ego_check', False))
     p.SKIP_EGO_FUSION     = bool(settings.get('skip_ego_fusion', False))
     p.SKIP_EGO_ENHANCING  = bool(settings.get('skip_ego_enhancing', False))
     p.SKIP_EGO_BUYING     = bool(settings.get('skip_ego_buying', False))
@@ -1374,9 +1480,6 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
                        (settings.get('market_floors') or {}).items()}
     if p.RUN_SCRIPT == "saikai_ryoshu":
         p.BUY_EGO_FUEL = True           # its tier 4 crafts need it
-    if p.RUN_SCRIPT in ("hollow", "mao"):
-        # Without the owned shelf scan nothing could be crafted.
-        p.SKIP_EGO_CHECK = False
     snapshot_runwide()
     p.APP = app
     p.WARNING = warning
@@ -1415,7 +1518,6 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
                 # Reset per-run counters so the dungeon_end recap reflects THIS run.
                 p.RUN_START_TIME = time.time()
                 p.RUN_FLOORS_ENTERED = 0
-                p.RUN_PACKS_PICKED = 0
                 p.RUN_SHOP_VISITS = 0
                 p.RUN_SKILL_REPLACES = 0
                 p.RUN_BATTLES_WON = 0
@@ -1443,17 +1545,21 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
                     p.RUN_SPENT = set()
                     p.GIFT_SEARCH_OVER = False
                     p.FORFEITED = p.FORFEIT_MAP_TRIES = 0
+                    p.PAST_FLOOR_5 = False
+                    p.HARD = p.HARD_TARGET and p.HARD_FROM_FLOOR <= 1
                     start_skill_swaps()
                     p.RUN_HELD = set()
-                    p.NODE_KIND = p.FLOOR_PACK = ""
+                    p.LVL, p.NODE_KIND, p.FLOOR_PACK = 1, "", ""
                     p.PACK_STUCK = {"level": None, "fails": 0}
                     try:
                         set_team(team, teams, keywordless)
-                        if p.RUN_SCRIPT == "hollow":
-                            from .hollow import begin_run
-                            begin_run()
+                        if hollow_run():
+                            hollow_run().begin_run()
                         elif p.RUN_SCRIPT == "mao":
                             from .mao import begin_run
+                            begin_run()
+                        elif p.RUN_SCRIPT == "thrill":
+                            from .thrill import begin_run
                             begin_run()
                         # Convert/bank enkephalin at the lobby BEFORE the run starts.
                         if p.NETZACH: check_enkephalin()
@@ -1464,12 +1570,14 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
                         pause(e.window)
                         continue
                     run_t0 = time.time()
-                    completed = main_loop()
+                    completed = _play()
                     finish_gift_scan()      # the last shop's shelf, named off the shop
                     tele.run_result(completed, duration=time.time() - run_t0,
                                     team=(p.TEAM[0] if p.TEAM else ""),
                                     mode="mirror", forfeited=p.FORFEITED)
                     late_gift_scan()        # still being named: they follow the record
+                    if p.NO_MODULES:
+                        _out_of_modules()
                     if not completed:
                         # "Retry count on defeat" (General tab): 0 keeps the
                         # historical retry-forever; N gives up after N retries

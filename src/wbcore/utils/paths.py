@@ -62,6 +62,13 @@ def collect_png_paths(base_dir):
 PTH = collect_png_paths(ASSETS_DIR)
 
 
+# The game's Dark UI mode draws some buttons anew: their pictures, each under
+# the path of the usual one.
+DARK = {PTH[name]: path for name, path in
+        collect_png_paths(os.path.join(BASE_PATH, "ImageAssets/UI_dark")).items()
+        if name in PTH}
+
+
 def template_key(name):
     """PTH's key for a template name: the name itself when a file carries it
     (`ps_S.E.A.`), else the part before its first dot (`Confirm.1`)."""
@@ -205,6 +212,8 @@ REG = {
     "forecast!"      : ( 280,  257,  540,  334),
 
     # utils.py
+    "guide"          : (  60,   15,  170,  115),
+    "message!"       : ( 890,  640,  190,  230),
     "connecting"     : (1548,   66,  293,   74),
     "loading"        : (1577,  350,  302,  149),
 
@@ -285,9 +294,9 @@ PACKS = {
     'Line4Sec4'                   : ((), (5, 15)),
     'MiracleinDistrict20BokGak'   : ((), (4, 5)),
     'FullStoppedbyaBullet'        : ((4,), (3, 4)),
-    'LCBRegularCheckup'           : ((5,), (5,)),
+    'LCBRegularCheckup'           : ((5,), (4, 5)),
     'toClaimTheirBonesBokGak'     : ((), (4, 5)),
-    'NocturnalSweeping'           : ((5,), (5,)),
+    'NocturnalSweeping'           : ((5,), (4, 5)),
     'Line5'                       : ((), (5, 15)),
     'HatredandDespair'            : ((3, 4), (3, 4)),
     'TimekillingTimeBokGak'       : ((), (4, 5)),
@@ -298,6 +307,7 @@ PACKS = {
     'TwiningThreads'              : ((5,), (5,)),
     'NocturnalSweepingBokGak'     : ((), (4, 5)),
     'TheWedgeDawnbreak'           : ((5,), (5,)),
+    'SpringCultivationBokGak'     : ((), (5,)),
     'SlicersDicers'               : ((5,), (4,)),
     'TobeCleaved'                 : ((2, 3), (1, 2)),
     'PiercersPenetrators'         : ((5,), (4,)),
@@ -374,6 +384,14 @@ PACKS = {
 PACK_SECTIONS = {
     'Line4': ('Line4Sec3', 'Line4Sec4'),
 }
+
+
+# Packs whose harder BokGak version comes on the same floors. The names on the
+# two cards read alike, their art does not.
+PACK_TWINS = {a: b for pair in
+              [(k, k + 'BokGak') for k in PACKS if k + 'BokGak' in PACKS]
+              + [('MurderontheWARPExpress', 'WARPExpressBokGak')]
+              for a, b in (pair, pair[::-1])}
 
 
 def pack_in_floor(key, floor, packs=None):

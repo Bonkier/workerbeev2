@@ -20,15 +20,16 @@ import traceback
 import cv2
 import numpy as np
 
-from . import envcheck
+from . import envcheck, game_window
 from . import params as p
 from .datadir import app_dir, wb_data_dir
+from .game_window import client_rect
 
 GAME_ID = 1973530
 OPTIONS_KEY = r"Software\ProjectMoon\LimbusCompany"
 LANGUAGES = ("Korean", "English", "Japanese")
 # The PNGs under ImageAssets/UI; a test counts them.
-PICTURES = 866
+PICTURES = 886
 
 # --- the buttons, in words -------------------------------------------------
 
@@ -73,9 +74,10 @@ _LETTERED = {"MD", "Start", "enterInvert", "ConfirmTeam", "ConfirmInvert", "Conf
              "resume", "refuse", "shop", "supershop", "encounterreward", "victory", "defeat",
              "TOBATTLE", "choices", "skip", "Proceed", "Commence", "CommenceBattle", "Claim",
              "ClaimInvert", "ToWindow", "enter", "Exp", "menuTheater", "menuExtract"}
-# The main menu's bar, which shows both side by side.
-_MENU = {"menuTheaterIcon": (1540, 900, 100, 80), "menuExtractIcon": (1660, 900, 100, 80),
-         "menuTheater": (1530, 960, 120, 46), "menuExtract": (1650, 960, 120, 46)}
+# The main menu's bar, which shows both side by side. It stands lower in the
+# game's Dark UI mode.
+_MENU = {"menuTheaterIcon": (1540, 900, 100, 120), "menuExtractIcon": (1660, 900, 100, 120),
+         "menuTheater": (1530, 960, 120, 92), "menuExtract": (1650, 960, 120, 92)}
 
 
 def name_of(button: str) -> str:
@@ -87,7 +89,6 @@ def name_of(button: str) -> str:
 
 _user = ctypes.WinDLL("user32", use_last_error=True)
 _kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-_user.FindWindowW.restype = w.HWND
 _user.GetForegroundWindow.restype = w.HWND
 _user.GetWindow.restype = w.HWND
 _user.GetWindow.argtypes = (w.HWND, w.UINT)
@@ -115,14 +116,6 @@ def program_of(title: str) -> str:
     """The program's name out of a window's title, without the page or chat
     that stands before it: reports get pasted into Discord."""
     return re.split(r" [-\u2013\u2014|] ", str(title or ""))[-1].strip()
-
-
-def client_rect(hwnd):
-    """(left, top, width, height) of the window's inside, in screen pixels."""
-    rect, point = w.RECT(), w.POINT(0, 0)
-    _user.GetClientRect(w.HWND(hwnd), ctypes.byref(rect))
-    _user.ClientToScreen(w.HWND(hwnd), ctypes.byref(point))
-    return point.x, point.y, rect.right - rect.left, rect.bottom - rect.top
 
 
 def _process(pid: int) -> dict:
@@ -164,7 +157,7 @@ def _is_elevated(process):
 
 
 def _read_game(_facts) -> dict:
-    hwnd = _user.FindWindowW(None, p.LIMBUS_NAME)
+    title, hwnd, screen = game_window.find()
     if not hwnd:
         return {"running": False}
     pid = w.DWORD()
@@ -176,8 +169,12 @@ def _read_game(_facts) -> dict:
            # WS_CAPTION: a window with a title bar, not borderless or fullscreen
            "framed": _user.GetWindowLongPtrW(w.HWND(hwnd), -16) & 0xC00000 == 0xC00000}
     out.update(_process(pid.value))
+    # The phone version keeps its files and settings to itself.
+    out["phone"] = game_window.emulator(hwnd)
+    if out["phone"]:
+        out["resolution"] = game_window.settings(title).get("size")
     if not out["minimised"]:
-        out["window"] = client_rect(hwnd)
+        out["window"] = client_rect(screen)
     return out
 
 
@@ -368,6 +365,16 @@ def picture(path):
         return None
 
 
+def fitting(frame, path, region) -> tuple:
+    """A button's picture in the look that fits better, the usual one or the
+    game's Dark UI mode, and how it fits (see `compare`). (None, None) without
+    a picture."""
+    from .paths import DARK
+    shots = [shot for shot in map(picture, filter(None, (path, DARK.get(path)))) if shot is not None]
+    return max(((shot, compare(frame, shot, region)) for shot in shots),
+               key=lambda one: one[1]["score"], default=(None, None))
+
+
 def _best(area, wanted):
     if wanted.shape[0] > area.shape[0] or wanted.shape[1] > area.shape[1]:
         return 0.0, (0, 0)
@@ -416,10 +423,10 @@ def _read_letters(facts):
         return None
     looks = {}
     for name, region in _MENU.items():
-        wanted = picture(PTH[name]) if name in PTH else None
-        if wanted is None:
+        look = fitting(frame, PTH.get(name), region)[1]
+        if look is None:
             return None
-        looks[name] = compare(frame, wanted, region)["score"]
+        looks[name] = look["score"]
     drawn = min(looks["menuTheaterIcon"], looks["menuExtractIcon"])
     words = min(looks["menuTheater"], looks["menuExtract"])
     return {"drawn": drawn, "words": words} if drawn >= 0.85 else None
@@ -437,9 +444,11 @@ def _read_dropped(facts):
 
 # --- the game's files and options --------------------------------------------
 
-def _read_options(_facts):
+def _read_options(facts):
     """The game's own settings as it saved them last, or None."""
     import winreg
+    if facts["game"].get("phone"):
+        return None
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, OPTIONS_KEY) as key:
         i = 0
         while True:
@@ -470,6 +479,8 @@ def _steam_folders() -> list:
 
 def _read_folder(facts) -> str:
     """Where Limbus Company is installed, "" when it can't be found."""
+    if facts["game"].get("phone"):
+        return ""
     path = facts["game"].get("path")
     if path:
         return os.path.dirname(path)
@@ -660,9 +671,10 @@ def _read_memory(_facts) -> dict:
             name = re.sub(r"\.exe$", "", exe, flags=re.I)
             programs[name] = programs.get(name, 0) + held.own
         _kernel.CloseHandle(handle)
-    mine = os.path.basename(sys.executable)[:-4]
+    game = game_window.program(game_window.find()[1])[:-4]
+    mine = {game, os.path.basename(sys.executable)[:-4].lower()}
     takers = sorted(((name, size) for name, size in programs.items()
-                     if size >= 2 ** 30 and name not in (p.LIMBUS_NAME, mine)),
+                     if size >= 2 ** 30 and name.lower() not in mine),
                     key=lambda row: -row[1])
     return {"all": status.all, "free": status.free, "takers": takers[:3]}
 
@@ -723,7 +735,8 @@ def _on_game(facts):
         yield finding(
             "minimised", "fail", "The game is minimised",
             "WorkerBee plays by looking at the screen, so the game has to be on it.",
-            ("Click Limbus Company in the taskbar.", _CHECK_AGAIN), "show_game")
+            ("Click %s in the taskbar." % (game.get("phone") or "Limbus Company"),
+             _CHECK_AGAIN), "show_game")
     if game.get("admin") and app and not app["admin"]:
         yield finding(
             "game_admin", "warn", "The game runs as administrator and WorkerBee doesn't",
@@ -804,8 +817,9 @@ def _on_display(facts):
             "black", "fail", "WorkerBee only sees a black screen",
             "The game is there, but its picture comes out black.",
             ("Click the game so it is in front, and wait until it has loaded.",
-             "Turn off HDR and any program that records or dims the screen.",
-             "In the game's settings, open Graphics and pick Windowed.", _CHECK_AGAIN))
+             "Turn off HDR and any program that records or dims the screen.")
+            + (() if game.get("phone") else (
+                "In the game's settings, open Graphics and pick Windowed.",)) + (_CHECK_AGAIN,))
     on = [d for d in facts.get("displays") or [] if d.get("hdr")]
     if on and (host is None or host in on):
         yield finding(
@@ -837,7 +851,9 @@ def _on_display(facts):
             yield finding(
                 "small", "warn", "The game's window is small: %d x %d" % (wide, high),
                 "At that size the letters get blurry.",
-                ("In the game's settings, open Graphics and pick 1920 x 1080, or 1280 x 720.",),
+                ("Use the maximise button of the %s window, or pull at one of its corners." % game["phone"]
+                 if game.get("phone") else
+                 "In the game's settings, open Graphics and pick 1920 x 1080, or 1280 x 720.",),
                 "resolution" if facts.get("plan") else None)
     if facts.get("covered"):
         names = facts["covered"]
@@ -1014,7 +1030,8 @@ def rows(facts: dict) -> list:
     game, options = facts["game"] or {}, facts.get("options") or {}
     app, hands, host = facts.get("app") or {}, facts.get("input") or {}, facts.get("host")
     out = [("Limbus Company", "not open" if not game.get("running") else
-            "minimised" if game.get("minimised") else "open", bool(game.get("window")))]
+            "minimised" if game.get("minimised") else
+            "open in %s" % game["phone"] if game.get("phone") else "open", bool(game.get("window")))]
     if game.get("window"):
         wide, high = game["window"][2:]
         out.append(("Window", "%d x %d" % (wide, high), abs(wide * 9 - high * 16) <= 16))
@@ -1214,7 +1231,8 @@ _HEADS = {
     "gave_up": ("The run had to stop", "Even after many tries, there was no way past this screen."),
     "focus": ("Something keeps getting in front of the game",
               "The run pauses every time another window takes over. This one did it again and again: %s."),
-    "fuel": ("Out of modules", "The game wants more modules than there are, so the run stopped."),
+    "fuel": ("Out of modules", "There aren't enough modules to claim the reward, so WorkerBee stopped. "
+                               "The reward is still in the game and can be claimed later."),
     "server": ("The game lost its connection", "It keeps showing its error window."),
     "no_game": ("Limbus Company wasn't found", "The game has to be open and on the screen."),
     "edge": ("The game isn't fully visible", "Part of its window is past the edge of the display."),
@@ -1240,7 +1258,7 @@ _ADVICE = {
                 "If it never finishes, restart the game and press Start. The run goes on from there."),
     "focus": ("Close that program, or turn off its notifications during runs.",
               "Click the game, and the run goes on."),
-    "fuel": ("Wait until there is enough enkephalin, then start again.",
+    "fuel": ("Wait until there is enough enkephalin, then start again. That claims the reward first.",
              "To get modules without asking, switch on Convert enkephalin to modules "
              "under Mirror Dungeon > General."),
     "server": ("Check the internet connection.",
@@ -1298,10 +1316,10 @@ def _on_button(trouble: dict, facts: dict):
     """What is off about the button the run was looking for."""
     seen, row = _seen_letters(trouble), the_button(trouble)
     frame = facts.get("_frame")
-    wanted = picture(row["path"]) if row and row.get("path") else None
     look = None
-    if frame is not None and wanted is not None:
-        look = compare(frame, wanted, row["box"] or row["region"] or (0, 0, 1920, 1080))
+    if frame is not None and row:
+        look = fitting(frame, row.get("path"), row["box"] or row["region"] or (0, 0, 1920, 1080))[1]
+    if look:
         kind = why(look)
         if kind == "colours":
             yield finding(

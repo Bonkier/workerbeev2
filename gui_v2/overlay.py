@@ -1112,34 +1112,34 @@ class RunOverlay(QWidget):
         return x, y, w, h
 
     @staticmethod
-    def _game_hwnd() -> int:
+    def _game():
+        """(window, screen) of the game, both 0 without one."""
         try:
-            import wbcore.utils.params as p
-            return int(ctypes.windll.user32.FindWindowW(None, p.LIMBUS_NAME)
-                       or 0)
+            from wbcore.utils import game_window
+            return game_window.find()[1:]
         except Exception:
-            return 0
+            return 0, 0
 
     def _game_focused(self) -> bool:
         try:
-            hwnd = self._game_hwnd()
+            hwnd = self._game()[0]
             return bool(hwnd) and int(
                 ctypes.windll.user32.GetForegroundWindow()) == hwnd
         except Exception:
             return False
 
     def _live_game_rect(self):
-        """The game's client area in physical px, read from the window
+        """The game's picture in physical px, read from the window
         itself. Unlike _game_rect this needs no run to have set p.WINDOW."""
         try:
             user32 = ctypes.windll.user32
-            hwnd = self._game_hwnd()
+            hwnd, screen = self._game()
             if not hwnd or user32.IsIconic(hwnd):
                 return None
             rect = ctypes.wintypes.RECT()
-            user32.GetClientRect(hwnd, ctypes.byref(rect))
+            user32.GetClientRect(screen, ctypes.byref(rect))
             pt = ctypes.wintypes.POINT(0, 0)
-            user32.ClientToScreen(hwnd, ctypes.byref(pt))
+            user32.ClientToScreen(screen, ctypes.byref(pt))
             w, h = rect.right - rect.left, rect.bottom - rect.top
             if w <= 1 or h <= 1:
                 return None

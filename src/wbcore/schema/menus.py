@@ -5,11 +5,20 @@ the lobby shows of the pass and the week."""
 import cv2
 import numpy as np
 
+from ..detection import match_under
+from ..utils.paths import PTH, REG
+from ..vision.finder import UNDER_TEXT
 from .assets import picture
 from .digits import glyphs, match, read
-from .vision import ncc
+from .vision import LEAST, PLACES, bright, ncc, score
 
 DRIVE, TILE = picture("word_drive.png", 0), picture("word_schemacraft.png", 0)
+DARK = picture("word_drive_dark.png", 0)
+# The word on the Drive button in both looks of the game: the rows it is searched
+# in, and how far above it the middle of the button lies.
+WORDS = ((DRIVE, 955, 1015, 0), (DARK, 1010, 1055, 55))
+ICON = cv2.imread(PTH["Drive"], 0)
+LIT = ICON > .8 * ICON.max()
 BAR = (1352, 1568)                       # the pass bar, from empty to full
 NEED, WEEK = 100, 1000                   # EXP of one pass level and of one week
 
@@ -20,16 +29,38 @@ def yellow(img):
     return np.clip(np.minimum(c[:, :, 2], c[:, :, 1]) - c[:, :, 0], 0, 255).astype(np.uint8)
 
 
+def drive(img):
+    """The middle of the Drive button and how much of its contrast is left, (None, 0) without one."""
+    for word, top, bottom, up in WORDS:
+        g = cv2.cvtColor(img[top:bottom, 1425:1520], cv2.COLOR_BGR2GRAY)
+        h, w = word.shape
+        v, (x, y) = ncc(g, word)
+        if v >= .85:
+            return (1425 + x + w // 2, top + y + h // 2 - up), g[y:y + h, x:x + w].std() / word.std()
+    x, y, w, h = REG["Drive"]                # a long "Activate Windows" hides the word
+    g = cv2.cvtColor(img[y:y + h, x:x + w], cv2.COLOR_BGR2GRAY)
+    hit = match_under(g, ICON, UNDER_TEXT["Drive"])
+    if hit is None:
+        return None, 0
+    cut = g[hit.y:hit.y + hit.h, hit.x:hit.x + hit.w]
+    return (x + hit.x + hit.w // 2, y + hit.y + hit.h // 2), np.median(cut[LIT]) / np.median(ICON[LIT])
+
+
+def covered(img):
+    """A window lies over the menu or over the mode's lobby, which show through it dimmed."""
+    if 0 < drive(img)[1] < .5:
+        return True
+    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    return score(g, "lobby") >= PLACES["marks"]["lobby"][4] and bright(g, "lobby") <= LEAST["lobby"]
+
+
 def screen(img):
     """("drive", middle of the Schemacraft tile) on the Drive screen, ("menu", middle of
     the Drive button) on the other tabs, (None, None) elsewhere. Under a window that
     dims the menu nothing counts."""
-    g = cv2.cvtColor(img[955:1015, 1425:1520], cv2.COLOR_BGR2GRAY)
-    h, w = DRIVE.shape
-    v, (x, y) = ncc(g, DRIVE)
-    if v < .85 or g[y:y + h, x:x + w].std() < .5 * DRIVE.std():
+    button, light = drive(img)
+    if light < .5:
         return None, None
-    button = (1425 + x + w // 2, 955 + y + h // 2)
     v, (x, y) = ncc(yellow(img[100:800, 520:810]), TILE)
     if v < .85:
         return "menu", button

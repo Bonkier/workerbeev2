@@ -14,7 +14,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QAbstractButton, QFrame, QGraphicsDropShadowEffect,
-    QGraphicsOpacityEffect, QHBoxLayout, QLabel, QLayout,
+    QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QLabel, QLayout,
     QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton,
     QScrollArea, QSizePolicy, QStackedWidget, QStyle, QStyledItemDelegate,
     QVBoxLayout, QWidget,
@@ -1230,23 +1230,25 @@ class IconlessTabBar(QWidget):
 
 
 class Segmented(QWidget):
-    """Mutually-exclusive selector: rounded track + sliding highlight pill."""
+    """Mutually-exclusive selector: rounded track + sliding highlight pill.
+    With `per_row` the options stand in rows of that many."""
 
     selection_changed = Signal(str)
     locked_clicked = Signal(str)     # a click on a locked option
 
     _INSET = 3  # gap between track edge and pill
 
-    def __init__(self, options, default=None, parent: QWidget | None = None):
+    def __init__(self, options, default=None, parent: QWidget | None = None,
+                 per_row: int = 0):
         super().__init__(parent)
         self.setObjectName("segmented")
         # Fixed size policy so neighbours can't squeeze button labels off.
         self.setSizePolicy(QSizePolicy.Policy.Fixed,
                            QSizePolicy.Policy.Fixed)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(self._INSET, self._INSET,
-                               self._INSET, self._INSET)
-        row.setSpacing(0)
+        grid = QGridLayout(self)
+        grid.setContentsMargins(self._INSET, self._INSET,
+                                self._INSET, self._INSET)
+        grid.setSpacing(0)
         self._buttons: dict[str, QPushButton] = {}
         self._locked: set[str] = set()
         self._current: str | None = None
@@ -1254,14 +1256,14 @@ class Segmented(QWidget):
         self._pill_fill = "#e8e8ea"
         self.refresh_theme()
 
-        for label in options:
+        for i, label in enumerate(options):
             btn = QPushButton(label, self)
             btn.setObjectName("segmentedItem")
             btn.setCheckable(True)
             btn.setAutoExclusive(True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.clicked.connect(lambda _c=False, k=label: self._on_click(k))
-            row.addWidget(btn)
+            grid.addWidget(btn, *divmod(i, per_row or len(options)))
             self._buttons[label] = btn
 
         self._anim = QPropertyAnimation(self, b"pillGeom", self)

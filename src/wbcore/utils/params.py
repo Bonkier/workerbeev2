@@ -21,6 +21,12 @@ BONUS_ONE = False
 # lobby, EARLIER_CLAIMS how often one was claimed on this attempt.
 BANK_LAST = False
 BANK_RUN = False
+# Card after floor 5 (Behaviour): a run that is Hard on every floor goes on
+# past floor 5 for one more reward card and is given up on floor 6.
+# PAST_FLOOR_5 is on from the answer to the game's question on.
+LAST_CARD = False
+PAST_FLOOR_5 = False
+NO_MODULES = False              # a claim wanted more modules than there are
 FROM_LOBBY = False
 EARLIER_CLAIMS = 0
 RESTART = True
@@ -76,6 +82,7 @@ RUN_SCRIPT = ""
 # SAIKAI: 1-indexed battle number within the run. Battle 1 turns 1-2 evade
 # everything (no S3), then her S3s cut down the House of Spiders allies.
 SAIKAI_BATTLE = 0
+SAIKAI_BOSS_TURN = 0
 # HoS battle style. Default: the kill phase (forced S3s + evades) runs while
 # any ally is still up (p.DEAD, refreshed on each move screen); once solo,
 # plain winrate. SAIKAI_S3_ONLY keeps forcing S3 for the whole run.
@@ -93,7 +100,7 @@ SWAP_EXCLUDE = []
 # v1-parity behaviour gates (default off). When True the matching
 # shop/heal/dungeon_fail function early-returns.
 SKIP_RESTSHOP = False
-SKIP_EGO_CHECK = False
+SKIP_GIFT_LIST = False
 SKIP_EGO_FUSION = False
 SKIP_EGO_ENHANCING = False
 SKIP_EGO_BUYING = False
@@ -152,10 +159,21 @@ HOLLOW_CORRODED = False
 HOLLOW_AIM_CHECKED = False
 HOLLOW_TURN = 0
 HOLLOW_EGO_IN = False
-HOLLOW_FACE = None
+FACES = {}                  # portraits kept from the map strip, by sinner
 HOLLOW_MENU_DUMPED = False
 HOLLOW_RETRIES = 0
 HOLLOW_NODE = ""
+# Bullet Hell (see wbcore/bullet.py): who goes to its bosses, in order.
+BULLET_SQUAD = []
+BULLET_UNPAID = 0
+# IDEAL: who is down on this floor and who survived the shot, how many fights
+# the run has had, the Wrath and Pride read off the map, and whether the squad
+# of the node collects some.
+IDEAL_DOWN = set()
+IDEAL_TOUGH = set()
+IDEAL_FIGHTS = 0
+IDEAL_STOCK = {}
+IDEAL_COLLECT = False
 # What the run scripts go by: the kind of node just entered (move.py) and
 # the pack of the current floor (pack.py), "" when it was not read.
 NODE_KIND = ""
@@ -165,6 +183,11 @@ FLOOR_PACK = ""
 MAO_TURN = 0
 MAO_LASSO_OVER = False
 MAO_OWNED = set()
+# THRILLVADE (see wbcore/thrill.py): the turn in this battle.
+THRILL_TURN = 0
+THRILL_LEFT = False
+# The floors whose boss node is fought by damage rate instead of win rate.
+BOSS_DAMAGE_FLOORS = set()
 
 # SHOP: Skill Replacement (all 12 sinners).
 # ACTIVE            - sinner names to accept offers for.
@@ -199,7 +222,6 @@ LUX_SKIP_THD = False
 # directly without threading a stats object through everything.
 RUN_START_TIME = 0.0
 RUN_FLOORS_ENTERED = 0
-RUN_PACKS_PICKED = 0
 RUN_SHOP_VISITS = 0
 RUN_SKILL_REPLACES = 0
 RUN_BATTLES_WON = 0

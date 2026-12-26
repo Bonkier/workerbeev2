@@ -29,6 +29,7 @@ from src.wbcore.detection import (
     MatchMethod,
     match_all,
     match_one,
+    match_under,
 )
 
 _REPO = Path(__file__).resolve().parents[1]
@@ -210,3 +211,21 @@ def test_confidence_is_always_in_unit_interval():
         hit = match_one(frame, template, conf=0.5, method=method)
         assert hit is not None
         assert 0.0 <= hit.confidence <= 1.0, (method, hit.confidence)
+
+
+def test_a_dark_button_is_found_under_a_brighter_text():
+    """An unactivated Windows writes over every program."""
+    rng = np.random.default_rng(3)
+    button = cv2.GaussianBlur(rng.integers(0, 200, (40, 60)).astype(np.uint8), (5, 5), 0) // 2
+    frame = np.full((100, 160), 15, np.uint8)
+    frame[30:70, 50:110] = button
+    text = frame.copy()
+    for y in (45, 62):
+        cv2.putText(text, "Activate it", (20, y), cv2.FONT_HERSHEY_SIMPLEX, .6, 130, 1)
+    assert match_one(text, button) is None
+    hit = match_under(text, button, int(button.max()))
+    assert hit is not None and (hit.x, hit.y, hit.w, hit.h) == (50, 30, 60, 40)
+    assert hit.confidence > .98
+    empty = np.full((100, 160), 15, np.uint8)
+    assert match_under(empty, button, 100) is None
+    assert match_under(np.full((100, 160), 200, np.uint8), button, 100) is None

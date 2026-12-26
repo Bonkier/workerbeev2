@@ -8,7 +8,7 @@ Phase 2 of the SOLID refactor. **Pure template matching, nothing else.**
 | -------------- | ----------------------------------------------------- |
 | `types.py`     | `Match` dataclass, `MatchMethod` and `ColorMode` enums |
 | `transforms.py`| `to_grayscale`, `to_edges`, `apply_color_mode`         |
-| `matcher.py`   | `match_one`, `match_all`                              |
+| `matcher.py`   | `match_one`, `match_all`, `match_under`               |
 
 ## What does NOT live here
 

@@ -67,5 +67,6 @@ HELP_ABOUT_BODY = (
     "Public License v3.0. WorkerBee is distributed under the same license; "
     "the full text ships with the release in LICENSE. Source: "
     "https://github.com/Bonkier/workerbeev2.\n\n"
+    "The WorkerBee Discord is invite only. Add @bnkir on Discord to get in.\n\n"
     "Use responsibly."
 )

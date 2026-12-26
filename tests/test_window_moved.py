@@ -37,6 +37,7 @@ def desk(monkeypatch):
         monkeypatch.setattr(backend, name, lambda x=None, y=None, *a, **k: clicks.append((x, y)))
     monkeypatch.setattr(backend, "press", lambda *a, **k: None)
     monkeypatch.setattr(backend, "getActiveWindowTitle", lambda: p.LIMBUS_NAME)
+    monkeypatch.setattr(backend, "title_at", lambda x, y: p.LIMBUS_NAME)
     monkeypatch.setattr(U.time, "sleep", lambda _s: None)
     U._reset_pipeline_cache()
     runtime.ops.reset()

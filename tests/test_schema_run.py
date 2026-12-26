@@ -3,9 +3,11 @@
 only moves when somebody waits, and clicks that lead from picture to picture."""
 import json
 import logging
+import os
 import threading
 import types
 
+import cv2
 import pytest
 
 from tests.test_schema_screens import picture, through
@@ -14,6 +16,7 @@ from wbcore.schema import memory, session
 from wbcore.schema import player as P
 from wbcore.utils import params as p
 from wbcore.utils import telemetry as tele
+from wbcore.utils.paths import REG
 
 # state: (picture, [(x, y, how near, next state), ...], (seconds, next state) or None)
 WON = {
@@ -158,6 +161,12 @@ class Game:
     def scroll(self, n, x=None, y=None):
         self.moveTo(x, y)
 
+    def press(self, key):
+        self._safe()
+        self.way.append(key)
+        if self.state.startswith("covered"):
+            self.go(self.states[self.state][1][0][3])
+
     def _release_held(self):
         self.down = False
 
@@ -244,6 +253,44 @@ def test_a_run_from_the_main_menu_to_the_lobby(play, caplog):
                  "All Schemacraft runs are done"):
         assert line in said, line
     assert all(s.isascii() for s in said)
+
+
+def test_a_window_over_the_menu_is_closed_first(play, monkeypatch):
+    """The game lays one there after the daily reset."""
+    shot("menu")
+    monkeypatch.setitem(_PICTURES, "covered", (_PICTURES["menu"] * .3).astype("uint8"))
+    states = {**WON, "covered": ("covered", [(0, 0, 0, "menu")], None),
+              "lobby": ("lobby", [], (1, "over")), "over": ("lobby", [], None)}
+    game = Game(states, "covered", limit=30)
+    play(game, {"upto": 1})
+    assert game.way[:5] == ["covered", "esc", "menu", "drive", "lobby"]
+
+
+def _with_the_reward(name):
+    """The game's message with the reward over `name`, darker as it is then."""
+    im = (shot(name) * .1).astype("uint8")
+    x, y, w, h = REG["message!"]
+    im[y:y + h, x:x + w] = cv2.imread(os.path.join(
+        os.path.dirname(__file__), "data", "attendance.png"))[:h, -w:]
+    return im
+
+
+@pytest.mark.parametrize("at", ["menu", "lobby"])
+def test_the_reward_over_that_window_is_confirmed(play, monkeypatch, at):
+    """At the start over the menu, after a run over the mode's own lobby."""
+    monkeypatch.setitem(_PICTURES, "reward", _with_the_reward(at))
+    monkeypatch.setitem(_PICTURES, "covered", (shot(at) * .2).astype("uint8"))
+    states = {**WON, "reward": ("reward", [(960, 708, 60, "covered")], None),
+              "covered": ("covered", [(0, 0, 0, at)], None)}
+    if at == "lobby":
+        states["result"] = ("result_forfeited", [(1676, 989, 60, "reward")], None)
+    game = Game(states, "reward" if at == "menu" else at)
+    out = play(game, {"upto": 1})
+    assert not out.over and out.notices == [] and out.results[0]["ok"]
+    if at == "menu":
+        assert game.way[:6] == ["reward", "covered", "esc", "menu", "drive", "lobby"]
+    else:
+        assert game.way[-5:] == ["result", "reward", "covered", "esc", "lobby"]
 
 
 def test_the_same_run_in_a_small_window_elsewhere(play):
@@ -350,6 +397,46 @@ def test_a_reward_is_taken_wherever_it_stands(play, at, then, window):
     out = play(game, {"upto": 1}, PLAYED)
     assert game.way == [at, then, "map schema 2", "gear", "give up", "result", "lobby"]
     assert not out.over and out.pictures == [] and out.notices == []
+
+
+EGO = {**WON, "ego": ("pack_ego_only", [(1745, 985, 60, "map schema 2")], None),
+       "level up": ("level_up", [(960, 769, 45, "result")], None),
+       "message": ("message", [(960, 769, 45, "result")], None)}
+
+
+@pytest.mark.parametrize("read", [True, False])
+def test_a_pack_with_ego_only_is_taken(play, monkeypatch, caplog, read):
+    """Its counter stands alone in the middle, in small letters. When it cannot
+    be read, the number of cards says how many there are to take."""
+    caplog.set_level(logging.INFO)
+    if not read:
+        monkeypatch.setattr(P.F, "picks", lambda im: {"id": (0, 0), "ego": (0, 0)})
+    game = Game(EGO, "ego")
+    out = play(game, {"upto": 1}, PLAYED)
+    assert game.way == ["ego", "map schema 2", "gear", "give up", "result", "lobby"]
+    assert not out.over and out.pictures == [] and out.notices == []
+    chosen = [s for s in _lines(caplog, False) if "cards E.G.O" in s]
+    assert len(chosen) == 1 and chosen[0].count("'left'") == 2
+
+
+@pytest.mark.parametrize("over", ["level up", "message"])
+def test_a_window_over_the_result_is_confirmed(play, monkeypatch, over):
+    """A level of the Schemacraft Pass, or a message never seen before: with a
+    single button there is nothing to choose."""
+    untitled = shot("level_up").copy()
+    untitled[400:440, 860:1060] = untitled[460, 960]
+    monkeypatch.setitem(_PICTURES, "message", untitled)
+    game = Game({**EGO, "give up": (*WON["give up"][:1], [(1106, 689, 60, over)], None)}, "ego")
+    out = play(game, {"upto": 1}, PLAYED)
+    assert game.way == ["ego", "map schema 2", "gear", "give up", over, "result", "lobby"]
+    assert not out.over and out.pictures == [] and out.notices == []
+
+
+def test_what_a_pack_asks_for_follows_from_its_cards():
+    for ids, egos, want in ((5, 0, (2, 0)), (3, 2, (1, 1)), (5, 2, (2, 1)), (7, 0, (3, 0)),
+                            (2, 5, (1, 2)), (0, 5, (0, 2)), (0, 7, (0, 3)), (4, 0, (2, 0)), (1, 0, (1, 0))):
+        got = P.R.asked([{"ego": False}] * ids + [{"ego": True}] * egos)
+        assert (got["id"], got["ego"]) == ((0, want[0]), (0, want[1]))
 
 
 def test_fresh_start_is_never_clicked(play):

@@ -2,7 +2,9 @@
 """What makes a run shorter: the button held through a turn, waits that end
 with what they wait for, and clicks on what has come to rest."""
 import types
+from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 
@@ -37,6 +39,7 @@ def fight(monkeypatch, clock):
         mouseUp=lambda: f.did.append(("up", clock())),
         getActiveWindowTitle=lambda: f.front))
     monkeypatch.setattr(p, "stop_event", types.SimpleNamespace(is_set=lambda: False))
+    f.clock = clock
     return f
 
 
@@ -46,6 +49,16 @@ def test_the_button_is_held_until_the_turn_is_over(fight, mark):
     BT.hold_through_turn()
     kinds = [d if isinstance(d, str) else d[0] for d in fight.did]
     assert kinds == ["aside", "down", "up"]
+    assert 9.0 <= fight.did[-1][1] <= 9.3
+
+
+def test_the_old_dashboard_does_not_end_the_hold(fight, monkeypatch):
+    # In an emulator it shows for half a second after Enter; sparks hide it for
+    # a moment, which passes for the start of the turn.
+    up = lambda name, *a, **k: name == "winrate" and (0.1 <= fight.clock() < 0.6
+                                                       or fight.clock() >= 9.0)
+    monkeypatch.setattr(BT, "now", types.SimpleNamespace(button=up))
+    BT.hold_through_turn()
     assert 9.0 <= fight.did[-1][1] <= 9.3
 
 
@@ -111,6 +124,33 @@ def test_no_gears_is_said_soon(monkeypatch):
     with pytest.raises(BT.gui.ImageNotFoundException):
         BT._find_gears()
     assert len(seen) == 2
+
+
+@pytest.mark.parametrize("wide", [1920, 1280])
+@pytest.mark.parametrize("kind", ["chain", "focused"])
+def test_the_gears_of_a_real_dashboard(in_a_window, monkeypatch, kind, wide):
+    """In a window of 1280 pixels the left gear is at its weakest; a focused
+    fight has a small wheel in its place."""
+    screen = np.zeros((1080, 1920, 3), np.uint8)
+    screen[729:963] = cv2.imread(str(Path(__file__).parent / "data" / f"dashboard_{kind}.jpg"))
+    in_a_window(screen, wide)
+    monkeypatch.setattr(BT.time, "sleep", lambda s: None)
+    if kind == "focused":
+        with pytest.raises(BT.gui.ImageNotFoundException):
+            BT._find_gears()
+    else:
+        assert BT._skill_count(*BT._find_gears()) == 7
+
+
+@pytest.mark.parametrize("wide", [1920, 1600, 1366, 1280])
+def test_the_row_of_a_focused_fight_is_read_off_its_ring(in_a_window, wide):
+    from wbcore import hollow
+    screen = np.zeros((1080, 1920, 3), np.uint8)
+    for kind, first in (("focused", 522), ("chain", 530)):
+        screen[729:963] = cv2.imread(str(Path(__file__).parent / "data" / f"dashboard_{kind}.jpg"))
+        in_a_window(screen, wide)
+        slots = hollow._gear_slots()
+        assert len(slots) == 7 and abs(slots[0] - first) <= 3, (kind, slots)
 
 
 # --- the gift window ---------------------------------------------------------

@@ -5,8 +5,11 @@ from itertools import combinations_with_replacement
 from .utils import params as p
 from .teams import TEAMS
 from .cache import CACHE
+from .gift_cells import in_dark, on_sale_in_dark
+from .hollow import hollow_run
 from .market_catalog import (MARKET_ACTIONS, RECIPES, RUN_ACTIONS, made_of,
                              recipe_parts)
+from .vision.finder import LOOK
 import os
 import threading
 
@@ -159,6 +162,9 @@ def is_in_range(res, coord):
     return res[0] - 103 < coord[0] < res[0] + 19 and res[1] - 105 < coord[1] < res[1] + 17
 
 _MARKET_TPL_CACHE = {}
+# A keyword's icon in a gift's corner: .87 and up on either look's cell, any
+# other icon at most .78.
+_ICON_CONF = 0.83
 _MARKET_CONF = 0.85
 # An uptied gift wears a + or ++ badge over the top of its shelf cell, on
 # top of the tier bars; a match that fails whole is tried again without
@@ -173,10 +179,41 @@ _BADGE_TPL_CACHE = {}
 # held against the other as well (test_shelf_tiles.py keeps the list whole).
 _TWINS = (("Sharp Needle & Thread", "Contaminated Needle & Thread"),
           ("Thunderbranch", "Sword Sharpened with Tears"),
+          ("Thunderbranch", "Finifugality"),
+          ("Thunderbranch", "Standard-duty Battery"),
+          ("Finifugality", "Sword Sharpened with Tears"),
+          ("Finifugality", "Twigs"),
+          ("Devotion", "Rusted Cutting Knife"),
           ("Universal Instinct", "Universal Skeleton"),
           ("Virtue - Yong (勇)", "Virtue - Zhi (智)"),
           ("Employee Card", "Someone's Dropped Employee Card"),
-          ("Cetacean Heart", "Sorrowful Exhale"))
+          ("Cetacean Heart", "Sorrowful Exhale"),
+          ("Cetacean Heart", "Pure-white Canvas"),
+          ("Sorrowful Exhale", "Pure-white Canvas"),
+          # These only on the darker cells of the game's Dark UI mode.
+          ("Fragment of Allurement", "Fragment of Hellfire"),
+          ("Virtue - Ren (仁)", "Virtue - Yong (勇)"),
+          ("Virtue - Ren (仁)", "Virtue - Zhi (智)"),
+          ("Keenbranch", "Thunderbranch"),
+          ("Nebulizer", "Strange Glyph Talisman"),
+          ("White Gossypium", "Red-stained Gossypium"),
+          ("Handheld Mirror", "Cetacean Heart"),
+          ("Handheld Mirror", "Sorrowful Exhale"),
+          ("Handheld Mirror", "Dimensional Perception Modifier"),
+          ("Handheld Mirror", "Special Contract"),
+          ("Handheld Mirror", "Pure-white Canvas"),
+          ("Handheld Mirror", "Artistic Sense"),
+          ("Cetacean Heart", "Today’s Expression"),
+          ("Hardwood Liquor Cup", "Fragment of Hellfire"),
+          ("Scalpel", "The Measure of Frost"),
+          ("Economy Class Discount Voucher", "Homeward"),
+          ("Economy Class Discount Voucher", "Universal Instinct"),
+          ("Economy Class Discount Voucher", "Universal Skeleton"),
+          ("Economy Class Discount Voucher", "Pre-order Discount"))
+# In the Dark UI mode half of a cell is black, so without its upper part many
+# a picture on sale fits another. Nothing on sale wears a badge, so there it is
+# held against the whole picture alone, which a thin one fits a little worse.
+_DARK_SALE_CONF = 0.84
 # Where the gifts hang on the buy shelf, by the centres of their icons, and
 # how far around one they are looked for. The frames and shadows between
 # them pass for a few gifts' pictures.
@@ -190,7 +227,7 @@ _MARKET_REFRESH_CAP = 30
 def _planned_run() -> bool:
     """A scripted run that shops from its own plan: its fuse and sell
     sessions protect exactly what that names, the team's gifts included."""
-    return p.RUN_SCRIPT in ("hollow", "mao")
+    return bool(hollow_run()) or p.RUN_SCRIPT in ("mao", "thrill")
 
 
 def _stem_name(stem, names):
@@ -275,16 +312,21 @@ def _badge_level(crop, comp=1.0) -> int:
 def _catalog_fit(image, tpl, gate=_MARKET_CONF, badge=True):
     """How well the template of a gift fits the shelf `image` (at window
     scale) at its best place: (confidence, place, size). Whole first, then
-    with `badge` without the band an uptied gift's badge covers."""
+    with `badge` without the band an uptied gift's badge covers. A gift of the
+    Dark UI mode comes as two, itself and itself uptied."""
     comp = p.WINDOW[2] / 1920.0
+    looks = tpl if isinstance(tpl, tuple) else (tpl,)
     if abs(comp - 1.0) > 1e-3:
-        tpl = cv2.resize(tpl, None, fx=comp, fy=comp,
-                         interpolation=cv2.INTER_AREA if comp < 1 else cv2.INTER_CUBIC)
-    th, tw = tpl.shape[:2]
-    conf, loc = _ccoeff_best(image, tpl)
+        looks = [cv2.resize(look, None, fx=comp, fy=comp,
+                            interpolation=cv2.INTER_AREA if comp < 1 else cv2.INTER_CUBIC)
+                 for look in looks]
+    th, tw = looks[0].shape[:2]
+    conf, loc = _ccoeff_best(image, looks[0])
     if badge and conf < gate:
         cut = int(th * _BADGE_BAND)
-        conf, loc = _ccoeff_best(image[cut:], tpl[cut:])
+        conf, loc = _ccoeff_best(image[cut:], looks[-1][cut:])
+    elif conf < gate and len(looks) > 1:
+        conf, loc = max((conf, loc), _ccoeff_best(image, looks[-1]))
     return conf, loc, (tw, th)
 
 
@@ -303,15 +345,33 @@ def _market_tpl(name, path_key="path"):
     """The catalogue template of a gift, brightened like the shelf it is
     looked for on: "path" on the owned shelf, "buy_path" on the buy shelf.
     None without one."""
-    ck = (name, path_key)
+    dark = LOOK["dark"]
+    ck = (name, path_key, dark)
     tpl = _MARKET_TPL_CACHE.get(ck)
     if tpl is None:
         from .market_catalog import load_market_catalog
-        path = (load_market_catalog().get(name) or {}).get(path_key)
-        raw = cv2.imread(path) if path else None
-        if raw is not None:
-            tpl = _MARKET_TPL_CACHE[ck] = amplify(raw)
+        paths = load_market_catalog().get(name) or {}
+        sale = None
+        if dark and path_key == "buy_path" and paths.get("path"):
+            sale = on_sale_in_dark(cv2.imread(paths["path"]))
+        raw = cv2.imread(paths[path_key]) if paths.get(path_key) else None
+        if sale is not None:
+            tpl = _MARKET_TPL_CACHE[ck] = amplify(sale)
+        elif raw is not None:
+            tpl = _MARKET_TPL_CACHE[ck] = _bright(raw, dark and path_key == "path")
     return tpl
+
+
+def _bright(raw, dark):
+    return tuple(map(amplify, in_dark(raw))) if dark else amplify(raw)
+
+
+def _team_tpl(stem):
+    """The same for a gift the teams name, on the owned shelf."""
+    ck = (stem, LOOK["dark"])
+    if ck not in CACHE:
+        CACHE[ck] = _bright(cv2.imread(PTH[stem]), LOOK["dark"])
+    return CACHE[ck]
 
 
 def _twins_of(name) -> list:
@@ -372,9 +432,7 @@ def _team_stems(kept, planned) -> dict:
 
 def _team_hit(image, reg, stem, gate):
     try:
-        if stem not in CACHE:
-            CACHE[stem] = amplify(cv2.imread(PTH[stem]))
-        return _catalog_hit(image, reg, CACHE[stem], gate, badge=False)
+        return _catalog_hit(image, reg, _team_tpl(stem), gate, badge=False)
     except Exception as exc:
         logging.debug("Market scan: '%s' failed: %s", stem, exc)
         return None
@@ -423,7 +481,7 @@ def inventory_check(reg, h, market_mode=None, top=0):
     coords = {1: [], 2: [], 3: [], 4: []}
     found_aff = []
     for aff in p.GIFTS:
-        found_aff += [gui.center(box) for box in LocateRGB.locate_all(PTH[aff["checks"][4]], region=reg, image=shelf, threshold=50, method=cv2.TM_SQDIFF_NORMED)]
+        found_aff += [gui.center(box) for box in LocateRGB.locate_all(PTH[aff["checks"][4]], region=reg, image=shelf, threshold=50, conf=_ICON_CONF, method=cv2.TM_SQDIFF_NORMED)]
 
     for i in range(4, 0, -1):
         found = [gui.center(box) for box in LocateRGB.locate_all(PTH[str(i)], region=reg, image=shelf, threshold=50, method=cv2.TM_SQDIFF_NORMED)]
@@ -451,8 +509,13 @@ def browse(hook_x, step=140, adj=0, dur=0.3):
 def browse_fast(hook_x, up=False):
     dy = -300 if not up else 300
     x_noise = random.randint(-50, 50)
+    reg = REG["fuse_shelf"]
+    before = screenshot(region=reg)
     win_moveTo(hook_x + x_noise, 480)
     win_dragTo(hook_x, 480 + dy, duration=0.1)
+    # An emulator shows the pull up to 0.2 s after it: until then the shelf
+    # looks like one that has come to rest.
+    wait_while_condition(lambda: np.array_equal(screenshot(region=reg), before), timer=0.5)
 
 
 def close_panel():
@@ -479,13 +542,19 @@ _SHELF_GLOW = 6                             # what a new gift's glow changes in 
 _SHELF_ROWS_CAP = 12
 
 
+def _bar(*part) -> bool:
+    """Whether the shelf's scroll bar shows, or stands at its top ("scroll") or
+    end ("scroll.0"). A small window blurs its lines: .88 instead of .99,
+    against .66 without a bar."""
+    return bool(now_rgb.button(*(part or ("scroll", "scroll_full")), conf=0.8))
+
+
 def _scroll_shelf(up=False) -> bool:
     """Drag the owned shelf to its end, or to its top with `up`. True once
     it is there, at once when the shelf fits on one page."""
     hook_x = random.choice(_SHELF_HOOKS)
     for turn in range(9):
-        if (now_rgb.button("scroll" if up else "scroll.0")
-                or not now_rgb.button("scroll", "scroll_full")):
+        if _bar("scroll" if up else "scroll.0") or not _bar():
             return True
         if turn < 8:
             browse_fast(hook_x, up=up)
@@ -506,9 +575,6 @@ def _unpool(pools, x, y, h):
 def get_inventory():
     """The owned shelf of the fuse menu, read from its end up row by row.
     Returns inventory_check's three for the whole of it."""
-    if getattr(p, "SKIP_EGO_CHECK", False):
-        logging.info("Market: the owned shelf is not read (Behaviour: Skip EGO check).")
-        return {}, {}, {}
     _shelf_ready()
     if not _scroll_shelf():
         raise RuntimeError("the owned shelf would not scroll to its end")
@@ -519,10 +585,10 @@ def get_inventory():
         top = max(295, min(777, gui.center(box)[1]))
         reg = (920, top, 790, 777 - top)
     coords, coords_agg, have = inventory_check(reg, 0, market_mode="fuse", top=top)
-    if not box and now_rgb.button("scroll.0"):
+    if not box and _bar("scroll.0"):
         hook_x, adj = random.choice(_SHELF_HOOKS), 0
         for h in range(1, _SHELF_ROWS_CAP):
-            if now_rgb.button("scroll") or not now_rgb.button("scroll", "scroll_full"):
+            if _bar("scroll") or not _bar():
                 break
             browse(hook_x, step=-140, adj=adj)
             if LocateGray.check(PTH["gifts_owned"], region=view, wait=False):
@@ -617,7 +683,7 @@ def scan_run_gifts(wait=False):
     catalog gift with its uptie state in the background. finish_gift_scan
     hands the result to telemetry before the run record is written; with
     `wait` it is returned right here."""
-    if getattr(p, "SKIP_EGO_CHECK", False):
+    if p.SKIP_GIFT_LIST:
         return []
     # Open the menu THROUGH the keyword flow, exactly like the fuse targets
     # do: a fresh fuse menu pops the keyword-selection dialog over the shelf,
@@ -727,8 +793,7 @@ def _capture_shelf(hook_x, max_pages=8) -> list:
         if frames and np.array_equal(frame, frames[-1]):
             break                              # the drag moved nothing: the end
         frames.append(frame)
-        if (not now_rgb.button("scroll", "scroll_full")
-                or now_rgb.button("scroll.0")):
+        if not _bar() or _bar("scroll.0"):
             break                              # one page, or the bottom reached
         browse_fast(hook_x)
     return frames
@@ -761,12 +826,10 @@ def _name_shelf(frames, reg, comp, team_names, cat_names) -> list:
             # Already-found gifts are re-located on every page PURELY to
             # black out their tile, or the catalog pass re-reports the same
             # tile under its display name (13 gifts scanned as 15).
-            try:
-                tpl = CACHE[gift] if gift in CACHE else amplify(cv2.imread(PTH[gift]))
-                x, y = gui.center(LocateRGB.try_locate(tpl, image=image,
-                                                       region=reg, conf=0.87))
-            except gui.ImageNotFoundException:
+            hit = _team_hit(image, reg, gift, 0.87)
+            if hit is None:
                 continue
+            x, y = hit
             if gift not in found:
                 found[gift] = _badge(x, y)
             _blackout(x, y)
@@ -897,11 +960,11 @@ def sell(gifts, tiers=(2, 1, 3, 4), limit=None):
             _shelf_ready()
             most.update(cost=money, sold=sold)
             found, still_open = search_sell((920, 295, 790, 345), tiers, more)
-            if still_open and now_rgb.button("scroll", "scroll_full"):
+            if still_open and _bar():
                 _scroll_shelf()
                 adj = 0
                 hook_x = random.choice([1088, 1226, 1364, 1501])
-                while not now_rgb.button("scroll") and now_rgb.button("scroll", "scroll_full"):
+                while not _bar("scroll") and _bar():
                     more_found, still_open = search_sell((920, 585, 790, 165), tiers)
                     if not still_open:
                         found += more_found
@@ -920,6 +983,8 @@ def sell(gifts, tiers=(2, 1, 3, 4), limit=None):
             return True
 
 _COST_BOX = (857, 175, 99, 57)
+_COST_EDGE = (39, 86)           # the panel's edge begins at this row and column of it
+_COST_HOLD = 0.3                # s an unclear number has to stay the same
 _COST_DIGITS = {}
 _COST_INK_MASKS = None
 _INK_COST = False               # the colours of the cost do not read here
@@ -942,10 +1007,10 @@ def _cost_ink_masks():
     return _COST_INK_MASKS
 
 
-def _cost_view():
-    """The cost on the shop screen, at its FHD size whatever the window's."""
-    view = screenshot(region=_COST_BOX)
-    w, h = _COST_BOX[2:]
+def _full_size(region):
+    """A part of the screen at its FHD size, whatever the window's."""
+    view = screenshot(region=region)
+    w, h = region[2:]
     if view.shape[:2] != (h, w):
         view = cv2.resize(view, (w, h), interpolation=(
             cv2.INTER_AREA if view.shape[0] > h else cv2.INTER_CUBIC))
@@ -979,6 +1044,7 @@ def _read_cost(view):
     if number is None:
         return None, False
     rest = cv2.cvtColor(view, cv2.COLOR_BGR2GRAY)
+    rest[_COST_EDGE[0]:, _COST_EDGE[1]:] = 0      # bright in the game's dark look
     for x, _digit, _score in chosen:
         rest[:, max(0, x - 11):x + 13] = 0
     return number, max(c[2] for c in chosen) <= 0.05 and int(rest.max()) < 120
@@ -1002,12 +1068,13 @@ def _read_money_ink(view):
 
 def balance():
     """The cost on the shop screen. A clear look counts at once, any other
-    when the next one agrees: right after a purchase the number is red and
-    larger for half a second. Raises when it does not read for 20 s."""
+    when the number stays: the screen may still fade in with only some of the
+    digits to be read, and right after a purchase the number is red and larger
+    for half a second. Raises when it does not read for 20 s."""
     global _INK_COST
-    start, last, cleared = time.time(), None, False
+    start, last, since, cleared = time.time(), None, 0.0, False
     while True:
-        view = _cost_view()
+        view = _full_size(_COST_BOX)
         number, clear = _read_cost(view)
         if number is not None:
             _INK_COST = False
@@ -1017,9 +1084,10 @@ def balance():
                 logging.info("balance: the cost is read by the shape of its digits "
                              "(over-bright or HDR capture).")
                 _INK_COST = True
-        if number is not None and (clear or number == last):
+        if number != last:
+            last, since = number, time.time()
+        if number is not None and (clear or time.time() - since >= _COST_HOLD):
             return apply_inflation(number) if p.LVL > 10 else number
-        last = number
         if getattr(p, "stop_event", None) is not None and p.stop_event.is_set():
             raise StopExecution
         if time.time() - start > 20:
@@ -1688,7 +1756,7 @@ def _owned_pages():
     """The currently-open owned shelf (fuse, enhance or sell menu): the view
     as it stands, then page by page from the top."""
     shelf = _shelf_ready()
-    if not now_rgb.button("scroll") and now_rgb.button("scroll", "scroll_full"):
+    if not _bar("scroll") and _bar():
         yield _shelf_view(shelf)
         _scroll_shelf(up=True)
         shelf = None
@@ -1696,7 +1764,7 @@ def _owned_pages():
     for _page in range(8):
         yield _shelf_view(shelf)
         shelf = None
-        if now_rgb.button("scroll.0") or not now_rgb.button("scroll", "scroll_full"):
+        if _bar("scroll.0") or not _bar():
             return
         browse_fast(hook_x)
 
@@ -1853,14 +1921,16 @@ def _shelf_gifts(shelf, names) -> dict:
     tpls = {n: _market_tpl(n, "buy_path") for n in looked}
     image, reg, comp = amplify(shelf), REG["buy_shelf"], p.WINDOW[2] / 1920.0
     side, fits = int(2 * _TILE_REACH * comp), []
+    dark = LOOK["dark"]
+    gate = _DARK_SALE_CONF if dark else _MARKET_CONF
     for tile in _SHELF_TILES:
         x0, y0 = (int((at - _TILE_REACH - lo) * comp) for at, lo in zip(tile, reg))
         view = image[y0:y0 + side, x0:x0 + side]
         for name, tpl in tpls.items():
             if tpl is None:
                 continue
-            conf, (x, y), (w, h) = _catalog_fit(view, tpl)
-            if conf >= _MARKET_CONF:
+            conf, (x, y), (w, h) = _catalog_fit(view, tpl, gate, badge=not dark)
+            if conf >= gate:
                 fits.append((conf, name, tile, (int(reg[0] + (x0 + x + w / 2.0) / comp),
                                                 int(reg[1] + (y0 + y + h / 2.0) / comp))))
     found, taken = {}, set()
@@ -2211,10 +2281,6 @@ def _fuel_pool(loose=()):
             logging.warning("Market: the owned shelf did not read: %s", exc)
             continue
         pool = coords if p.EXTREME else coords_agg
-        if not pool:
-            logging.warning("Market: the owned shelf was not scanned (Skip EGO "
-                            "check is on); nothing can be crafted this visit.")
-            return None, None, {}
         if not look and not any(coords_agg.values()):
             logging.info("Market: looking at the owned shelf once more.")
             continue
@@ -2284,7 +2350,7 @@ def _recipe_open(name, locked=()) -> bool:
 def _recipes_owed() -> list:
     """The Fuse targets of this floor that only a recipe gives and that the
     run can still craft."""
-    if p.SKIP_EGO_FUSION or p.SKIP_EGO_CHECK or "fuse" not in visit_actions():
+    if p.SKIP_EGO_FUSION or "fuse" not in visit_actions():
         return []
     locked = p.MARKET_GIFTS.get("keep_fuse") or []
     return [n for n in _fuse_targets(_hollow_plan())
@@ -2417,10 +2483,12 @@ def _fuse_session(names, done_fuse, buy_allowed=True, hold=False, locked=(), **t
         return {t: n for t, n in plan_fuel(counts, [tier_of[name]])[1].items() if n}
 
     def next_part(name, have, counts):
-        """The missing gift of a recipe the spare gifts can be fused for."""
+        """The missing gift of a recipe the spare gifts can be fused for.
+        One of another keyword does not come of a fusion for the recipe's."""
         ahead = [] if _final_shop() else [tier_of[n] for n in sequence if n not in done_fuse]
         return next((n for n in _recipe_step(name, have)[1]
                      if name in RECIPES and n not in p.RUN_SPENT
+                     and cat[n]["keyword"] == cat[name]["keyword"]
                      and _spare_fusion(tiers[n], spare, counts, ahead)), None)
 
     if not _open_fuse_menu():
@@ -2555,22 +2623,21 @@ def _fuse_session(names, done_fuse, buy_allowed=True, hold=False, locked=(), **t
 
 
 def _hollow_plan(quiet=True):
-    """The Hollow run's market plan for this floor, from its market tags
-    (the sheet's plan as the preset writes it, or what the user made of
-    it; the sheet's plan again when every plan tag is cleared), or None
-    outside a Hollow run."""
-    if p.RUN_SCRIPT != "hollow":
+    """The market plan for this floor of a run that has one, Hollow and
+    Bullet Hell, from its market tags (the sheet's plan as the preset writes
+    it, or what the user made of it; the sheet's plan again when every plan
+    tag is cleared), or None in any other run."""
+    if not hollow_run():
         return None
-    from .hollow import market_plan
     tags = getattr(p, "MARKET_GIFTS", None)
     if not (isinstance(tags, dict)
             and any(tags.get(m) for m in ("keep_fuse", "fuse", "enhance2"))):
         tags = None
-    plan = market_plan(crafted=getattr(p, "CUSTOM_FUSE_DONE", None) or set(),
-                       tags=tags)
+    plan = hollow_run().market_plan(
+        crafted=getattr(p, "CUSTOM_FUSE_DONE", None) or set(), tags=tags)
     if not quiet:
-        logging.info("HOLLOW: floor %d market plan: craft %s; keep %s; uptie %s.",
-                     int(getattr(p, "LVL", 1) or 1),
+        logging.info("%s: floor %d market plan: craft %s; keep %s; uptie %s.",
+                     p.RUN_SCRIPT.upper(), int(getattr(p, "LVL", 1) or 1),
                      ", ".join(plan["fuse"]) or "nothing more",
                      ", ".join(plan["protected"]),
                      ", ".join(plan["enhance2"]) or "none yet")
@@ -2588,12 +2655,11 @@ def _plan_kept(plan) -> list:
 
 
 def _upties_wait(plan, done_fuse) -> bool:
-    """A scripted run upties only once every gift of its plan is crafted,
-    or from floor 4 whatever is still missing."""
+    """Hollow upties only once every gift of its plan is crafted, or from
+    floor 4 whatever is still missing, Bullet Hell from floor 3."""
     if not plan:
         return False
-    from .hollow import enhance_ready
-    return not enhance_ready(done_fuse, targets=plan.get("targets"))
+    return not hollow_run().enhance_ready(done_fuse, targets=plan.get("targets"))
 
 
 def _uptie_targets(plan=None) -> list:
@@ -2696,10 +2762,9 @@ def _hollow_sell(plan, done_fuse, targets):
     already crafted."""
     if not plan or not targets:
         return
-    from .hollow import sell_ready, SELL_FROM_FLOOR
-    if int(getattr(p, "LVL", 1) or 1) < SELL_FROM_FLOOR:
+    if int(getattr(p, "LVL", 1) or 1) < hollow_run().SELL_FROM_FLOOR:
         return
-    everything = sell_ready(done_fuse, targets=plan.get("targets"))
+    everything = hollow_run().sell_ready(done_fuse, targets=plan.get("targets"))
     owed = [] if everything else [n for n in (plan.get("targets") or plan.get("fuse") or [])
                                   if n not in done_fuse]
     need = _uptie_reserve(targets, getattr(p, "CUSTOM_ENHANCE_DONE", None) or {}, owed)
@@ -2767,6 +2832,14 @@ def _choose_level(double) -> bool:
         if _until(lambda: _tier_glyph_chosen(double) or not _tier_glyph_available(double)):
             return _tier_glyph_chosen(double)
     return False
+
+
+def _level_shown() -> int:
+    """How far the gift chosen in the enhance menu is uptied: the orange plus
+    signs on its card, a single one on the right."""
+    view = _full_size((320, 267, 94, 48)).astype(int)
+    lit = (view[..., 2] > 235) & (view[..., 1] > 130) & (view[..., 0] < 70)
+    return sum(int(half.sum()) >= 400 for half in (lit[:, :47], lit[:, 47:]))
 
 
 def _enhance_menu_back(key) -> bool:
@@ -2881,6 +2954,10 @@ def _enhance_catalog(targets, sure=False):
                 if cost is not None and cost < 0.8 * uptie_owed(tier, level, levels):
                     want = 1
                 got = _enhance_dialog(want)
+                if got is None and (shown := _level_shown()) > level:
+                    done[name] = shown              # from before this start
+                    logging.info("Market: '%s' is at level %d already.", name, done[name])
+                    continue
                 if not got:
                     if got == 0:
                         greyed = price
@@ -2900,13 +2977,13 @@ def _enhance_catalog(targets, sure=False):
 
 
 def _hollow_first_uptie():
-    """The Hollow floor 1 shop begins with Torn Bandolier uptied to ++,
-    before the heal and the plan touch the cost. Once per run."""
-    from .hollow import FIRST_UPTIE
+    """The floor 1 shop begins with the run's starting gift uptied to ++
+    (Torn Bandolier, or Stone Tomb in Bullet Hell), before the heal and the
+    plan touch the cost. Once per run."""
     if getattr(p, "HOLLOW_FIRST_UPTIE_DONE", False):
         return
     p.HOLLOW_FIRST_UPTIE_DONE = True
-    name, levels = FIRST_UPTIE
+    name, levels = hollow_run().FIRST_UPTIE
     pick = str(getattr(p, "STARTER_GIFT", "") or "")
     if pick and pick != name:
         logging.info("HOLLOW: %s not taken (starter gift %s), so not uptied "
@@ -2992,9 +3069,8 @@ def _fuse_turn(actions, later):
     names = _fuse_targets(plan)
     if not names:
         return
-    if p.SKIP_EGO_FUSION or p.SKIP_EGO_CHECK:
-        logging.info("Market: nothing is fused (Skip EGO %s).",
-                     "fusion" if p.SKIP_EGO_FUSION else "check")
+    if p.SKIP_EGO_FUSION:
+        logging.info("Market: nothing is fused (Fuse gifts is off).")
         return
     locked = list(tags.get("keep_fuse") or [])
     if "buy" not in actions[:len(actions) - len(later)]:
@@ -3004,7 +3080,6 @@ def _fuse_turn(actions, later):
             if "enhance" in later and not p.SKIP_EGO_ENHANCING else [])
     levels = p.CUSTOM_ENHANCE_DONE
     if plan:
-        from .hollow import paid_refreshes
         # A floor plan spends cost on shelf refreshes by its own floor rule,
         # sells tier 1 gifts when that cost is short, and stocks tier 3s down
         # to the cost of its upties once every craft is covered. That cost is
@@ -3014,7 +3089,7 @@ def _fuse_turn(actions, later):
         if any(keep.values()):
             logging.info("HOLLOW: cost kept back while buying fuel: %s.",
                          ", ".join("%s %d" % kv for kv in keep.items()))
-        trip = dict(keep=keep, paid_for=paid_refreshes,
+        trip = dict(keep=keep, paid_for=hollow_run().paid_refreshes,
                     stock=_uptie_reserve(owed, levels))
         if "sell" in actions:
             trip["raise_cost"] = lambda target, limit: _plan_sale(
@@ -3107,9 +3182,12 @@ def _heal_turn(_actions=(), _later=()):
     """Hollow heals its one sinner of the floor. Any other run revives who is
     down and heals everybody then; above floor 11 it heals up to three times
     more."""
-    if p.RUN_SCRIPT == "hollow":
-        from .hollow import shop_visit
-        shop_visit()
+    if hollow_run():
+        hollow_run().shop_visit()
+        return
+    if p.RUN_SCRIPT == "thrill":
+        from .thrill import heal
+        heal()
         return
     if p.DEAD > 0:
         revive_idiots()
@@ -3150,8 +3228,11 @@ def run_market(actions=None):
     if not isinstance(p.MARKET_GIFTS, dict):
         p.MARKET_GIFTS = {}
     logging.info("Market: %s.", ", ".join(actions) or "no action set")
-    if p.RUN_SCRIPT == "mao":
-        from .mao import market
+    if p.RUN_SCRIPT in ("mao", "thrill"):
+        if p.RUN_SCRIPT == "mao":
+            from .mao import market
+        else:
+            from .thrill import market
         market(actions)
         return
     if not _hollow_plan(quiet=False) and not any(
@@ -3165,12 +3246,10 @@ def run_market(actions=None):
 
 # Floor Packs/Market: the run-wide values a floor can replace for its own
 # shop visit, and the step keys as the page stores them.
-FLOOR_SHOP_FIELDS = ("MARKET_GIFTS", "SKIP_RESTSHOP", "SKIP_EGO_CHECK",
-                     "SKIP_EGO_FUSION", "SKIP_EGO_ENHANCING",
-                     "SKIP_EGO_BUYING", "SKIP_SINNER_HEALING")
+FLOOR_SHOP_FIELDS = ("MARKET_GIFTS", "SKIP_RESTSHOP", "SKIP_EGO_FUSION",
+                     "SKIP_EGO_ENHANCING", "SKIP_EGO_BUYING", "SKIP_SINNER_HEALING")
 _FLOOR_STEPS = {
     "skip_restshop": ("SKIP_RESTSHOP", "rest shop"),
-    "skip_ego_check": ("SKIP_EGO_CHECK", "gift check"),
     "skip_ego_fusion": ("SKIP_EGO_FUSION", "fusion"),
     "skip_ego_enhancing": ("SKIP_EGO_ENHANCING", "upties"),
     "skip_ego_buying": ("SKIP_EGO_BUYING", "buying"),
@@ -3277,7 +3356,7 @@ def shop():
         ): return False
 
     # HOLLOW upties its starter gift on floor 1 before anything else costs.
-    if p.RUN_SCRIPT == "hollow" and p.LVL == 1 and "enhance" in actions:
+    if hollow_run() and p.LVL == 1 and "enhance" in actions:
         _hollow_first_uptie()
     left = actions[swaps:]
     # A floor whose market is skipped still heals.

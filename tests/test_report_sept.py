@@ -47,10 +47,13 @@ def test_pack_prioritised_on_two_floors_is_wanted_on_both(monkeypatch):
     assert "Line2" not in U.generate_packs_av(avo)["floor4"]
 
 
+_SAIKAI = {"custom_run": True, "custom_strategy": run_config.SAIKAI_LABEL}
+
+
 def test_scripted_single_floor_pins_still_work(monkeypatch):
     monkeypatch.setattr(p, "HARD", False)
     monkeypatch.setattr(p, "EXTREME", False)
-    pick = U.generate_packs_pr(run_config._SAIKAI_PRIORITY)
+    pick = U.generate_packs_pr(run_config.build_md_run(_SAIKAI, {}, {})[1][0]["priority"])
     assert pick["floor1"] == ["FlatbrokeGamblers"]
     assert "HellsChicken" in pick["floor2"]
     assert "FlatbrokeGamblers" not in pick["floor2"]
@@ -59,9 +62,8 @@ def test_scripted_single_floor_pins_still_work(monkeypatch):
 def test_saikai_run_honours_the_users_two_floor_avoid(monkeypatch):
     monkeypatch.setattr(p, "HARD", True)
     monkeypatch.setattr(p, "EXTREME", False)
-    avo = run_config._scripted_avoid_with_user(
-        run_config._SAIKAI_AVOID, run_config._SAIKAI_PRIORITY,
-        {"packs": _PACKS, "global_packs": {}})
+    avo = run_config.build_md_run(dict(_SAIKAI, packs=_PACKS, global_packs={}),
+                                  {}, {})[1][0]["avoid"]
     assert "WARPExpressBokGak" in U.generate_packs_av(avo)["floor4"]
 
 
@@ -153,14 +155,6 @@ def test_the_advisory_is_shown_without_taking_focus():
         assert dlg.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus
     finally:
         dlg.close()
-
-
-def test_window_size_advice_is_raised_once_per_size():
-    from wbcore.utils import os_windows_backend as B
-    src = inspect.getsource(B.set_window)
-    assert "_advised_window_size != (client_width, client_height)" in src
-    assert B._advised_window_size is None or isinstance(
-        B._advised_window_size, tuple)
 
 
 # --- exports and credentials -------------------------------------------

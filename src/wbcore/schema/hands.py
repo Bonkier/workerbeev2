@@ -169,6 +169,12 @@ def click(x, y, size=14):
         gui.click(*_at(x, y), tsize=_size(size))
 
 
+def escape():
+    check()
+    with _input():
+        gui.press("esc")
+
+
 def held():
     return _held[0]
 

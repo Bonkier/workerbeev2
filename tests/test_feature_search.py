@@ -207,7 +207,7 @@ def test_every_page_and_setting_is_listed(window):
     ("starlight", "mirror_dungeon:starting grace"),
     ("turn off animations", "settings:enable ui animations"),
     ("quit game when done", "mirror_dungeon:close limbus when finished"),
-    ("report a bug", "help:join discord"),
+    ("report a bug", "help:copy discord name"),
     ("spreadsheet", "stats:export csv"),
 ])
 def test_loose_and_misspelled_searches_reach_the_feature(window, typed,

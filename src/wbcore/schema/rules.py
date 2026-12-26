@@ -268,6 +268,12 @@ def sliver_value(card, schema=3, uni=0):
     return max(card.get("uptie") or 0, s["n"] * step)
 
 
+def asked(cards):
+    """What a pack of these cards asks for when its counters cannot be read: one of 2 or 3, two of 4 or 5, three of 6 or 7."""
+    n = sum(c["ego"] for c in cards)
+    return {kind: (0, max(k // 2, min(k, 1))) for kind, k in (("id", len(cards) - n), ("ego", n))}
+
+
 def card_choice(cards, need, free=0, loss=12, schema=3, uni=0):
     """cards: [{ego, sw, gain (Craftpower of taking it, None when unread)}], need: {'id': n, 'ego': m}, free: open places in the team,
     loss: what the weakest member is worth. Returns ([(index, 'left' | 'right')], margin): margin is how much a recruit that pushes

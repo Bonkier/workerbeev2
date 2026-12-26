@@ -59,7 +59,7 @@ def test_floors_1_to_3_are_chained_but_for_the_bosses_of_2_and_3(monkeypatch, fl
 @pytest.fixture
 def turn(monkeypatch):
     """A win rate turn with its steps recorded, at the floor 2 boss."""
-    log = {"calls": [], "ready": 787, "aimed": True, "lit": None}
+    log = {"calls": [], "ready": 787, "aimed": True, "lit": None, "by hand": True}
     call = log["calls"].append
     monkeypatch.setattr(M, "_lasso_ready", lambda: call("lasso") or log["ready"])
     monkeypatch.setattr(M, "_aim_lasso", lambda column: call("aim") or log["aimed"])
@@ -67,6 +67,8 @@ def turn(monkeypatch):
     monkeypatch.setattr(M, "win_moveTo", lambda *a, **k: None)
     monkeypatch.setattr(M, "execute_and_hold", lambda: call("hold"))
     monkeypatch.setattr(M, "_set_win_rate", lambda: call("win rate"))
+    monkeypatch.setattr(M.aim, "everybody_on_the_boss", lambda parts: call(
+        "by hand" if not parts else "the signpost by hand") or log["by hand"])
     monkeypatch.setattr(M, "gui", types.SimpleNamespace(press=lambda key, *a: call(key)))
     monkeypatch.setattr(M, "time", types.SimpleNamespace(sleep=lambda s: None))
     for name, value in (("LVL", 2), ("NODE_KIND", "Boss"), ("FLOOR_PACK", "HellsChicken"),
@@ -129,15 +131,61 @@ def test_when_lasso_is_thrown(turn, monkeypatch, changes, focused, due):
     assert turn["calls"] == (["lasso", "aim", "hold"] if due else PLAIN)
 
 
+def test_the_knights_second_turn_is_aimed_by_hand(turn, monkeypatch):
+    monkeypatch.setattr(p, "LVL", 4)
+    monkeypatch.setattr(p, "FLOOR_PACK", "HatredandDespair")
+    for expected in (PLAIN, ["win rate", "by hand", "hold"], PLAIN):
+        del turn["calls"][:]
+        M.win_rate_turn(True)
+        assert turn["calls"] == expected
+    M.begin_battle()                                  # retried after a defeat
+    turn["by hand"] = False                           # no slot found, or START did not show
+    M.win_rate_turn(True)
+    del turn["calls"][:]
+    M.win_rate_turn(True)
+    assert turn["calls"] == ["win rate", "by hand", "win rate", "hold"]
+    for node, pack in (("Normal", "HatredandDespair"), ("Boss", "TobeCleaved"), ("Boss", "")):
+        monkeypatch.setattr(p, "NODE_KIND", node)
+        monkeypatch.setattr(p, "FLOOR_PACK", pack)
+        monkeypatch.setattr(p, "MAO_TURN", 1)
+        del turn["calls"][:]
+        M.win_rate_turn(True)
+        assert turn["calls"] == PLAIN
+
+
+def test_the_roses_second_turn_goes_to_the_signpost(turn, monkeypatch):
+    monkeypatch.setattr(p, "LVL", 5)
+    monkeypatch.setattr(p, "FLOOR_PACK", "Line2")
+    for expected in (PLAIN, ["win rate", "the signpost by hand", "hold"], PLAIN):
+        del turn["calls"][:]
+        M.win_rate_turn(True)
+        assert turn["calls"] == expected
+
+
 def test_win_rate_is_not_switched_off_again(monkeypatch):
-    pressed, on = [], {"winrate_on": True}
+    asked, on = [], {"winrate_on": True, "damage_on": False}
     monkeypatch.setattr(M, "now", types.SimpleNamespace(button=lambda name, *a, **k: on[name]))
-    monkeypatch.setattr(M, "win_rate", lambda: pressed.append("p"))
+    monkeypatch.setattr(M, "choose_by", asked.append)
+    monkeypatch.setattr(p, "BOSS_DAMAGE_FLOORS", set())
     M._set_win_rate()
-    assert pressed == []
+    assert asked == []
     on["winrate_on"] = False
     M._set_win_rate()
-    assert pressed == ["p"]
+    assert asked == ["winrate_on"]
+
+
+@pytest.mark.parametrize("floor, node, floors, sign", [
+    (4, "Boss", {3, 4, 5}, "damage_on"), (4, "Normal", {3, 4, 5}, "winrate_on"),
+    (2, "Boss", {3, 4, 5}, "winrate_on"), (4, "", {3, 4, 5}, "winrate_on"),
+    (4, "Boss", set(), "winrate_on")])
+def test_the_bosses_that_are_fought_by_damage_rate(monkeypatch, floor, node, floors, sign):
+    asked = []
+    monkeypatch.setattr(M, "now", types.SimpleNamespace(button=lambda *a, **k: False))
+    monkeypatch.setattr(M, "choose_by", asked.append)
+    for name, value in (("LVL", floor), ("NODE_KIND", node), ("BOSS_DAMAGE_FLOORS", floors)):
+        monkeypatch.setattr(p, name, value)
+    M._set_win_rate()
+    assert asked == [sign]
 
 
 def test_a_menu_without_the_card_ends_it_for_the_battle(monkeypatch):
@@ -319,6 +367,18 @@ def test_the_bottom_slot_is_clicked_in_every_column(chicken, badge, slot):
     chicken.lights = False                            # nothing lit there: clicked all the same
     assert M._aim_lasso(badge) is True
     assert chicken.clicks[0] == (slot, 885) and chicken.pictures == ["mao_lasso"]
+
+
+def test_nothing_is_pointed_at_on_a_phone(chicken, monkeypatch):
+    monkeypatch.setattr(p, "LIMBUS_NAME", "BlueStacks App Player")
+    chicken.lights = False                            # a touch screen lights nothing up
+    assert M._aim_lasso(787) is True and not chicken.pictures
+    assert chicken.clicks == [(794, 885), (1256, 425)] and (794, 885) not in chicken.moves
+    # Win rate took Lasso by itself: where it goes cannot be asked, so it is aimed anew.
+    chicken.lit, chicken.on, chicken.named = "lasso", (1256, 425), (1256, 425)
+    del chicken.clicks[:]
+    assert M._aim_lasso(787) is True
+    assert chicken.clicks == [(796, 859), (1169, 425)] and not chicken.pictures
 
 
 def test_an_aim_the_game_drops_is_made_again_on_another_slot(chicken):
@@ -842,8 +902,9 @@ def test_the_builder_sets_the_run_up():
     team = teams[0]
     assert team["sinners"] == [RC._SINNER_INDEX[n] for n in TEAM]
     assert team["affinity"] == [RC._STATUS_INDEX["Rupture"]] and team["swap_exclude"] == []
-    assert team["priority"][1] == {"FlatbrokeGamblers": 1, "HellsChicken": 2, "SEA": 3,
-                                   "HatredandDespair": 4, "Line2": 5}
+    assert {pack: list(on) for pack, on in team["priority"][1].items()} == {
+        "FlatbrokeGamblers": [1], "HellsChicken": [2], "SEA": [3],
+        "HatredandDespair": [4], "Line2": [5]}
 
 
 def test_the_users_own_picks_reach_the_run():

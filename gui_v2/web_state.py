@@ -16,18 +16,20 @@ from .run_config import (
     normal_tags, own_tags, planned_floor_tags, planned_tags, scripted_run,
     skip_floor_set, slot_start_actions, slot_start_tags, swap_seed,
     upgraded_market, PLANNED_SLOTS, RUN_GRACE_SEEDS, RUN_SWAP_SEEDS,
+    SHOP_STEP_KEYS,
 )
 
 LOOP = 9999
 FLOORS = ("1", "2", "3", "4", "5")
 STEPS = {
     "skip_restshop": "Visit the rest shop",
-    "skip_ego_check": "Check owned gifts",
     "skip_ego_fusion": "Fuse gifts",
     "skip_ego_enhancing": "Enhance gifts",
     "skip_ego_buying": "Buy gifts",
     "skip_sinner_healing": "Heal sinners",
+    "skip_ego_check": "Show gifts in Stats",
 }
+FLOOR_STEPS = {k: STEPS[k] for k in SHOP_STEP_KEYS}
 _CONTROLS = {"refresh": "refresh_count", "until": "refresh_until_cost",
              "fuel": "buy_ego_fuel", "own": "own_keywords"}
 _COUNTS = ("pack_refreshes", "retry_count")
@@ -138,8 +140,9 @@ def mirror_to_page(md: dict) -> dict:
         "buy": {k: (int if k == "refresh" else bool)(controls.get(name) or 0)
                 for k, name in _CONTROLS.items()},
         "steps": {name: not behaviour.get(k) for k, name in STEPS.items()},
-        "fsteps": {f: {STEPS[k]: "Off" if off else "On" for k, off in
-                       (_floor(floors, f).get("steps") or {}).items() if k in STEPS}
+        "fsteps": {f: {FLOOR_STEPS[k]: "Off" if off else "On" for k, off in
+                       (_floor(floors, f).get("steps") or {}).items()
+                       if k in FLOOR_STEPS}
                    for f in FLOORS},
         "swapF": {f: int(f) not in skipped for f in FLOORS},
         "forfeit": {str(f): True for f in sorted(forfeits)},
@@ -202,7 +205,7 @@ def page_to_mirror(page: dict, old: dict) -> dict:
         if any(own.values()):
             entry["tags"] = own
         picked = _floor(page["fsteps"], f)
-        steps = {k: picked[name] == "Off" for k, name in STEPS.items()
+        steps = {k: picked[name] == "Off" for k, name in FLOOR_STEPS.items()
                  if picked.get(name) in ("On", "Off")}
         if steps:
             entry["steps"] = steps
@@ -358,6 +361,7 @@ def page_to_settings(page: dict, old: dict) -> dict:
             team["s3_only"] = bool(own.get("s3"))
         if "heal" in was:
             team["heal"] = own.get("heal") or was["heal"]
+        if run == "Hollow":
             team["order"] = [n for n in team["order"] if n != "Faust"]
         changed = team != was
         # The page says whether the card was set by hand; a preset is not that.
@@ -461,7 +465,7 @@ def tidy_mirror(page: dict) -> dict:
     out = {k: deepcopy(v) for k, v in page.items()}
     if out.get("loop"):
         out.pop("runs", None)
-    out["fsteps"] = {f: {name: v for name in STEPS.values()
+    out["fsteps"] = {f: {name: v for name in FLOOR_STEPS.values()
                          if (v := _floor(page["fsteps"], f).get(name)) in ("On", "Off")}
                      for f in FLOORS}
     out["swapF"] = {f: _on(page["swapF"], f) for f in FLOORS}

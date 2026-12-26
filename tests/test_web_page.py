@@ -10,6 +10,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from gui_v2.settings import SCALES
+from gui_v2.web_window import _DOCK, _RAIL
 from tools import build_web
 
 _app = QApplication.instance() or QApplication([])
@@ -59,14 +60,75 @@ def test_the_basic_page_keeps_runs_and_configs_apart():
     assert re.findall(r"<h3>([\w ]+)</h3>", page) == ["Custom runs", "Runs", "Configs"]
 
 
+def test_only_the_run_in_use_is_lit():
+    """The one on show was, applied or not, so Start seemed to play it."""
+    src = read("src/pages1.js")
+    page = src[src.index("function vBasic()"):src.index("const cfgList=")]
+    assert re.findall(r"\$\{([^{}?]+)\?' (on|ajar)':''\}", page)[:2] == [
+        ("p===q", "ajar"), ("S.applied===p.key", "on")]
+    assert "'teamset '+s.run" in page               # the settings of the run on show
+
+
+def test_the_four_numbers_are_in_sight():
+    """They stood under the list of runs, out of sight after a few dozen."""
+    title, stats = read("src/pages1.js"), read("src/pages3.js")
+    assert "<h3>Overall stats</h3>${figs()}" in title
+    runs = stats.split("function vRuns")[1].split("const vOverall")
+    for page, first in ((runs[0], 'data-scroll="runs"'), (runs[1], 'data-scroll="ov"')):
+        assert page.count("${figs()}") == 1
+        assert page.index("${figs()}") < page.index(first)
+
+
+def test_the_cell_of_a_lost_run_can_be_read():
+    """Its name was dark on dark up to floor 3, its time light on honey on
+    floor 5, and a run without a floor had no cell at all."""
+    src, css = read("src/pages1.js"), read("src/style.css")
+    assert "Math.min(Math.max(r.floors.length-1,0),4)" in src
+    assert "lv<3?'x dry':lv>3?'x brim':'x'" in src
+    assert ".cell.dry span{color:#fff6d8" in css
+    assert ".cell.brim b{color:inherit}" in css
+
+
+def test_a_tab_opens_the_page_used_last():
+    ui, state = read("src/ui.js"), read("src/state.js")
+    assert "${C('tab-'+v,m(n),'go '+openAt(v))}" in ui
+    assert "'go '+(WENT.adv||'md-general')" in ui and "WENT[tabOf()]=at" in state
+
+
+@pytest.mark.parametrize("name", ["del", "gclear", "gstart", "pkclear"])
+def test_nothing_is_thrown_away_without_asking(name):
+    """All tags or a config were gone with one click, right beside harmless buttons."""
+    pages = "".join(read(f"src/pages{i}.js") for i in (1, 2, 3))
+    state = read("src/state.js")
+    assert f"'ask {name}'" in pages
+    if name != "gstart":                            # nothing to lose: no question
+        assert not re.search(rf"[,?]'{name}( '\+|')", pages)
+    asks = state[state.index("const ASKS="):]
+    question = re.search(rf"\b{name}:\(\)=>.*", asks).group(0)
+    assert "loss:1" in question and "no:'Back'" in question
+
+
+def test_a_question_about_a_loss_waits_on_back():
+    src = read("src/sheets.js")
+    assert "a.loss?'loss':'main'" in src and "shut(a.no,a.loss?'main':'')" in src
+
+
 def test_the_scale_goes_as_far_as_the_window_has_room():
-    """The page never has less room than the smallest window gives it."""
-    src, step = read("src/ui.js"), SCALES.step
-    assert (f"clamp(Math.floor(Math.min(innerWidth/960,innerHeight/600)*{100 // step})"
-            f"*{step},{SCALES[0]},{SCALES[-1]})") in src
-    assert "min-width:960px;min-height:600px" in read("src/style.css")
+    """The page never has less room than the smallest window gives it, also
+    beside a closed column of tabs or above a row of them."""
+    src, css, step = read("src/ui.js"), read("src/style.css"), SCALES.step
+    assert (f"clamp(Math.floor(Math.min(innerWidth/(960+(beside(S.set.tabs)?SLIM:0)),"
+            f"innerHeight/(600+(S.set.tabs==='Bottom'?DOCK:0)))*{100 // step})*{step},"
+            f"{SCALES[0]},{SCALES[-1]})") in src
+    assert "min-width:960px;min-height:600px" in css
     with open(os.path.join(build_web.WEB, "..", "web_window.py"), encoding="utf-8") as f:
-        assert "setMinimumSize(960 + 2 * _EDGE, 600 + 2 * _EDGE)" in f.read()
+        window = f.read()
+    assert "w = 960 +" in window and "h = 600 +" in window
+    assert f"SLIM={_RAIL}," in src and f".rail.slim{{width:{_RAIL}px" in css
+    row = re.search(r"\n\.dock\{[^}]*height:(\d+)px", css).group(1)
+    assert f"DOCK={_DOCK}," in src and int(row) == _DOCK
+    side = re.search(r"SIDE=(\d+)", src).group(1)
+    assert f".rail{{width:{side}px" in css and "innerWidth/zoom()<960+SIDE" in src
     sizes = re.search(r"const scaleRow=.*?\[0,([\d,]+)\]", src).group(1)
     assert {int(n) for n in sizes.split(",")} <= set(SCALES)
 
@@ -93,8 +155,8 @@ def test_a_run_without_a_row_of_its_own_leaves_room_for_one():
     """Its sinners were drawn bigger than those of the other runs."""
     src = read("src/pages3.js")
     teams = src[src.index("['Custom run teams'"):src.index("['Humanized input'")]
-    assert "h||r==='SAIKAI'?'':' lone'" in teams
-    assert teams.count("r==='SAIKAI'?S_(") == teams.count("(h?pickr(") == 1
+    assert "hl||r==='SAIKAI'?'':' lone'" in teams
+    assert teams.count("r==='SAIKAI'?S_(") == teams.count("(hl?pickr(") == 1
     assert "$('.lone~.row',p)" in read("src/ui.js")
 
 

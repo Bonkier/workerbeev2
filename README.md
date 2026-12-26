@@ -13,7 +13,8 @@ Community: Discord, DM `@bnkir` for an invite.
 ## Requirements
 
 - Windows 10/11
-- Limbus Company in **1920x1080** windowed mode on the primary monitor
+- Limbus Company in **1920x1080** windowed mode on the primary monitor,
+  or in BlueStacks with its resolution set to 1920x1080
 - The Microsoft Edge WebView2 Runtime. Windows 11 and current Windows 10 have
   it already; without it WorkerBee opens its older window
 - If you're building from source: Python **3.11 / 3.12 / 3.13** and the

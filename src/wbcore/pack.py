@@ -28,11 +28,13 @@ import cv2
 import numpy as np
 
 from .forfeit import forfeit_due, forfeit_on_pack_screen
+from .hollow import hollow_run
 from .pack_search_catalog import PACK_SEARCH_KEYS
 from .runtime import ops, state
 from .teams import HARD as HARD_TEAMS, TEAMS
 from .utils import telemetry as tele
-from .utils.paths import FLOORS, HARD_FLOORS, PACK_SECTIONS, PTH, REG
+from .utils.paths import (FLOORS, HARD_FLOORS, PACK_SECTIONS, PACK_TWINS, PTH,
+                          REG)
 from .utils.utils import (
     LocateGray,
     SIFTMatcher,
@@ -57,12 +59,20 @@ _SAIKAI_PACK_CANCEL = (765, 871)              # cancel coords
 # longer than the usual frame, so let it settle before we read.
 _LONG_TRANSITION_LEVELS = {6, 11}
 _LONG_TRANSITION_DELAY = 2.0
-# The "Select a Pack and Pull" arrows show once the cards hang in their slots;
-# the cards then swing for another two seconds. Reads made a moment after the
-# arrows name the right slot, and what one misses the next one sees.
+# The "Select a Pack and Pull" arrows show beside the cards, and the cards then
+# swing for another two seconds. Reads made a moment after they hang in their
+# slots name the right one, and what one misses the next one sees.
 _ARROWS_WAIT = 4.0
 _ARROWS_SETTLE = 0.1
 _READ_LIMIT = 1.2
+# The arrows can be up to 0.9 s early, while the cards still slide in from the
+# left: a card is seen a slot too far left then, and the one beside it gets
+# pulled. The clip a card swings on tells: it stands still in the middle of the
+# slot, 37 and more brighter than what is beside it.
+_CLIP_ROW = (0, 256, 1920, 12)
+_CLIP_PITCH = 316
+_CLIP_OVER = 20
+_CLIP_WAIT = 1.0
 # When the arrows cannot be used: this long, then until the cards are still.
 _PACK_SETTLE_DELAY = 1.0
 # After a refresh click the old cards leave within half a second.
@@ -186,48 +196,33 @@ def _pack_banned(pack: str, banned) -> bool:
 
 
 # Pack Search: the section cards share one art, so the wanted section is
-# resolved by the section digit printed at the bottom of the card. Only the
-# "#3" digit is templated - with exactly two sections, the card that is NOT
-# a 3 is the 4 (elimination), so no second digit asset is needed.
-_PS_SECTION_DIGIT = {"Line4": "ps_line4digit3"}
-_PS_DIGIT_MATCH = "Line4Sec3"          # the section that digit belongs to
+# told by the digit printed at the bottom of the card. Its own digit fits
+# with 0.97 and more, the other one still with 0.90.
+_PS_SECTION_DIGIT = {"Line4Sec3": "ps_line4digit3", "Line4Sec4": "ps_line4digit4"}
 # Digit box relative to the card's top-left (card art is 157x296).
 _PS_DIGIT_BOX = (134, 229, 14, 23)
-_PS_DIGIT_HIT = 0.80                   # above -> it IS the templated section
+_PS_DIGIT_HIT = 0.80
 
 
 def _find_section_card(stem: str, wanted: str):
-    """Find the Pack Search card for section `wanted`. Both sections match
-    `stem` (shared art), so every hit is scored on its section digit: the
-    best score is the templated section, and with two sections the other
-    card is the remaining one. Returns a Match, or None."""
-    base = _SECTION_BASE.get(wanted)
-    digit = _PS_SECTION_DIGIT.get(base)
-    hits = _search_cards(stem)
-    if not hits:
-        return None
-    if not digit or digit not in PTH:
-        logging.warning("PackSearch: no section-digit template for %s - "
-                        "cannot tell the sections apart, taking the first "
-                        "card.", base)
-        return hits[0]
+    """Find the Pack Search card for section `wanted`. All sections match
+    `stem` (shared art), so every hit belongs to the section whose digit
+    fits it best. Returns a Match, or None."""
     dx, dy, dw, dh = _PS_DIGIT_BOX
-    scored = []
-    for h in hits:
-        try:
-            conf = LocateGray.get_conf(PTH[digit],
-                                       region=(h.x + dx, h.y + dy, dw, dh))
-        except (cv2.error, ValueError):
-            conf = 0.0
-        scored.append((h, conf))
-    logging.info("PackSearch: %d Line-4 card(s), digit scores %s (want %s).",
-                 len(scored), [round(c, 2) for _h, c in scored], wanted)
-    if wanted == _PS_DIGIT_MATCH:
-        hit, conf = max(scored, key=lambda t: t[1])
-        return hit if conf >= _PS_DIGIT_HIT else None
-    # The other section: the card that is NOT the templated digit.
-    hit, conf = min(scored, key=lambda t: t[1])
-    return hit if conf < _PS_DIGIT_HIT else None
+    found = []
+    for h in _search_cards(stem):
+        fits = {}
+        for key in _PACK_SECTIONS[_SECTION_BASE[wanted]]:
+            try:
+                fits[key] = LocateGray.get_conf(PTH[_PS_SECTION_DIGIT[key]],
+                                                region=(h.x + dx, h.y + dy, dw, dh))
+            except (cv2.error, ValueError):
+                fits[key] = 0.0
+        logging.info("PackSearch: section card at (%d, %d), digits %s (want %s).",
+                     h.x, h.y, {k: round(c, 2) for k, c in fits.items()}, wanted)
+        if fits[wanted] >= max(_PS_DIGIT_HIT, *fits.values()):
+            found.append((fits[wanted], h))
+    return max(found, key=lambda t: t[0])[1] if found else None
 
 
 # After the Pack Search window closes the secured pack IS on the floor bar,
@@ -299,13 +294,35 @@ def _card_band():
     return cv2.cvtColor(screenshot(region=_CARD_BAND), cv2.COLOR_BGR2GRAY)
 
 
+def _card_count(arrows) -> int:
+    """The arrows beside the cards show how many there are: up to five, and
+    fewer start further right."""
+    return 5 - min(max(arrows.center[0] - 21, 1) // 157, 2)
+
+
+def _in_slots(count: int) -> bool:
+    """Do the cards hang in their slots? The last one is left out: it comes
+    0.2 s after the one before it at most, and the notices in the corner of
+    the screen can cover its clip."""
+    line = _at_1080p(_CLIP_ROW).mean(axis=(0, 2))
+    for i in range(count - 1):
+        x = round(960 + (i - (count - 1) / 2) * _CLIP_PITCH)
+        beside = max(line[x - 26:x - 15].mean(), line[x + 16:x + 27].mean())
+        if line[x - 7:x + 8].mean() < beside + _CLIP_OVER:
+            return False
+    return True
+
+
 def _cards_in(timeout: float = _ARROWS_WAIT):
-    """Wait for the arrows beside the cards, which show once the cards hang
-    in their slots. Returns their match, or None when they never showed."""
+    """Wait for the arrows beside the cards and for the cards to hang in their
+    slots. Returns the arrows' match, or None when they never showed."""
     deadline = time.time() + timeout
     while True:
         box = ops.find("PackPull", region=REG["PackPull"], mode="gray")
         if box is not None:
+            deadline = time.time() + _CLIP_WAIT
+            while not _in_slots(_card_count(box)) and time.time() < deadline:
+                time.sleep(0.03)
             time.sleep(_ARROWS_SETTLE)
             return box
         if time.time() >= deadline:
@@ -338,7 +355,7 @@ def _scan_cards(pool, regions, packs: dict[str, int], first=None,
         slot = (None if box is None
                 else _region_index_for_x(box[0] + box[2] // 2, regions))
         if slot is not None and slot not in packs.values():
-            packs[key] = slot
+            packs[_twin_told(key, pool, regions[slot])] = slot
 
     sift = SIFTMatcher(region=_CARD_BAND, nfeatures=3000,
                        contrastThreshold=0.00)
@@ -420,6 +437,18 @@ def _art_fits(keys, region) -> list:
     return sorted(fits.items(), key=lambda fit: -fit[1])
 
 
+def _twin_told(key, pool, region) -> str:
+    """`key`, or its BokGak twin when the card in `region` shows that one's
+    art and the floor has both."""
+    twin = PACK_TWINS.get(key)
+    if twin is None or twin not in pool:
+        return key
+    fits = _art_fits((key, twin), region)
+    if len(fits) == 2 and fits[0][1] >= fits[1][1] + _ART_LEAD:
+        return fits[0][0]
+    return key
+
+
 def _name_by_art(pool, regions, packs: dict[str, int], skip=()) -> None:
     """Put the cards without a name into `packs`, told by their art."""
     for slot, region in enumerate(regions):
@@ -480,7 +509,8 @@ def _slot_again(pack: str, slot: int, regions) -> int:
                       contrastThreshold=0.00).locate(PTH[pack])
     seen = (None if box is None
             else _region_index_for_x(box[0] + box[2] // 2, regions))
-    if seen is None or seen == slot:
+    if (seen is None or seen == slot
+            or _twin_told(pack, PACK_TWINS, regions[seen]) != pack):
         return slot
     logging.info("Pack: %s hangs in slot %d, not %d.", pack, seen, slot)
     return seen
@@ -563,6 +593,7 @@ def _evaluate_packs(level: int,
     descriptors are robust to scale / rotation enough to find the
     pack art reliably across the card width.
     """
+    level = min(level, floor_limit() - 1)       # past the last one as on it
     priority = state.PICK[f"floor{level}"]
     banned   = state.IGNORE[f"floor{level}"]
     logging.debug("Pick: %s | Ignore: %s", priority, banned)
@@ -679,9 +710,7 @@ def _evaluate_packs(level: int,
         logging.debug(
             "Pack scoring: %s",
             ", ".join(f"{n}=slot{s}(w{w})" for n, s, w in scoreboard))
-    state.RUN_PACKS_PICKED = int(getattr(state, "RUN_PACKS_PICKED", 0) or 0) + 1
-    logging.info("Pack: %s (slot %d, run pack-count now %d)",
-                 winning_pack, winning_slot, state.RUN_PACKS_PICKED)
+    logging.info("Pack: %s (slot %d)", winning_pack, winning_slot)
     _report_floor(level, winning_pack)
     return _slot_again(winning_pack, winning_slot, regions)
 
@@ -1309,6 +1338,9 @@ def _configured_search_candidates(level):
     pick on this floor (one pack per floor), if it belongs to the current
     difficulty's pool."""
     name = (getattr(state, "PACK_SEARCH_FLOORS", None) or {}).get(level)
+    run = hollow_run()
+    if run:
+        name = run.pack_for(level, name)
     if not name or name not in PACK_SEARCH_KEYS:
         return []
     key = PACK_SEARCH_KEYS[name]
@@ -1413,11 +1445,11 @@ def pack() -> bool:
     if not ops.find("PackChoice"):
         return False
 
-    state.LVL = _read_floor_number(state.LVL)
+    state.LVL = 6 if state.PAST_FLOOR_5 else _read_floor_number(state.LVL)
     state.FORFEIT_MAP_TRIES = 0
     if forfeit_due(state.LVL):
         _cards_in_or_still()
-        if _floor_certain(state.LVL) and forfeit_on_pack_screen():
+        if (state.PAST_FLOOR_5 or _floor_certain(state.LVL)) and forfeit_on_pack_screen():
             return True
     _maybe_switch_difficulty(state.LVL)
     stuck = state.PACK_STUCK
@@ -1450,13 +1482,10 @@ def pack() -> bool:
         # apart: the new ones hang in their slots within a second.
         time.sleep(0.7)
 
-    # The arrows beside the cards show how many there are: up to five, and
-    # fewer start further right.
     card_count = 5
     box = _cards_in()
     if box is not None:
-        center_x, _ = box.center
-        card_count = 5 - min(max(center_x - 21, 1) // 157, 2)
+        card_count = _card_count(box)
     else:
         _wait_cards_still()
 
@@ -1495,6 +1524,8 @@ def pack() -> bool:
     # The configured pack itself: while hunting it (refreshes + the search
     # window) it is the ONLY acceptable pick on this floor.
     want = _cands[0][1] if _cands else None
+    # THRILLVADE takes any pack its sheet names for the floor.
+    only = None if state.RUN_SCRIPT == "thrill" else want
     if want:
         logging.info("PackSearch: floor %d wants %s - refreshing for it, "
                      "then Pack Search.", state.LVL, want)
@@ -1508,12 +1539,12 @@ def pack() -> bool:
         # never refreshes. The configured Pack Search fallback still
         # applies: a strict pass first, then the search window on a miss.
         slot = _evaluate_packs(state.LVL, regions, 0, 0, strict=custom_search,
-                               only=want)
+                               only=only)
     else:
         skip = 0
         while True:
             slot = _evaluate_packs(state.LVL, regions, skip, refresh_budget,
-                                  strict=strict, only=want)
+                                  strict=strict, only=only)
             if slot is not None or skip >= refresh_budget:
                 break
             if _refresh_cards(regions):

@@ -46,7 +46,7 @@ def test_saikai_summary_reads_like_the_run_that_will_happen():
     assert rows["Team name"] == "Poise"
     assert rows["Market"] == "Swap, Buy 6, Fuse 2, Enhance 4"
     assert rows["Skill replacement"] == "Ryōshū"
-    assert rows["Pack search"] == "The run's own packs, 3 refreshes"
+    assert rows["Pack search"] == "One pack per floor, 3 refreshes"
     # A pack set on two floors is one pack, not two.
     assert rows["Packs"] == "1 picked, 2 avoided"
     assert rows["Switched on"] == "Claim bonus, Restart on failure"

@@ -10,6 +10,7 @@ import numpy as np
 from . import params as p
 from . import telemetry as tele
 from . import dxgi_capture
+from . import game_window
 from .profiles import get_macro_profile, maybe_rhythm_jitter, randomize_with_profile
 from .movement.builder import build_trajectory
 from .movement.inertia import get_inherited_velocity, update_inertia
@@ -208,12 +209,19 @@ def get_position():
     user32.GetCursorPos(ctypes.byref(point))
     return point.x, point.y
 
-def getActiveWindowTitle():
-    hwnd = user32.GetForegroundWindow()
+def _title(hwnd):
     length = user32.GetWindowTextLengthW(hwnd)
     buff = ctypes.create_unicode_buffer(length + 1)
     user32.GetWindowTextW(hwnd, buff, length + 1)
     return buff.value
+
+def getActiveWindowTitle():
+    return _title(user32.GetForegroundWindow())
+
+def title_at(x, y):
+    """Title of the window that a click at this point of the screen goes to."""
+    hwnd = user32.WindowFromPoint(wintypes.POINT(int(x), int(y)))
+    return _title(user32.GetAncestor(hwnd, 2))
 
 def center(target=None):
     """Center of a window title, region (l,t,w,h), or primary screen."""
@@ -496,12 +504,46 @@ def dragTo(x, y, duration=0.1, button='left', tsize=(5.0, 5.0), start_x=None, st
         mouseUp(button, delay=0.03)
     _fail_safe_check()
 
+# BlueStacks makes a flick of every notch, and one flick alone runs past more
+# teams than the list shows. The phone's lists are pulled along with the button
+# down instead, as far as the wheel takes them on the PC. Sizes at 1920x1080.
+_NOTCH = 32
+_SLACK = 14             # a pull starts to count after this much
+_ASIDE = 230            # beside the thing it started on: letting go there clicks nothing
+_EDGE = 24
+
+
+def _pull(notches):
+    left, top, width, height = p.WINDOW
+    k = width / 1920
+    x, y = get_position()
+    side = 1 if x < left + width / 2 else -1
+    way = notches * _NOTCH * k
+    while abs(way) >= 1:
+        sign = 1 if way > 0 else -1
+        room = (top + height - y if way > 0 else y - top) - (_EDGE + _SLACK) * k
+        part = min(abs(way), max(room, _NOTCH * k))
+        end = y + sign * (part + _SLACK * k)
+        mouseDown(delay=0.03, jitter=0.01)
+        try:
+            moveTo(x, end, duration=0.22 + part / k / 2400, tsize=(2, 2), curve=0, n_sub=1)
+            moveTo(x + side * _ASIDE * k, end, duration=0.12, tsize=(8, 2), curve=0, n_sub=1)
+            time.sleep(0.25)            # or the list goes on by itself
+        finally:
+            mouseUp(delay=0.03, jitter=0.01)
+        moveTo(x, y)
+        way -= sign * part
+
+
 def scroll(clicks, x=None, y=None):
     _fail_safe_check()
     _ensure_mouse_settings()
     _apply_macro_rhythm()
     if x is not None and y is not None:
         moveTo(x, y)
+    if game_window.on_a_phone():
+        _pull(clicks)
+        return
 
     direction = 1 if clicks > 0 else -1
     count = abs(int(clicks))
@@ -557,7 +599,9 @@ _advised_window_size = None
 
 
 def set_window():
-    hwnd = ctypes.windll.user32.FindWindowW(None, p.LIMBUS_NAME)
+    # Every look at the window in front asks for this title.
+    p.LIMBUS_NAME, window, hwnd = game_window.find()
+    wrong = game_window.fit(window, hwnd, press) if window != hwnd else None
 
     rect = ctypes.wintypes.RECT()
     ctypes.windll.user32.GetClientRect(hwnd, ctypes.byref(rect))
@@ -592,8 +636,9 @@ def set_window():
     # set_window() re-runs on every resume and stuck recovery. Raise the
     # advice once per window size, not each time.
     global _advised_window_size
-    if (int(client_width / 16) != int(client_height / 9)
-            and _advised_window_size != (client_width, client_height)):
-        _advised_window_size = (client_width, client_height)
-        p.WARNING(f"Game window ({client_width} x {client_height}) is not 16:9\nIt is recommended to set the game to either\n1920 x 1080 or 1280 x 720")
+    if window == hwnd and int(client_width / 16) != int(client_height / 9):
+        wrong = client_width, client_height
+    if wrong and _advised_window_size != wrong:
+        _advised_window_size = wrong
+        p.WARNING("Game window (%d x %d) is not 16:9\nIt is recommended to set the game to either\n1920 x 1080 or 1280 x 720" % wrong)
 

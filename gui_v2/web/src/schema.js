@@ -12,7 +12,7 @@ const scSetup=()=>{const s=S.schema;return sec('Run setup',num('schema.runs','Ru
   +sw('schema.week','Stop at the weekly limit',`Stops once the ${kilo(XC.week.of)} EXP for the week are in. It resets every ${XC.week.reset.replace(' ',' at ')}.`)
   +row('until','No new run after',s.until||'Off',{l:'until -1',r:'until 1',a:'until 0',msg:`No run starts after this time, but an open one gets finished. The arrows change it by half an hour${s.until?', and a click turns it off':''}.`}))
  +sec('How it plays',pickr('schema.upto','Play up to',[1,2,3,4,5],'Gives the run up after this boss. The EXP so far stays, but a full run gives the most.',{f:stopAt})
-  +num('schema.retries','Retries after a lost fight','The game gives two per run. At 0, the first lost fight ends the run.',0,2)
+  +num('schema.retries','Retries<i class="w"> after a lost fight</i>','The game gives two per run. At 0, the first lost fight ends the run.',0,2,{lh:1})
   +pickr('schema.route','Route',['Careful','Normal','Bold'],'How brave to be. Bold takes hard fights for better rewards, Careful stays away from them.'))};
 /* the week as a comb: ten cells of 100 EXP that fill with honey */
 const comb=have=>`<div class="comb" style="--z:2;--ring:url(${src('ring',32)})">${Array.from({length:10},(_,i)=>{const n=clamp(have/(XC.week.of/10)-i,0,1);return `<div class="cell" style="left:${i%5*64+(i>4?32:0)}px;top:${i>4?56:0}px;width:64px;height:72px;background-image:url(${src('cell32',n===1?5:Math.min(4,Math.ceil(n*5)))})" ${C('wx'+i,have==null?'Every cell is 100 EXP.':`${have} of ${kilo(XC.week.of)} EXP this week. A won run gives about 320. It resets on ${XC.week.reset.replace(' ',' at ')}.`)}></div>`}).join('')}</div>`;

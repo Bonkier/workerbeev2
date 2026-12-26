@@ -52,6 +52,20 @@ def picture(name):
     return cv2.imread(str(next(FOLDER.glob(name + ".*"))))
 
 
+def windows_texts():
+    """The two lines an unactivated Windows writes, in Russian and in German."""
+    both = cv2.imread(str(FOLDER.parent / "windows_text.png"), 0)
+    return both[:38], both[38:, :409]
+
+
+def under(im, text, top, right=1827):
+    h, w = text.shape
+    out, x = im.astype(np.float32), right - w + 1
+    a = text[..., None] / 255 * .7
+    out[top:top + h, x:x + w] = out[top:top + h, x:x + w] * (1 - a) + 173 * a
+    return out.astype(np.uint8)
+
+
 def plain(v):
     if isinstance(v, dict):
         return {str(k): plain(x) for k, x in v.items()}
@@ -131,6 +145,80 @@ def test_two_digits_that_touch_are_still_two(light):
     assert F.advice(im)[1] == 595
 
 
+def test_an_activate_windows_over_the_counters_changes_nothing():
+    """It lies across "ID 0/1" on a Windows without a key. The 0 was read as an
+    8, so every card counted as chosen and the choice went round and round."""
+    cuts = cv2.imread(str(FOLDER / "counters_windows.webp"))
+    want = [{"id": (0, 1), "ego": (0, 1)}, {"id": (1, 1), "ego": (0, 1)},
+            {"id": (1, 2), "ego": (0, 0)}, {"id": (0, 2), "ego": (0, 0)}]
+    for i, w in enumerate(want):
+        im = np.zeros((1080, 1920, 3), np.uint8)
+        im[930:1050, 1590:1890] = cuts[120 * i:120 * (i + 1)]
+        assert F.picks(im) == w, i
+
+
+def sharpened(im, k):
+    """What the sharpening of a graphics driver makes of a picture."""
+    a = im.astype(np.float32)
+    return np.clip(a + k * (a - cv2.GaussianBlur(a, (0, 0), 1)), 0, 255).astype(np.uint8)
+
+
+@pytest.mark.parametrize("k", [0, 1.5, 3, 4])
+def test_the_counters_are_read_on_a_sharpened_picture(k):
+    """In a pack with E.G.O only, "E.G.O 0/2" stands alone in the middle and
+    small. A user's run hung there: the figures came apart into outlines."""
+    for name in ("pack_ego_only", "cards"):
+        assert plain(F.picks(sharpened(picture(name), k))) == WANT[name]["picks"], name
+    cuts = cv2.imread(str(FOLDER / "counters_windows.webp"))
+    im = np.zeros((1080, 1920, 3), np.uint8)
+    im[930:1050, 1590:1890] = cuts[:120]
+    assert F.picks(sharpened(im, k)) == {"id": (0, 1), "ego": (0, 1)}
+
+
+def test_a_counter_that_is_not_there_is_not_made_up():
+    im = picture("pack_ego_only")
+    im[940:1030, 1754:1880] = im[1012, 1800]
+    assert F.picks(im) == {"id": (0, 0), "ego": (0, 0)}
+
+
+def test_a_level_up_is_known_whatever_its_numbers_say():
+    """It was known by the lower edge of the weekly EXP: with 743 of 1000 a
+    finished run stood in front of it until it gave up."""
+    im = picture("level_up")
+    im[560:680, 760:1070] = im[700, 700]
+    assert V.screen(im) == "popup_pass"
+    assert V.screen(sharpened(im, 2)) == "popup_pass"
+
+
+def test_an_unknown_message_with_one_button_is_a_notice():
+    im = picture("level_up")
+    im[400:440, 860:1060] = im[460, 960]
+    assert V.screen(im) == "notice"
+    assert abs(V.notice(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)) - 769) < 3
+    im[740:800, 870:1050] = im[460, 960]
+    assert V.screen(im) is None
+
+
+def test_the_menu_is_known_under_a_long_activate_windows():
+    """In Russian or German the text is long enough to lie across the Drive
+    button, with its second line on the word."""
+    menu = picture("menu")
+    for text in windows_texts():
+        for top in range(930, 973, 6):
+            im = under(menu, text, top)
+            name, (x, y) = M.screen(im)
+            assert name == "menu" and abs(x - 1473) < 4 and 930 < y < 1000, top
+            dim = under((menu * .35).astype(np.uint8), text, top)
+            assert M.screen(dim) == (None, None) and M.covered(dim), top
+
+
+def test_no_other_screen_passes_for_the_menu_under_the_text():
+    for name, want in WANT.items():
+        if want["screen"] is not None:
+            for text in windows_texts():
+                assert M.screen(under(picture(name), text, 942)) == (None, None), name
+
+
 def test_the_lobby_tells_an_open_run_and_the_pass():
     assert WANT["lobby_open"]["paused"] == 40
     assert WANT["lobby"]["paused"] is None
@@ -140,7 +228,16 @@ def test_the_lobby_tells_an_open_run_and_the_pass():
 
 def test_a_dimmed_menu_is_not_the_menu():
     assert M.screen(picture("menu"))[0] == "menu"
-    assert M.screen((picture("menu") * .35).astype(np.uint8)) == (None, None)
+    dim = (picture("menu") * .35).astype(np.uint8)
+    assert M.screen(dim) == (None, None) and M.covered(dim)
+    assert not M.covered(picture("menu")) and not M.covered(picture("lobby"))
+
+
+def test_the_drive_button_is_read_in_the_dark_look_too():
+    dark = np.zeros((1080, 1920, 3), np.uint8)
+    dark[1019:1045, 1443:1503] = M.DARK[..., None]
+    assert M.screen(dark) == ("menu", (1473, 977))
+    assert M.covered((dark * .3).astype(np.uint8))
 
 
 def test_every_screen_has_somebody_who_handles_it():

@@ -59,6 +59,7 @@ class Player:
         self.last, self.repeat, self.known, self.mark = None, 0, H.clock(), H.clock()
         self.lines, self.odd, self.olds, self.retried, self.failed = {}, [], [], [], []
         self.doing, self.told, self.menu = "", None, None
+        self.covers = 0                                   # windows closed over the main menu
 
     # ------------------------------------------------------------ bookkeeping
     @property
@@ -238,6 +239,12 @@ class Player:
             n, at = M.screen(img)
         if n is None:
             quiet = H.clock() - self.known
+            if self.last in (None, *OUTSIDE) and quiet > 4 and self.covers < 3 and M.covered(img):
+                self.covers += 1
+                self.say("a window lies over the menu, closing it")
+                H.escape()
+                H.rest(2)
+                return
             if self.last is None and quiet > 25:
                 raise H.Refused("Schemacraft cannot be started from this screen. Open the main menu or the Schemacraft lobby in the game, then start again.")
             if quiet > (70 if self.last == "fight" else 30):
@@ -249,10 +256,12 @@ class Player:
         if self.repeat > {"map": 10, "menu": 4, "drive": 4}.get(n, 14):
             raise Stuck(f"no way on from '{n}'")
         self.last = n
-        if n not in OUTSIDE and not self.active:
-            if not self.m.get("playing"):
-                self.adopt()
-            self.count_run()
+        if n not in OUTSIDE:
+            self.covers = 0
+            if not self.active:
+                if not self.m.get("playing"):
+                    self.adopt()
+                self.count_run()
         if at:
             self.on_menu(n, at)
         else:
@@ -1093,19 +1102,25 @@ class Player:
             return
         self.report("Choosing cards")
         c, need = F.cards(im), F.picks(im)
+        if c and self.repeat > 3 and not (need["id"][1] + need["ego"][1]):
+            need = R.asked(c)
+            self.say(f"cards: the counters cannot be read, by the number of cards {need}")
         if not c or not (need["id"][1] + need["ego"][1]):
+            if self.repeat == 4:
+                self.say("cards: none found")
             H.rest(.6)
             return
         for k in c:
             k["full"] = F.full(im, k["x"])
             if k["sw"] and k["sw"]["on"] == "right":
                 self.tap(k["x"] - 55, 288, wait=.25)
-        if need["id"][0] + need["ego"][0]:                # chosen before (after a cancelled popup or a restart): drop them
+        if need["id"][0] + need["ego"][0] and self.repeat < 3:      # chosen before (after a cancelled popup or a restart): drop them
             for k in F.chosen(im, c, need):
                 self.tap(k["x"], 490, wait=.3)
             im = self.still(timeout=1.0)
             need = F.picks(im)
             if need["id"][0] + need["ego"][0]:
+                self.say(f"cards: some stay chosen, the counters say {need}")
                 return
         crowded = any(k["full"] for k in c)
         self.olds = [n for n in F.craft(im)[:1] if n]

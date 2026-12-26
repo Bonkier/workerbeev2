@@ -1,5 +1,6 @@
 from .utils.utils import *
 from .utils import params as p
+from .hollow import hollow_run
 
 
 mounting_trials = [
@@ -283,11 +284,14 @@ def grab_EGO():
     trials = None
     rows = None
     by_trial = get_gift_hp_free
-    if p.RUN_SCRIPT in ("hollow", "mao") and now.button("trials"):
+    pick = _take
+    if p.RUN_SCRIPT == "thrill":
+        from .thrill import free_pick as pick
+    if (hollow_run() or p.RUN_SCRIPT in ("mao", "thrill")) and now.button("trials"):
         # These runs keep the enemies' Max HP down: the trial row decides
         # which gifts are even considered.
         rows = (screenshot(region=REG["buffs"]), screenshot(region=REG["trials"]))
-        if p.RUN_SCRIPT == "mao":
+        if p.RUN_SCRIPT in ("mao", "thrill"):
             from .mao import get_gift_low_hp as by_trial
             rows = rows[:1]
     if p.HARD and now.button("trials"):
@@ -320,7 +324,7 @@ def grab_EGO():
             if rows is not None:
                 image = by_trial(image, owned_x, *rows, taken=taken)
             else:
-                image = _take(image, owned_x, taken)
+                image = pick(image, owned_x, taken)
             time.sleep(0.1)
 
     look = screenshot(region=REG["EGO"])
@@ -362,21 +366,31 @@ def get_card(card):
             break
     chain_actions(click, [Action("Confirm.1", ver="connecting")])
 
+def _card_order():
+    """The cards by priority. Of the one after floor 5 only the starlight
+    outlives the run; without it, one that opens no window is quickest."""
+    return (4, 1, 3, 0, 2) if p.PAST_FLOOR_5 else p.CARD
+
+
 def grab_card():
     '''Pick the reward card per priority; True if one was selected.'''
     if not now.button("encounterreward"): return False
+    order = _card_order()
 
     win_moveTo(1000, 900)
     now_click.button("Cancel") # in case of misclick
     # The cards are dealt out one by one. The first on the list is taken as
     # soon as it shows, any other once all of them lie still.
     wait_while_condition(
-        condition=lambda: not now.button(f"card{p.CARD[0]}", "Card")
+        condition=lambda: not now.button(f"card{order[0]}", "Card")
                           and not wait_still(REG["Card"], timer=0.35),
         interval=0.05, timer=1.4
     )
-    for i in p.CARD:
+    for i in order:
         if now.button(f"card{i}", "Card"):
+            if p.PAST_FLOOR_5:
+                logging.info("Card after floor 5: %s.",
+                             "starlight" if i == 4 else "no starlight on offer")
             get_card(f"card{i}")
             # The window with the card's gift takes a click below it, no key.
             wait_while_condition(

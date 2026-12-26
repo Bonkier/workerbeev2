@@ -5,7 +5,7 @@ import cv2
 import numpy as np
 
 from .assets import picture
-from .digits import chars, first, glyphs, match, read, soft, split
+from .digits import chars, first, glyphs, line, match, read, soft, split
 
 
 def num(t):
@@ -191,21 +191,27 @@ def uptie_now(img, x):
     return any(abs(w + 35 - x) < 14 for w, _ in words(img, 585, 634, "select", .68))
 
 
+def blurred(p):
+    """A display that sharpens the picture breaks the figures into outlines; a blur puts them together again."""
+    return cv2.GaussianBlur(p, (0, 0), 1)
+
+
+COUNTS = {h: {(n, m): blurred(line(f"{n}/{m}", "count", h)) for m in (1, 2, 3) for n in range(m + 1)} for h in (20, 28)}
+
+
 def picks(img):
-    """What is chosen and what has to be: {'id': (n, m), 'ego': (n, m)}. A kind that is not in the pack is (0, 0)."""
-    def row(box):
-        x, y, w, h = box
-        g = glyphs(ink(img[y:y + h, x:x + w]), 15, 40)
-        if len(g) < 2:
-            return None
-        a, b = match(g[0][4], "count"), match(g[-1][4], "count")
-        return (int(a[0]), int(b[0])) if min(a[1], b[1]) > .6 else None
-    gap = ink(img[950:1020, 1800:1874])[36:41].max()
-    if gap > .5:                                         # one kind only, written larger
-        r = row((1798, 966, 78, 44)) or (0, 0)
-        ego = any(c["ego"] for c in cards(img))
-        return {"id": (0, 0) if ego else r, "ego": r if ego else (0, 0)}
-    return {"id": row((1804, 956, 60, 32)) or (0, 0), "ego": row((1822, 988, 52, 32)) or (0, 0)}
+    """What is chosen and what has to be: {'id': (n, m), 'ego': (n, m)}. A kind that is not in the pack is (0, 0).
+    Each "n/m" is compared as a whole: the "Activate Windows" of a Windows without a key lies across them."""
+    def row(x, y, w, h, size):
+        v = blurred(ink(img[y:y + h, x:x + w]))
+        s, r = max((float(cv2.matchTemplate(v, t, cv2.TM_CCOEFF_NORMED).max()), k) for k, t in COUNTS[size].items())
+        return (s, r) if s > .6 else (0, (0, 0))
+    one = max(row(1794, 962, 82, 50, 28), row(1814, 970, 62, 38, 20))      # one kind only, in the middle: "ID 0/2" is written larger, "E.G.O 0/2" is not
+    id_, ego = row(1798, 954, 72, 36, 20), row(1814, 984, 62, 38, 20)
+    if one[0] > max(id_[0], ego[0]):
+        with_ego = any(c["ego"] for c in cards(img))
+        return {"id": (0, 0) if with_ego else one[1], "ego": one[1] if with_ego else (0, 0)}
+    return {"id": id_[1], "ego": ego[1]}
 
 
 def visited(img):

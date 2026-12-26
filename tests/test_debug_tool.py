@@ -282,6 +282,16 @@ def test_the_windows_own_fixes(coord, as_admin, monkeypatch):
 TALL = dict(HOST, height=1280, work=(0, 0, 1920, 1232))
 
 
+def test_the_phone_s_own_resolution_counts_in_bluestacks():
+    game = {"window": (1, 33, 1886, 998), "phone": "BlueStacks", "resolution": (1920, 1080)}
+    facts = {"game": game, "displays": [], "host": None}
+    assert T._shape(facts) is None                         # a run fits the window
+    assert "1886 x 998" in T._shape({**facts, "game": dict(game, resolution=None)})["title"]
+    found = T._shape({**facts, "game": dict(game, resolution=(1600, 1200))})
+    assert "BlueStacks isn't 16:9: 1600 x 1200" in found["title"] and found["fix"] is None
+    assert "Settings > Display" in found["steps"][0]
+
+
 def test_a_game_of_the_wrong_shape_gets_the_right_size(coord, as_admin, monkeypatch):
     asked = []
     monkeypatch.setattr(R, "bare_game", lambda facts, size: asked.append(size))

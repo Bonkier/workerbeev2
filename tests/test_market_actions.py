@@ -66,7 +66,7 @@ def visit(monkeypatch):
                         ("MARKET_ACTIONS", None), ("MARKET_GIFTS", {}), ("MARKET_REFRESH_COUNT", 0),
                         ("MARKET_REFRESH_UNTIL_COST", False), ("BUY_EGO_FUEL", True),
                         ("SKIP_EGO_BUYING", False), ("SKIP_EGO_FUSION", False),
-                        ("SKIP_EGO_ENHANCING", False), ("SKIP_EGO_CHECK", False),
+                        ("SKIP_EGO_ENHANCING", False),
                         ("CUSTOM_FUSE_DONE", set()), ("CUSTOM_ENHANCE_DONE", {}),
                         ("RUN_BOUGHT", set()), ("SWAPS_OPEN", False), ("SHELF_REFRESHES", 0),
                         ("SKILL_REPLACE_ACTIVE", set())):

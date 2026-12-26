@@ -147,6 +147,8 @@ def _facts(preset: dict) -> list:
     else:
         detail = str(m.get("difficulty") or "Normal")
     facts.append(("Difficulty", "%s \u00b7 %s" % (code, detail)))
+    if preset.get("starlight"):
+        facts.append(("Starlight per run", preset["starlight"]))
     _run, team = _team(preset)
     if team.get("keyword"):
         facts.append(("Team name", str(team["keyword"])))
@@ -170,8 +172,9 @@ def _facts(preset: dict) -> list:
     facts.append(("Pack search", packs if packs else "Off"))
     avoided = _avoided(m)
     facts.append(("Avoided packs", str(avoided) if avoided else "None"))
+    from .run_config import RUN_SLOTS
     tags = None
-    for key in ("market_gifts_hollow", "market_gifts_saikai", "market_gifts_mao",
+    for key in (*("market_gifts_" + slot for slot in RUN_SLOTS.values()),
                 "market_gifts"):
         if key in m:
             tags = m[key]

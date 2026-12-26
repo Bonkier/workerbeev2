@@ -1,6 +1,7 @@
 """No text in the app speaks as a person: it says what a thing does."""
 import ast
 import glob
+import json
 import os
 import re
 
@@ -45,3 +46,24 @@ def test_the_page_and_the_help_name_no_person():
             assert not spoken.findall(f.read()), path
     with open(os.path.join(ROOT, "Help.txt"), encoding="utf-8") as f:
         assert not PERSON.findall(f.read())
+
+
+def test_the_discord_is_reached_by_name_only():
+    """The server has no public invite: no link to it anywhere, and the About
+    text of both windows and the Help say whom to add."""
+    from gui_v2.copy import HELP_ABOUT_BODY
+    from gui_v2.help_page import DISCORD_NAME
+    paths = [os.path.join(ROOT, "Help.txt")]
+    for ext in ("py", "js", "json", "html"):
+        paths += glob.glob(os.path.join(ROOT, "gui_v2", "**", "*." + ext), recursive=True)
+    for path in paths:
+        with open(path, encoding="utf-8-sig") as f:
+            text = f.read()
+        assert not re.search(r"discord(?:\.gg|(?:app)?\.com/invite)/", text), path
+    line, = [p for p in HELP_ABOUT_BODY.split("\n\n") if "@" + DISCORD_NAME in p]
+    with open(os.path.join(ROOT, "gui_v2", "web", "src", "data.json"), encoding="utf-8") as f:
+        assert line in json.load(f)["about"]
+    with open(paths[0], encoding="utf-8") as f:
+        assert "@" + DISCORD_NAME in f.read()
+    with open(os.path.join(ROOT, "gui_v2", "web", "src", "pages3.js"), encoding="utf-8") as f:
+        assert "Copies %s, the name to add on Discord." % DISCORD_NAME in f.read()

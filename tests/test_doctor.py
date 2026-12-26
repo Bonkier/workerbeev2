@@ -17,7 +17,7 @@ from wbcore.utils import doctor as D
 from wbcore.utils import params as p
 from wbcore.utils import repairs as R
 from wbcore.utils import utils as U
-from wbcore.utils.paths import PTH, REG
+from wbcore.utils.paths import DARK, PTH, REG
 from wbcore.vision import finder
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(__file__)), "src", "wbcore")
@@ -93,21 +93,45 @@ def test_other_words_are_letters_and_an_empty_place_is_neither():
     assert D.why({"score": 0.89, "gray": 0.91, "soft": 0.8, "size": 0.8}) == "letters"
 
 
-def test_the_main_menu_shows_whether_the_lettering_is_right():
+# Where the bar's icons and words stand in either look.
+_BAR = {"usual": (902, 962), "dark": (941, 1022)}
+
+
+def _bar(look):
+    """A main menu in that look on noise, and where its Theater word stands."""
     rng = np.random.default_rng(3)
     frame = cv2.GaussianBlur(rng.integers(0, 90, (1080, 1920, 3), np.uint8), (0, 0), 2)
-    assert D._read_letters({"_frame": frame}) is None
-    for name, (x, y, _w, _h) in D._MENU.items():
-        cut = D.picture(PTH[name])
-        frame[y + 2:y + 2 + cut.shape[0], x + 2:x + 2 + cut.shape[1]] = cut
+    for name, (x, _y, _w, _h) in D._MENU.items():
+        cut = D.picture(DARK[PTH[name]] if look == "dark" else PTH[name])
+        y = _BAR[look][not name.endswith("Icon")]
+        frame[y:y + cut.shape[0], x + 2:x + 2 + cut.shape[1]] = cut
+    return frame, (D._MENU["menuTheater"][0], _BAR[look][1])
+
+
+@pytest.mark.parametrize("look", _BAR)
+def test_the_main_menu_shows_whether_the_lettering_is_right(look):
+    assert D._read_letters({"_frame": np.zeros((1080, 1920, 3), np.uint8)}) is None
+    frame, (x, y) = _bar(look)
     assert D._read_letters({"_frame": frame})["words"] > 0.99
-    x, y, w, h = D._MENU["menuTheater"]
-    frame[y:y + h, x:x + w] = 40
-    cv2.putText(frame, "Theater", (x + 8, y + 30), cv2.FONT_HERSHEY_TRIPLEX, 0.8, (170, 200, 230))
+    frame[y:y + 40, x:x + 120] = 40
+    cv2.putText(frame, "Theater", (x + 8, y + 26), cv2.FONT_HERSHEY_TRIPLEX, 0.8, (170, 200, 230))
     letters = D._read_letters({"_frame": frame})
     assert letters["drawn"] > 0.99 and letters["words"] < 0.8
     assert [row["key"] for row in D.review(fine(letters=letters))] == ["letters"]
     assert D._read_letters({}) is None
+
+
+def test_a_button_is_compared_with_the_look_that_is_up():
+    """In the Dark UI mode a button that stands there is not called missing."""
+    name, place = "Drive", (1400, 940, 200, 140)
+    for shown in (PTH[name], DARK[PTH[name]]):
+        frame = np.full((1080, 1920, 3), 30, np.uint8)
+        cut = D.picture(shown)
+        frame[950:950 + cut.shape[0], 1430:1430 + cut.shape[1]] = cut
+        wanted, look = D.fitting(frame, PTH[name], place)
+        assert np.array_equal(wanted, cut) and D.why(look) == ""
+        assert look["box"][:2] == (1430, 950)
+    assert D.fitting(frame, None, place) == (None, None)
 
 
 def test_a_picture_that_is_not_there_is_none(tmp_path):
@@ -208,6 +232,26 @@ def test_every_known_problem_is_found_with_its_fix(changed, key, fix):
     row, = [row for row in D.review(facts) if row["key"] == key]
     assert row["fix"] == fix and row["title"] and "%" not in row["title"].replace("100%", "")
     assert row["steps"] or row["level"] == "info"
+
+
+def test_the_phone_version_has_its_own_words_and_none_of_the_pc_games_files(frames):
+    phone = {"game": {"phone": "BlueStacks", "path": "C:/BlueStacks_nxt/HD-Player.exe"}}
+    assert D._read_options(phone) is None and D._read_folder(phone) == ""
+    small = fine(game=dict(phone["game"], window=(0, 0, 1200, 675), framed=True),
+                 options=None, folder="", updated=None)
+    assert R.plan_size(small) is None
+    [found] = D.review(small)
+    assert found["key"] == "small" and found["fix"] is None and "maximise" in found["steps"][0]
+    assert ("Limbus Company", "open in BlueStacks", True) in D.rows(small)
+    small["game"]["phone"] = "MuMuPlayer"
+    assert ("Limbus Company", "open in MuMuPlayer", True) in D.rows(small)
+    assert "MuMuPlayer" in D.review(small)[0]["steps"][0]
+    for changed, said, never in (({"game": dict(phone["game"], minimised=True, window=None)},
+                                  "BlueStacks", "Limbus Company"),
+                                 ({"game": phone["game"], "capture": {"brightness": 1.0}},
+                                  "in front", "Graphics")):
+        steps = " ".join(D.review(fine(options=None, folder="", updated=None, **changed))[0]["steps"])
+        assert said in steps and never not in steps
 
 
 def test_capture_through_dxgi_only_matters_on_windows_10(monkeypatch):
@@ -643,6 +687,18 @@ def test_the_memory_of_this_pc_can_be_read():
     sizes = [size for _name, size in memory["takers"]]
     assert sizes == sorted(sizes, reverse=True) and all(size >= 2 ** 30 for size in sizes)
     assert not any(name.endswith(".exe") for name, _size in memory["takers"])
+
+
+def test_the_game_isn_t_named_among_the_programs_that_take_memory(monkeypatch):
+    monkeypatch.setattr(D, "_processes", lambda: [(os.getpid(), "HD-Player.exe")])
+    monkeypatch.setattr(D._kernel, "K32GetProcessMemoryInfo",
+                        lambda _handle, held, _size: setattr(held._obj, "own", 11 * 2 ** 30) or 1,
+                        raising=False)
+    seen = []
+    for program in ("hd-player.exe", "limbuscompany.exe"):
+        monkeypatch.setattr(D.game_window, "program", lambda _hwnd: program)
+        seen.append([name for name, _size in D._read_memory({})["takers"]])
+    assert seen == [[], ["HD-Player"]]
     assert os.getpid() in [pid for pid, _exe in D._processes()]
 
 

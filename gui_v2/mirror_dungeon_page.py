@@ -21,11 +21,12 @@ from PySide6.QtWidgets import (
 
 from wbcore.team_names import NAMES
 
-from .run_config import (DEFAULT_TEAMS, HOLLOW_LABEL, MAO_LABEL,
-                         MARKET_CONTROLS, PLANNED_SLOTS, RUN_FLIPS,
-                         RUN_GRACE_SEEDS, RUN_SEARCH_GIFTS, RUN_SLOTS,
+from .run_config import (DEFAULT_TEAMS, MARKET_CONTROLS, PLANNED_SLOTS,
+                         RUN_EMBLEMS, RUN_FLIPS, RUN_GRACE_SEEDS,
+                         RUN_SEARCH_GIFTS, RUN_SLOTS,
                          RUN_SWAP_SEEDS, RUN_TEAMS, SAIKAI_LABEL,
-                         SAIKAI_REFRESHES, SWAP_ORDER, clean_actions,
+                         SAIKAI_REFRESHES, SHOP_STEP_KEYS, SWAP_ORDER,
+                         clean_actions,
                          floors_phrase, normal_tags, own_tags, plan_seeded,
                          planned_floor_tags,
                          planned_tags, scripted_run, skip_floor_set,
@@ -717,13 +718,14 @@ _MARKET_SLOTS = ("normal", *RUN_SLOTS.values())
 # the macro does, stored the way the backend has always read them.
 _SHOP_STEPS = (
     ("skip_restshop", "Visit the rest shop"),
-    ("skip_ego_check", "Check owned gifts"),
     ("skip_ego_fusion", "Fuse gifts"),
     ("skip_ego_enhancing", "Enhance gifts"),
     ("skip_ego_buying", "Buy gifts"),
     ("skip_sinner_healing", "Heal sinners"),
+    ("skip_ego_check", "Show gifts in Stats"),
 )
-_SHOP_STEP_KEYS = tuple(k for k, _t in _SHOP_STEPS)
+_STEP_TIPS = {"skip_ego_check": "At the last shop, the gifts are read and shown "
+                                "with the run in Stats.\nThat takes a few seconds."}
 
 
 def _clean_market_floors(raw) -> dict:
@@ -751,7 +753,7 @@ def _clean_market_floors(raw) -> dict:
             steps = ent.get("steps")
             if isinstance(steps, dict):
                 picked = {k: v for k, v in steps.items()
-                          if k in _SHOP_STEP_KEYS and isinstance(v, bool)}
+                          if k in SHOP_STEP_KEYS and isinstance(v, bool)}
                 if picked:
                     clean["steps"] = picked
             if clean:
@@ -2476,9 +2478,6 @@ class _FloorCells(QWidget):
     def _lit(self, floor: int) -> bool:
         return False
 
-    def _locked(self, floor: int) -> bool:
-        return False
-
     def _tip(self, floor: int) -> str:
         return ""
 
@@ -2507,8 +2506,7 @@ class _FloorCells(QWidget):
 
     def mouseReleaseEvent(self, e):
         floor = self._cell_at(int(e.position().x()))
-        if (floor is not None and e.button() == Qt.MouseButton.LeftButton
-                and not self._locked(floor)):
+        if floor is not None and e.button() == Qt.MouseButton.LeftButton:
             self._clicked(floor)
         super().mouseReleaseEvent(e)
 
@@ -2518,18 +2516,16 @@ class _FloorCells(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         for i, floor in enumerate(self._floors):
             x = i * (self._CELL_W + self._GAP)
-            lit, locked = self._lit(floor), self._locked(floor)
+            lit = self._lit(floor)
             if lit:
                 fill = QColor(Colors.ACCENT)
-                if locked:
-                    fill.setAlpha(160)
                 ink = QColor(Colors.BG_BASE)
                 edge = fill
             else:
                 fill = QColor(Colors.BG_OVERLAY)
                 ink = QColor(Colors.TEXT_SECONDARY)
                 edge = QColor(Colors.BORDER_SUBTLE)
-            if self._hover == floor and not locked:
+            if self._hover == floor:
                 fill = fill.lighter(112)
                 ink = QColor(Colors.BG_BASE if lit else Colors.TEXT_PRIMARY)
             p.setPen(QPen(edge, 1))
@@ -2543,9 +2539,8 @@ class _FloorCells(QWidget):
 
 class _FloorStrip(_FloorCells):
     """The Difficulty card's floors, lit where the run is Hard. A click on
-    a Normal floor flips the run to Hard from there; a click on the flip
-    floor goes back to Normal throughout. The floors after the flip are
-    Hard by consequence and take no click."""
+    a Normal floor flips the run to Hard from there; a click on a Hard one
+    has Hard start one floor later."""
 
     floor_clicked = Signal(int)
 
@@ -2560,19 +2555,15 @@ class _FloorStrip(_FloorCells):
     def _is_hard(self, floor: int) -> bool:
         return self._hard_from is not None and floor >= self._hard_from
 
-    def _is_locked(self, floor: int) -> bool:
-        return self._hard_from is not None and floor > self._hard_from
-
     _lit = _is_hard
-    _locked = _is_locked
 
     def _tip(self, floor: int) -> str:
-        if self._is_locked(floor):
-            return ("It's Hard from floor %d on. Click floor %d to go back to "
-                    "Normal." % (self._hard_from, self._hard_from))
-        if self._is_hard(floor):
-            return "It's Hard from here on. Click to go back to Normal."
-        return "Click to play on Hard from floor %d on." % floor
+        if not self._is_hard(floor):
+            return "Click to play on Hard from floor %d on." % floor
+        since = "here" if floor == self._hard_from else "floor %d" % self._hard_from
+        then = ("play every floor on Normal" if floor == self._floors[-1]
+                else "start Hard on floor %d instead" % (floor + 1))
+        return "It's Hard from %s on. Click to %s." % (since, then)
 
     def _clicked(self, floor: int):
         self.floor_clicked.emit(floor)
@@ -3621,13 +3612,13 @@ class MirrorDungeonPage(QWidget):
         col.addStretch(1)
         return page
 
-    def _two_columns(self, section, make_row, fixed=True):
-        """Two columns of three shop step rows: on the behaviour rail, or
+    def _two_columns(self, section, steps, make_row, fixed=True):
+        """Shop step rows in two columns: on the behaviour rail, or
         sharing the width (a selector is wider than a switch, and a long
         title on the rail would squeeze it)."""
         cols = QHBoxLayout()
         cols.setSpacing(Sizing.SPACE_XXL)
-        for half in (_SHOP_STEPS[:3], _SHOP_STEPS[3:]):
+        for half in (steps[:3], steps[3:]):
             colw = QWidget(section)
             if fixed:
                 colw.setFixedWidth(_BEHAVIOUR_RAIL)
@@ -3651,9 +3642,11 @@ class MirrorDungeonPage(QWidget):
         def row(key, title):
             tog = Toggle(default=True, parent=section)
             self._shop_steps[key] = tog
-            return SettingRow(title, tog, parent=section, rail=_BEHAVIOUR_RAIL)
+            line = SettingRow(title, tog, parent=section, rail=_BEHAVIOUR_RAIL)
+            line.setToolTip(_STEP_TIPS.get(key, ""))
+            return line
 
-        section.body.addLayout(self._two_columns(section, row))
+        section.body.addLayout(self._two_columns(section, _SHOP_STEPS, row))
         return section
 
     def _build_floor_steps_section(self, fl: int) -> QWidget:
@@ -3668,7 +3661,8 @@ class MirrorDungeonPage(QWidget):
             rows[key] = seg
             return SettingRow(title, seg, parent=section)
 
-        section.body.addLayout(self._two_columns(section, row, fixed=False))
+        steps = [s for s in _SHOP_STEPS if s[0] in SHOP_STEP_KEYS]
+        section.body.addLayout(self._two_columns(section, steps, row, fixed=False))
         return section
 
     # --- Skill swap floors ----------------------------------------
@@ -3924,7 +3918,7 @@ class MirrorDungeonPage(QWidget):
         label = label or self._custom_strategy.selected()
         if label not in RUN_FLIPS:
             return
-        self._hard_from = RUN_FLIPS[label]
+        self._hard_from = RUN_FLIPS[label] or None
         self._apply_hard_switches()
         self._refresh_pools()
         if label == SAIKAI_LABEL and not self._market_refresh_count.value():
@@ -3932,9 +3926,8 @@ class MirrorDungeonPage(QWidget):
         self._save_state()
 
     def _apply_hard_switches(self):
-        """Every floor from the flip on reads Hard; the floors after the
-        flip are locked (Hard cannot go back to Normal), the flip floor and
-        the ones before it are free. The Difficulty control follows."""
+        """Every floor from the flip on reads Hard. The Difficulty control
+        follows."""
         self._sync_floor_strip()
         rows = getattr(self, "_hard_rows", None)
         if not rows:
@@ -3947,11 +3940,6 @@ class MirrorDungeonPage(QWidget):
                 tog.setChecked(self._floor_is_hard(floor))
         finally:
             self._applying_hard = False
-        for floor, tog in rows.items():
-            free = self._hard_from is None or floor <= self._hard_from
-            tog.setEnabled(free)
-            tog.setToolTip("" if free else "Floor %d is on Hard, so this one is too. "
-                           "Turn that one off first." % self._hard_from)
         want = "Hard" if self._hard_from == 1 else "Normal"
         if self._difficulty.selected() != want:
             self._syncing_difficulty = True
@@ -3961,13 +3949,14 @@ class MirrorDungeonPage(QWidget):
                 self._syncing_difficulty = False
 
     def _on_hard_switch(self, floor: int, on: bool):
+        """Hard can't go back to Normal during a run: a floor turned on takes
+        the ones after it along, one turned off the ones before it."""
         if getattr(self, "_applying_hard", False):
             return
-        if on:
-            if self._hard_from is None or floor < self._hard_from:
-                self._hard_from = floor
-        elif floor == self._hard_from:
-            self._hard_from = None
+        if on and not self._floor_is_hard(floor):
+            self._hard_from = floor
+        elif not on and self._floor_is_hard(floor):
+            self._hard_from = floor + 1 if floor < 5 else None
         self._apply_hard_switches()
         self._refresh_pools()
         self._save_state()
@@ -3993,11 +3982,10 @@ class MirrorDungeonPage(QWidget):
                        collapsible=True)
 
         self._custom_strategy = Segmented(
-            list(RUN_SLOTS), default=SAIKAI_LABEL, parent=section)
+            list(RUN_SLOTS), default=SAIKAI_LABEL, parent=section, per_row=4)
         # Each run wears the emblem of the sinner it is built around.
         from .giftart import sinner_icon
-        for label, sinner in ((SAIKAI_LABEL, "Ryōshū"), (HOLLOW_LABEL, "Faust"),
-                              (MAO_LABEL, "Outis")):
+        for label, sinner in RUN_EMBLEMS.items():
             btn = self._custom_strategy._buttons[label]
             btn.setIcon(QIcon(sinner_icon(sinner)))
             btn.setIconSize(QSize(18, 18))
@@ -4186,9 +4174,8 @@ class MirrorDungeonPage(QWidget):
             "custom_strategy": self._custom_strategy.selected(),
             "gift_search": self._gift_search_selection(),
             "market_gifts": self._market_slot_cfg("normal"),
-            "market_gifts_saikai": self._market_slot_cfg("saikai"),
-            "market_gifts_hollow": self._market_slot_cfg("hollow"),
-            "market_gifts_mao": self._market_slot_cfg("mao"),
+            **{"market_gifts_" + slot: self._market_slot_cfg(slot)
+               for slot in RUN_SLOTS.values()},
             "market_actions": self._market_actions_state(),
             "heal_in_actions": True,
             "market_controls": self._market_controls_config(),
@@ -4783,6 +4770,7 @@ class MirrorDungeonPage(QWidget):
             ("winrate", "Always pick winrate", True),
             ("wishmaking", "Wishmaking", False),
             ("claim_on_defeat", "Claim rewards on defeat", False),
+            ("last_card", "Card after floor 5", False),
             ("bank_last", "Bank last run", False),
             # Reaches outside the macro into the OS - gets a Windows logo.
             ("logout_on_finish", "Log out of Windows when finished", False),
@@ -4813,14 +4801,15 @@ class MirrorDungeonPage(QWidget):
             "bonus": "gift", "bonus_one": "one", "enkephalin": "bolt",
             "skip": "skip", "winrate": "trophy", "swap_max_energy": "swap",
             "wishmaking": "sparkle", "restart": "loop",
-            "claim_on_defeat": "chest", "bank_last": "bank", "altf4": "close",
+            "claim_on_defeat": "chest", "last_card": "card", "bank_last": "bank",
+            "altf4": "close",
         }
         by_key = {r[0]: r for r in rows}
         groups = (
             ("RUN", ("bonus", "bonus_one", "enkephalin", "skip", "winrate",
                      "swap_max_energy", "wishmaking", "pack_refreshes")),
             ("ON DEFEAT", ("restart", "retry_count", "claim_on_defeat")),
-            ("WHEN FINISHED", ("bank_last", "altf4", "logout_on_finish")),
+            ("WHEN FINISHED", ("last_card", "bank_last", "altf4", "logout_on_finish")),
         )
         cols = QHBoxLayout()
         cols.setSpacing(Sizing.SPACE_XXL)

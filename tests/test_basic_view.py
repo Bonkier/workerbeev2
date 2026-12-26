@@ -139,8 +139,14 @@ def test_the_saikai_preset_seeds_the_market_and_the_house_of_spiders(page, store
     assert m["gift_search"] == ["Spiderweb Entangled in Red"]
     assert m["starter_gift"] == "Stone Tomb"
     assert m["behaviour"]["swap_max_energy"] is False
-    assert all(not f["enabled"] for f in m["pack_search_cfg"]["floors"].values())
-    assert {v for fl in m["packs"].values() for v in fl.values()} == {"avoid"}
+    # The sheet's pack on each floor, first in its list and searched for.
+    packs = {"1": ("FlatbrokeGamblers", "Flat-broke gamblers"), "2": ("HellsChicken", "Hell's Chicken"),
+             "3": ("HatredandDespair", "Hatred and Despair"), "4": ("Line2", "Line 2"),
+             "5": ("Line1", "MADNESS Line 1")}
+    for floor, (key, name) in packs.items():
+        assert m["pack_search_cfg"]["floors"][floor] == {"enabled": True, "pack": name}
+        assert {k: v for k, v in m["packs"][floor].items() if v != "avoid"} == {key: "priority"}
+    assert m["skill_replace"]["repeats"]["Ryōshū"]["1>3"] == 2
     team = store["app_settings"]["custom_teams"]["SAIKAI"]
     assert team["order"][0] == "Ryōshū" and len(team["order"]) == 7
     assert team["keyword"] == "Poise" and set(team["exclude"]) == set(team["order"])
@@ -224,7 +230,8 @@ def test_both_run_sheets_count_the_avoided_packs(page, store):
     from gui_v2 import presets as P
     from gui_v2 import run_summary as RS
     from gui_v2.preset_details import _facts
-    for key, count in (("hollow", 33), ("saikai", 33), ("mao", 34)):
+    for key, count in (("hollow", 33), ("saikai", 30), ("bullet", 32), ("ideal", 33), ("mao", 34),
+                       ("mao_normal", 33), ("thrill", 14)):
         md = _applied(page, store, key)
         avoided = RS._count_states(md["packs"], md.get("global_packs"), "avoid")
         assert avoided == count and dict(_facts(P.get(key)))["Avoided packs"] == str(count), key
@@ -233,7 +240,7 @@ def test_both_run_sheets_count_the_avoided_packs(page, store):
         if key != "saikai":
             assert rows["Avoided packs"] == str(count)
         else:
-            assert rows["Packs"].endswith(", 33 avoided") and "Avoided packs" not in rows
+            assert rows["Packs"] == "5 picked, 30 avoided" and "Avoided packs" not in rows
     assert dict(_facts({"mirror": {}, "teams": {}}))["Avoided packs"] == "None"
 
 
@@ -483,14 +490,17 @@ def test_more_details_opens_the_run_sheet(page, store, monkeypatch):
     assert ryoshu.notes.textFormat() == Qt.TextFormat.RichText
     assert all(not u.art.pixmap().isNull() for u in dlg.units)
     assert [p.label.text() for p in dlg.facts] == [
-        "DIFFICULTY", "TEAM NAME", "SKILL 3 ONLY", "GRACES", "STARTING GIFTS",
-        "GIFT SEARCH", "PACK SEARCH", "AVOIDED PACKS", "MARKET"]
+        "DIFFICULTY", "STARLIGHT PER RUN", "TEAM NAME", "SKILL 3 ONLY", "GRACES",
+        "STARTING GIFTS", "GIFT SEARCH", "PACK SEARCH", "AVOIDED PACKS", "MARKET", "SKILL SWAPS"]
     values = {p.label.text(): p.value.text() for p in dlg.facts if p.value is not None}
     chips = {p.label.text(): p.chips for p in dlg.facts if p.value is None}
     assert values["DIFFICULTY"] == "3N2H \u00b7 Hard from floor 4"
-    assert values["TEAM NAME"] == "Poise" and values["PACK SEARCH"] == "Off"
-    assert values["AVOIDED PACKS"] == "33"
-    assert sorted(chips) == ["GIFT SEARCH", "GRACES", "MARKET", "STARTING GIFTS"]
+    assert values["STARLIGHT PER RUN"] == "+33"
+    assert values["TEAM NAME"] == "Poise" and values["AVOIDED PACKS"] == "30"
+    assert values["SKILL SWAPS"].startswith("Ry\u014dsh\u016b")
+    assert sorted(chips) == ["GIFT SEARCH", "GRACES", "MARKET", "PACK SEARCH", "STARTING GIFTS"]
+    assert [c.name for c in chips["PACK SEARCH"]] == [
+        "Flat-broke gamblers", "Hell's Chicken", "Hatred and Despair", "Line 2", "MADNESS Line 1"]
     # Stone Tomb is the pick; Star Shower adds the other of the first two.
     assert [c.name for c in chips["STARTING GIFTS"]] == ["Stone Tomb", "Cigarette Holder"]
     assert all(not c._pix.isNull() for c in chips["STARTING GIFTS"])
@@ -502,7 +512,7 @@ def test_more_details_opens_the_run_sheet(page, store, monkeypatch):
     market = {c.name: [(m.key, m.number) for m in c.marks] for c in chips["MARKET"]}
     assert len(market) == 9 and all(not c.art._pix.isNull() for c in chips["MARKET"])
     assert market["Contaminated Needle & Thread"] == [
-        ("keep_fuse", 0), ("keep_sell", 0), ("buy", 5), ("enhance2", 0)]
+        ("keep_fuse", 0), ("keep_sell", 0), ("buy", 5)]
     assert market["Artistic Sense"] == [
         ("keep_fuse", 0), ("keep_sell", 0), ("fuse", 0), ("enhance2", 0)]
     buys = sorted(n for marks in market.values() for k, n in marks if k == "buy")

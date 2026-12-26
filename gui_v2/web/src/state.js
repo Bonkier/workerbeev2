@@ -11,10 +11,12 @@ const MODES=D.modes.map(m=>m[0]),LABEL=Object.fromEntries(D.modes),ORDERED=['buy
 const SIN=D.sinners.map(s=>s[0]),EMB=Object.fromEntries(D.sinners),SWAPS=['1>3','2>3','1>2'];
 const INFO={};for(const s of[D.hunt,D.shelf])for(const k in s)for(const t in s[k])for(const g of s[k][t])INFO[g]={k,t:+t};
 const noTags=()=>Object.fromEntries(MODES.map(k=>[k,[]]));
+/* the custom runs: their sinner, what they are, and the keyword they pick gifts for */
+const RUNS=Object.fromEntries(D.runs_scripted.map(([n,e,m,k])=>[n.replace(' [Ryoshu]',''),{e,m,k}])),sheetOf=r=>Object.values(D.sheets).find(s=>s.run===r);
 const freshSwap=()=>({on:false,order:[...SWAPS],n:{'1>3':0,'2>3':0,'1>2':0}});
-function settings(){return{sec:0,checked:0,monitor:0,jolly:false,legacy:false,theme:'WorkerBee Yellow',accent:'#FFD23F',bg:'#161412',text:'#FFF6D8',font:'WorkerBee Pixel',ownfont:'',scale:0,
+function settings(){return{sec:0,checked:0,monitor:0,jolly:false,legacy:false,theme:'WorkerBee Yellow',accent:'#FFD23F',bg:'#161412',text:'#FFF6D8',font:'WorkerBee Pixel',ownfont:'',scale:0,tabs:'Top',slim:false,
  team:'Burn',types:Object.fromEntries(D.aff.map(a=>[a,{order:[...SIN],exclude:SIN.slice(0,7)}])),
- run:'SAIKAI',teams:{SAIKAI:{order:[],exclude:[],kw:'Poise',s3:false},Hollow:{order:[],exclude:['Faust'],kw:'Poise',heal:'Yi Sang'},'Hard Mao':{order:[],exclude:[...D.sheets.mao.exclude],kw:'Rupture'}},
+ run:'SAIKAI',teams:Object.fromEntries(Object.keys(RUNS).map(r=>[r,{order:[],exclude:r==='SAIKAI'?[]:[...sheetOf(r).exclude],kw:D.aff.includes(sheetOf(r).kw)?RUNS[r].k:sheetOf(r).kw,s3:false,heal:r==='Hollow'?'Yi Sang':sheetOf(r).heal}])),
  profile:'Safe',pauses:true,speed:100,dxgi:true,skip_ego:false,good_pc:false,debug:false,gray:false,online:true,anim:true,
  hud:true,vision:false,path:false,hudbg:85,keys:{md:'Ctrl+Q',exp:'Ctrl+E',thread:'Ctrl+R',schema:'',pause:'F9',stop:'F2'},
  discord:false,every:15,status:'Disabled',audio:true,vol:70,update:true,quiet:false}}
@@ -52,7 +54,7 @@ const ordef=()=>[...(S.custom&&D.orders[S.script]||D.order)];
 const swapFloors=()=>{const l=F5.filter(f=>S.swapF[f]);return l.length===5?'Skills will be swapped on every shop.':l.length?`Skills will be swapped on floor${l.length>1?'s':''} ${words(l)}.`:'No skills will be swapped.'};
 const graceCost=g=>g.c*(S.grace[g.k]||0),starlight=()=>D.graces.reduce((n,g)=>n+graceCost(g),0);
 const starters=()=>{if(!S.starter)return[];const l=Object.values(D.starters).find(l=>l.includes(S.starter)),r=[l.indexOf(S.starter)];if(S.grace['Star Shower'])r.push([0,1].find(i=>!r.includes(i)));if(S.grace['Perfected Possibility'])r.push([2,0,1].find(i=>!r.includes(i)));return r.map(i=>l[i])};
-const runName={hollow:'Hollow',saikai:'SAIKAI',mao:'Hard Mao'};
+const runName=Object.fromEntries(D.presets.map(p=>[p.key,p.name]));
 /* a team of the rotation goes by its first keyword in the game, unless it has a name of its own there */
 const KEYS=D.aff.slice(0,10),called=t=>t.as||t.kw.find(k=>KEYS.includes(k))||'';
 const ownName=p=>p==='team'?called({kw:S.open.team.kw}):p.startsWith('lux')?S.lux[p.split('.')[1]].team:'';
@@ -61,7 +63,7 @@ const held=()=>clone({...Object.fromEntries([...Object.keys(mirror()),'runs','lo
 const put=m=>{const{own,...r}=clone(m);Object.assign(S,r);Object.assign(S.set,own)};
 /* looks at a config through the pages' own eyes, then puts back what was there */
 const as=(m,f)=>{const was=held();put(m);const r=f();put(was);return r};
-const config=n=>{const r=scripted(),t=S.teams.map(t=>t.name);return{n,m:held(),k:r?[S.set.teams[r].kw,r==='Hard Mao'?'Rupture':'Poise'].find(k=>D.aff.includes(k)):S.teams.length?S.teams[0].kw[0]:'',t:`${r?`${r} run, ${S.set.teams[r].kw} team`:t.length?words(t)+(t.length>1?' teams':' team'):'no team'}, ${code(S.hf)}, ${S.loop?'looped':plural(S.runs,'run')}`}};
+const config=n=>{const r=scripted(),t=S.teams.map(t=>t.name);return{n,m:held(),k:r?[S.set.teams[r].kw,RUNS[r].k].find(k=>D.aff.includes(k)):S.teams.length?S.teams[0].kw[0]:'',t:`${r?`${r} run, ${S.set.teams[r].kw} team`:t.length?words(t)+(t.length>1?' teams':' team'):'no team'}, ${code(S.hf)}, ${S.loop?'looped':plural(S.runs,'run')}`}};
 let SEE='';
 function dirty(){S.plate='Custom';S.applied=null}
 function getPath(p){return p.split('.').reduce((o,k)=>o&&o[k],S)}
@@ -70,7 +72,7 @@ const OWN=/^(runs|loop|set|lux|schema|srun|task|queue|help|level|run|mode|tagKw|
 const touched=p=>{if(!OWN.test(p))dirty();const m=p.match(/^set\.teams\.([^.]+)\./);if(m)S.set.teams[m[1]].set=true;if(p==='set.jolly')paint();if(p.startsWith('set.font='))letters()};
 function apply(key){const p=D.sheets[key],keep={};['view','floor','sec','runs','configs','set','lux','schema','queue','task','in','tagKw'].forEach(k=>keep[k]=S[k]);
  S={...fresh(),...keep,...mirror()};
- Object.assign(S,{plate:runName[key],applied:key,custom:true,script:p.run==='SAIKAI'?'SAIKAI [Ryoshu]':p.run,hf:p.hard,tags:clone(p.tags),grace:clone(p.grace),cards:p.cards.map(c=>c),starter:p.starter,hunt:[...p.hunt],tagKw:p.kw,huntKw:p.kw});
+ Object.assign(S,{plate:runName[key],applied:key,custom:true,script:p.run==='SAIKAI'?'SAIKAI [Ryoshu]':p.run,hf:p.hard,tags:clone(p.tags),grace:clone(p.grace),cards:p.cards.map(c=>c),starter:p.starter,hunt:[...p.hunt],tagKw:RUNS[p.run].k,huntKw:RUNS[p.run].k});
  for(const f in p.ftags)Object.assign(S.ftags[f],clone(p.ftags[f]));for(const f in p.fsteps)S.fsteps[f]={...p.fsteps[f]};
  for(const k in p.beh)if(k in S.beh)S.beh[k]=p.beh[k];S.buy.refresh=p.buy.refresh_count;S.buy.until=p.buy.refresh_until_cost;S.buy.fuel=p.buy.buy_ego_fuel;
  F5.forEach(f=>S.packs[f]={});for(const f in p.packs)for(const k in p.packs[f])S.packs[f][k]=p.packs[f][k];
@@ -83,6 +85,8 @@ const listOf=r=>{const[n,m]=r.split(':');return n==='tag'?tagsOf()[m]:n==='swap'
 function move(ref,to){const p=ref.split(':'),i=+p.pop(),n=p.join(':'),l=n==='pick'?picksOf():listOf(n);if(!l||to<0||to>=l.length||to===i)return;if(n==='pick'){putPick(l[i],to);return}const[x]=l.splice(i,1);l.splice(to,0,x);if(n!=='queue')dirty();CUR=n+':'+to}
 function go(v){location.hash='#'+v}
 const floorView=(f=S.floor,s=S.sec)=>({gifts:'md-tags',shop:'md-shop',packs:'md-floor'})[s]+(f||(s==='packs'?'s':''));
+/* a tab opens the page of it that was used last, and Advanced does too */
+const WENT={},openAt=t=>WENT[t]||t;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const ACT={
  go:v=>go(v),floor:f=>go(floorView(+f)),sec:s=>go(floorView(S.floor,s)),
@@ -91,12 +95,12 @@ const ACT={
  setn:v=>{const i=v.indexOf('=');setPath(v.slice(0,i),+v.slice(i+1));touched(v)},
  step:v=>{const[p,d,a=0,b=99]=v.split(':');setPath(p,clamp(getPath(p)+ +d,+a,+b));touched(p)},
  turn:v=>{const[p,d,...l]=v.split(':'),o=l.join(':').split('|'),i=o.indexOf(String(getPath(p)));const x=o[(i+ +d+o.length)%o.length];setPath(p,typeof getPath(p)==='number'?+x:x);touched(p);if(p==='set.theme')theme()},
- hard:f=>{f=+f;if(f>S.hf)return;flip(S.hf===f?6:f);dirty()},diff:v=>{if(v!=='Extreme'){flip(v==='Hard'?1:6);dirty()}},
+ hard:f=>{f=+f;flip(isHard(f)?f+1:f);dirty()},diff:v=>{if(v!=='Extreme'){flip(v==='Hard'?1:6);dirty()}},
  script:n=>{if(S.custom&&S.script===n)S.custom=false;else{S.custom=true;S.script=n}dirty()},
  swapf:f=>{S.swapF[f]=!S.swapF[f];dirty()},swapn:v=>{const[k,d]=v.split(':'),s=S.sw[S.swapSinner];s.n[k]=clamp(s.n[k]+ +d,0,99);dirty()},
  pack:k=>{const o=S.packs[S.floor],was=packState(k);delete o[k];if(was!=='avoid')o[k]=was?'avoid':'priority';else if(packState(k)==='avoid')o[k]='priority';dirty()},
  places:(k,t)=>{S.open={place:k};AT='pk'+k},place:v=>{const i=v.lastIndexOf(':');putPick(v.slice(0,i),+v.slice(i+1));S.open={}},
- packto:v=>{const[k,s]=v.split(':'),o=S.packs[S.floor];delete o[k];if(s)o[k]=s;S.open={};dirty()},pkclear:()=>{S.packs[S.floor]=plainPacks(S.floor);dirty()},
+ packto:v=>{const[k,s]=v.split(':'),o=S.packs[S.floor];delete o[k];if(s)o[k]=s;S.open={};dirty()},pkclear:()=>{S.open={};S.packs[S.floor]=plainPacks(S.floor);dirty()},
  fstep:v=>{const[f,d,...r]=v.split(':'),n=r.join(':'),o=['Default','On','Off'],c=o.indexOf(S.fsteps[f][n]||'Default');S.fsteps[f][n]=o[(c+ +d+3)%3];dirty()},
  hunted:v=>{const[f,k]=v.split(':');S.search[f]={on:true,pack:k};S.open={};S.in.pack='';dirty()},unhunt:f=>{S.search[f]={on:false,pack:''};dirty()},
  orderx:i=>{S.order.splice(+i,1);dirty()},orderadd:a=>{S.order.push(a);dirty()},orderdef:()=>{S.order=ordef();dirty()},
@@ -104,7 +108,7 @@ const ACT={
  mode:k=>{S.mode=S.mode===k?null:k},
  tag:v=>{const i=v.indexOf(' '),k=v.slice(0,i),g=v.slice(i+1),t=tagsOf(),j=t[k].indexOf(g);if(j>=0)t[k].splice(j,1);else{t[k].push(g);EXCL.filter(p=>p.includes(k)).forEach(p=>p.forEach(o=>{if(o!==k&&t[o].includes(g))t[o].splice(t[o].indexOf(g),1)}))}dirty()},
  gift:(g,t)=>{S.open={gift:g};AT=t.dataset.key},add:(k,t)=>{S.open={add:k};S.in.add='';AT=t.dataset.key},addg:v=>{ACT.tag(v);S.in.add=''},
- gclear:()=>{if(S.floor)S.ftags[S.floor]=noTags();else S.tags=noTags();dirty()},gstart:()=>{S.tags=clone(D.tags);dirty()},
+ gclear:()=>{S.open={};if(S.floor)S.ftags[S.floor]=noTags();else S.tags=noTags();dirty()},gstart:()=>{S.open={};S.tags=clone(D.tags);dirty()},
  hunt:g=>{const i=S.hunt.indexOf(g);if(i>=0)S.hunt.splice(i,1);else if(S.hunt.length<3)S.hunt.push(g);dirty()},huntx:()=>{S.hunt=[];dirty()},
  /* build */
  grace:v=>{const[k,l]=v.split(':');S.grace[k]=l==null?(S.grace[k]?0:1):S.grace[k]===+l?1:+l;dirty()},
@@ -123,11 +127,11 @@ const ACT={
  close:(x,t)=>{if(S.open.names==='team'){delete S.open.names;return}if(S.open.ask===ASKS.speed&&t&&t.dataset.key==='shut')S.set.speed=200;S.open={}},find:()=>{S.open={find:true};S.in.find=''},details:i=>{S.open={det:+i}},runlog:i=>{S.open={log:+i}},preset:k=>{S.open={pre:k}},
  apply:k=>{apply(k);S.open={ask:{t:'Config applied!',p:['Go to custom run settings? There you set the sinner order, which sinners are not swapped for starlight, what the team is called in the game, and others.','Default settings will be applied if you continue anyway.'],yes:['Go to custom run settings','teamset '+D.sheets[k].run],no:'Continue anyway'}}},
  teamset:r=>{S.open={};S.set.run=r;S.set.sec=SETS.findIndex(s=>s[0]==='Custom run teams');go('settings')},
- ask:k=>{S.open={ask:ASKS[k]}},
+ ask:k=>{const a=typeof ASKS[k]==='function'?ASKS[k]():ASKS[k];S.open=a?{ask:a}:{}},
  srun:v=>{S.srun=+v;SEE='sr'+v},
- save:()=>{const n=(S.view==='settings'?S.in.cfg||'':S.in.save||'').trim();if(!n)return;S.plate=n;S.applied=null;S.configs=[...S.configs.filter(c=>c.n!==n),config(n)].sort((a,b)=>a.n.toLowerCase()<b.n.toLowerCase()?-1:1);S.in.save='';SEE=n},
+ save:v=>{const n=named();if(!n)return;if(!v&&taken(n)){ACT.ask('save');return}S.open={};S.plate=n;S.applied=null;S.configs=[...S.configs.filter(c=>c.n!==n),config(n)].sort((a,b)=>a.n.toLowerCase()<b.n.toLowerCase()?-1:1);S.in.save='';SEE=n},
  load:n=>{const c=S.configs.find(c=>c.n===n);if(c){put(c.m);S.plate=n;S.applied=null;S.in.cfg=n;S.open={}}},desc:n=>{S.open={desc:n}},
- look:k=>{S.look=k},del:n=>{S.configs=S.configs.filter(c=>c.n!==n);if(S.plate===n)dirty();S.in.cfg=''},
+ look:k=>{S.look=k},del:n=>{S.configs=S.configs.filter(c=>c.n!==n);if(S.plate===n)dirty();S.in.cfg='';S.open={}},
  /* Luxcavation, Scheduler */
  luxteam:v=>{const[m,t]=v.split(':');S.lux.mode=m;S.lux[m].team=t},
  task:t=>{S.task.type=t},addtask:()=>{const t=S.task;S.queue.push({type:t.type,runs:t.runs,skip:t.skip,wait:t.wait,cfg:TASKS[t.type][0]==='md'?t.cfg:'',on:true})},
@@ -145,7 +149,17 @@ const ACT={
  clearlog:()=>{S.cleared=true;S.open={}},reload:()=>{S.cleared=false},level:l=>{S.level=l},
  refresh:()=>{},start:()=>{const k={lux:S.lux.mode,scheduler:'',schema:'schema'}[S.view]??'md';if(k)S.open={go:{k,n:10}};else ACT.now()},now:()=>{const q=S.queue.find(q=>q.on&&hasRuns(q.type));S.qruns=!S.open.go&&S.view==='scheduler'&&q?q.runs:0;const k=S.open.go?S.open.go.k:S.view==='scheduler'&&q?{exp:'EXP',thread:'Thread',schema:'schema'}[TASKS[q.type][0]]||'md':'md';S.open={};S.running=k;go('overlay')},copyfix:()=>{S.open.copied=true},upnow:()=>{Object.assign(LOAD,{p:0,run:true,dl:true});go('loading')},stop:()=>{S.running=false;S.live=null},none:()=>{}};
 const owner=()=>S.view==='settings'&&SETS[S.set.sec][0]==='Sinners'?S.set.types[S.set.team]:S.set.teams[S.set.run];
-const ASKS={stats:{t:'Clear stats?',p:["This deletes all runs and their logs. There's no way to bring them back."],yes:['Clear stats','close'],no:'Back'},logfile:{t:'Clear file?',p:['This empties game.log, the file behind this page.'],yes:['Clear file','clearlog'],no:'Back'},speed:{t:'High mouse speed',p:['Are you sure you want to increase the mouse speed that high?'],yes:['Yes','close'],no:'No'},reset:{t:'Reset to defaults?',p:['Puts every setting back to how it came.'],yes:['Reset to defaults','defaults'],no:'Back'}};
+/* the name in the field for configs, and whether another setup is saved under it already */
+const named=()=>(S.view==='settings'?S.in.cfg||'':S.in.save||'').trim(),taken=n=>S.plate!==n&&S.configs.some(c=>c.n===n);
+/* tags that Starter tags would not bring back */
+const ownTags=()=>MODES.some(k=>S.tags[k].some(g=>!(D.tags[k]||[]).includes(g)));
+/* loss: the answer throws something away, so the cursor waits on Back */
+const ASKS={stats:{t:'Clear stats?',p:["This deletes all runs and their logs. There's no way to bring them back."],yes:['Clear stats','close'],no:'Back',loss:1},logfile:{t:'Clear file?',p:['This empties game.log, the file behind this page.'],yes:['Clear file','clearlog'],no:'Back',loss:1},speed:{t:'High mouse speed',p:['Are you sure you want to increase the mouse speed that high?'],yes:['Yes','close'],no:'No'},reset:{t:'Reset to defaults?',p:['Puts every setting back to how it came.'],yes:['Reset to defaults','defaults'],no:'Back',loss:1},
+ del:()=>{const n=S.in.cfg||'';return S.configs.some(c=>c.n===n)&&{t:'Delete config?',p:[`This deletes ${n}. There's no way to bring it back.`],yes:['Delete','del '+n],no:'Back',loss:1}},
+ save:()=>({t:'Replace config?',p:[`There's already a config called ${named()}. This puts the current setup in its place.`],yes:['Replace','save now'],no:'Back',loss:1}),
+ gclear:()=>{const n=configured(),all=n>1?`all ${n} gifts`:'1 gift';return{t:'Clear all tags?',p:[S.floor?`This takes the tags off ${all} on floor ${S.floor}. The ones from All floors stay.`:`This takes the tags off ${all}. Only the starter tags can be brought back.`],yes:['Clear all','gclear'],no:'Back',loss:1}},
+ gstart:()=>({t:'Bring back the starter tags?',p:["They take the place of all current tags. The ones added by hand can't be brought back."],yes:['Starter tags','gstart'],no:'Back',loss:1}),
+ pkclear:()=>({t:'Clear selection?',p:[S.floor?`This clears the picks for floor ${S.floor}. Packs that are always avoided stay avoided.`:'This clears the picks under All floors. Single floors keep theirs.'],yes:['Clear selection','pkclear'],no:'Back',loss:1})};
 /* the cursor, the ground and the letters follow the theme */
 function theme(){const s=S.set;if(s.theme!=='Custom')s.accent=(s.theme==='WorkerBee Yellow'?'#FFD23F':D.themes[s.theme]).toUpperCase();paint()}
 const mix=(a,b,t)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-t)+parseInt(b.slice(i,i+2),16)*t).toString(16).padStart(2,'0')).join('');
@@ -179,9 +193,9 @@ const act=a=>` data-act="${esc(a)}"`;
 const WIN={countdown:['md-basic',{go:{k:'md',n:10,still:1}}],'overlay-start':['overlay-start',{go:{k:'md',n:10}}],ghub:['settings',{fix:'ghub'}],ratio:['md-basic',{fix:'ratio'}],error:['dashboard',{fix:'error'}]};
 let BOOT=false;
 function route(){let h=decodeURIComponent(location.hash.slice(1));if(!h){h=BOOT?'loading':'dashboard';if(BOOT)Object.assign(LOAD,{p:0,run:true})}BOOT=false;const[a,mod]=h.split('@');
- let v=a;const m=a.match(/^md-(floor|tags|shop)s?(\d)?$/);if(m){S.floor=+(m[2]||0);S.sec={tags:'gifts',shop:'shop',floor:'packs'}[m[1]];v='md-floors'}S.view=v;if(v==='overlay')openOver(mod==='schema'&&mod);else if(mod==='run')S.running='schema';if(WIN[v]){S.view=WIN[v][0];S.open=clone(WIN[v][1]);LAST=''}draw()}
+ let v=a;const m=a.match(/^md-(floor|tags|shop)s?(\d)?$/);if(m){S.floor=+(m[2]||0);S.sec={tags:'gifts',shop:'shop',floor:'packs'}[m[1]];v='md-floors'}S.view=v;if(V[v]){const at=m?floorView():v;WENT[tabOf()]=at;if(isMd()&&v!=='md-basic')WENT.adv=at}if(v==='overlay')openOver(mod==='schema'&&mod);else if(mod==='run')S.running='schema';if(WIN[v]){S.view=WIN[v][0];S.open=clone(WIN[v][1]);LAST=''}draw()}
 let KEEP='',HIT='',PEN='';
 function draw(){const go=leave(),sc=$$('[data-scroll]').map(e=>[e.dataset.scroll,e.scrollTop]),f=document.activeElement,fi=f&&f.dataset&&f.dataset.in,sel=fi?[f.selectionStart,f.selectionEnd]:null,v=S.view+S.floor+S.sec;
  render();whole();if(v===KEEP)sc.forEach(([k,t])=>{const e=$(`[data-scroll="${k}"]`);if(e)e.scrollTop=t});KEEP=v;if(SEE){const e=$(`[data-cfg="${CSS.escape(SEE)}"]`)||$(`[data-key="${CSS.escape(SEE)}"]`);if(e)bring(e);SEE=''}
- const i=$('.pop [data-in],.sheet [data-in]')||((PEN||fi)&&$(`main [data-in="${PEN||fi}"]`));PEN='';if(i){i.focus();const n=fi===i.dataset.in&&sel?sel:[i.value.length,i.value.length];try{i.setSelectionRange(...n)}catch(e){}}
+ const i=$('.pop [data-in],.sheet [data-in]')||((PEN||fi)&&!$('.sheet')&&$(`main [data-in="${PEN||fi}"]`));PEN='';if(i){i.focus();const n=fi===i.dataset.in&&sel?sel:[i.value.length,i.value.length];try{i.setSelectionRange(...n)}catch(e){}}
  place();trim();setCur($(`[data-key="${CSS.escape(CUR)}"]`)||$('.cur'));if(HIT){const e=$('.cur');if(e&&e.dataset.key===HIT&&moving())e.classList.add('hit');HIT=''}arrive(go);SHOWN=shown()}

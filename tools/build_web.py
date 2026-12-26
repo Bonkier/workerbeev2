@@ -4,8 +4,8 @@ gui_v2/web/art.js, the two files the app loads and the release carries.
 
     python tools/build_web.py
 
-Run it after any change in gui_v2/web/src, in Help.txt or to the pictures in ImageAssets
-the page shows (gifts, graces, reward cards, portraits, keywords)."""
+Run it after any change in gui_v2/web/src, in Help.txt, to the presets or to the pictures
+in ImageAssets the page shows (gifts, graces, reward cards, portraits, keywords)."""
 
 import base64
 import glob
@@ -138,13 +138,82 @@ def page(D: dict, s) -> str:
     return page
 
 
+def plain(value):
+    """A value of a preset as the page takes it, a market list made first."""
+    if callable(value):
+        return plain(value())
+    if isinstance(value, dict):
+        return {str(k): plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [plain(v) for v in value]
+    return value
+
+
+def said(value):
+    """A text of the older window in the page's signs."""
+    if not isinstance(value, str):
+        return plain(value)
+    return value.replace(" \u00b7 ", ", ").replace(" x2", " \u00d72")
+
+
+def run_sheet(preset: dict, modes: list) -> dict:
+    """What a preset sets on the pages, and what its run sheet tells."""
+    from gui_v2.preset_details import _facts
+    from gui_v2.run_config import RUN_SLOTS
+    from gui_v2.web_state import STEPS
+    from wbcore.pack_search_catalog import PACK_SEARCH_KEYS
+    md = plain(preset["mirror"])
+    run, team = next(iter(plain(preset["teams"]).items()))
+    slot = RUN_SLOTS[md["custom_strategy"]]
+    own = {f: floor for f, floor in (md["market_floors"].get(slot) or {}).items() if floor}
+    swaps = md.get("skill_replace") or {}
+    return {
+        "tagline": preset["tagline"], "facts": [[n, said(v)] for n, v in _facts(preset)],
+        "needs": [[head, body, [[u["stem"], u["name"], said(u["req"]),
+                                 [line.lstrip("- ").strip() for line in u["notes"].split("\n") if line.strip()]]
+                                for u in units]] for head, body, units in plain(preset["needs"])],
+        "run": run, "order": team.get("order") or [], "exclude": team.get("exclude") or [],
+        "kw": team["keyword"], "heal": team.get("heal"), "s3": team.get("s3_only", False),
+        "hard": md["hard_from_floor"], "grace": {k: v for k, v in md["grace"].items() if v},
+        "cards": md["card"], "starter": md["starter_gift"], "hunt": md["gift_search"],
+        "beh": md["behaviour"], "buy": md["market_controls"], "packs": md["packs"],
+        "tags": {k: md["market_gifts_" + slot].get(k, []) for k in modes},
+        "ftags": {f: {k: e["tags"].get(k, []) for k in modes} for f, e in own.items() if e.get("tags")},
+        "fsteps": {f: {STEPS[k]: "Off" if off else "On" for k, off in e["steps"].items()}
+                   for f, e in own.items() if e.get("steps")},
+        "search": {f: [e["enabled"], PACK_SEARCH_KEYS.get(e["pack"], "") if e["enabled"] else ""]
+                   for f, e in md["pack_search_cfg"]["floors"].items()},
+        "swaps": {"on": swaps.get("active") or [], "order": swaps.get("order") or {},
+                  "n": swaps.get("repeats") or {},
+                  "floors": [f for f in range(1, 6) if f not in (swaps.get("skip_floors") or [])]}}
+
+
+def custom_runs(D: dict) -> dict:
+    """The custom runs, out of the presets and the tables the app goes by."""
+    from gui_v2 import presets, run_config as RC
+    from wbcore.market_catalog import RUN_ACTIONS
+    emblem = dict(D["sinners"])
+    sheets = {p["key"]: run_sheet(p, [k for k, _name in D["modes"]]) for p in presets.PRESETS}
+    return {
+        "sheets": sheets,
+        "presets": [{"key": p["key"], "name": p["title"], "code": presets.floor_code(p["mirror"]),
+                     "kw": sheets[p["key"]]["kw"], "star": p["starlight"],
+                     "ident": [u["stem"] for u in p["needs"][0][2]]} for p in presets.PRESETS],
+        "runs_scripted": [[label, emblem[RC.RUN_EMBLEMS[label]], D["runtips"][name], RC.RUN_KEYWORDS[label]]
+                          for label, name in RC.RUN_TEAMS.items()],
+        "orders": {label: [a.capitalize() for a in RUN_ACTIONS[slot]]
+                   for label, slot in RC.RUN_SLOTS.items() if slot in RUN_ACTIONS},
+        "fights": {RC.RUN_TEAMS[label]: words for label, words in RC.RUN_FIGHTS.items()}}
+
+
 def tables() -> dict:
-    """What the page shows. Its Help is the app's Help.txt, and the names a
-    team can have are the bot's own table."""
+    """What the page shows. Its Help is the app's Help.txt, the names a team
+    can have are the bot's own table, and the custom runs are its presets."""
     from gui_v2.help_page import _help_path, _parse_sections
     from wbcore.team_names import GROUPS
     D = json.loads(text("data.json"))
     D["names"] = GROUPS
+    D.update(custom_runs(D))
     with open(_help_path(), encoding="utf-8") as f:
         D["help"] = _parse_sections(f.read())
     return D

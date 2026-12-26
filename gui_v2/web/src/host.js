@@ -32,27 +32,26 @@ addEventListener('keydown',e=>{if(OWNKEY(e))e.preventDefault();
  if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='f'){e.stopImmediatePropagation();ACT.find();draw()}},true);
 addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},{passive:false,capture:true});
 ['dragover','drop'].forEach(n=>addEventListener(n,e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files')){e.preventDefault();e.stopImmediatePropagation();e.dataTransfer.dropEffect='none'}},true));
-/* the bar at the top moves the window */
+/* the bar at the top moves the window, and so do the row with the title and the tabs wherever they are */
 let BAR=null;
-addEventListener('mousedown',e=>{BAR=null;if(e.button||BLOCK)return;const t=e.target.closest('.top');if(t&&!e.target.closest('[data-c]')){e.preventDefault();if(e.detail===2)send('wmax');else if(FULL)BAR=[e.screenX,e.screenY];else send('drag')}});
+addEventListener('mousedown',e=>{BAR=null;if(e.button||BLOCK)return;const t=e.target.closest('.top,.head,.rail,.dock');if(t&&!e.target.closest('[data-act],input')){e.preventDefault();if(e.detail===2)send('wmax');else if(FULL)BAR=[e.screenX,e.screenY];else send('drag')}});
 /* one that fills the screen only comes along once the pointer really moves */
 addEventListener('mousemove',e=>{if(!BAR)return;if(!(e.buttons&1))BAR=null;else if(Math.hypot(e.screenX-BAR[0],e.screenY-BAR[1])>7){BAR=null;send('drag')}});
 /* ---------- what the app does itself ---------- */
 const was={...ACT};
 const what=()=>({lux:S.lux.mode,scheduler:'sched',schema:'schema'})[S.view]||'md';
-const named=()=>(S.view==='settings'?S.in.cfg||'':S.in.save||'').trim();
 const bot=()=>({on:S.set.discord,every:S.set.every,token:S.in.token||'',channel:(S.in.channel||'').trim()});
 Object.assign(ACT,{start:()=>ask('start',what()),now:()=>ask('now'),stop:()=>ask('stop'),pause:()=>send('pause'),
  tog:p=>p==='custom'?rule('custom',()=>was.tog(p),S.custom?0:1):was.tog(p),
  script:n=>rule('script',()=>was.script(n),S.custom&&S.script===n?'':n),
- hard:f=>{if(+f<=S.hf)rule('hard',()=>was.hard(f),f+':'+(S.hf===+f?0:1))},
+ hard:f=>rule('hard',()=>was.hard(f),f+':'+(isHard(+f)?0:1)),
  diff:v=>{if(v!=='Extreme')rule('diff',()=>was.diff(v),v)},
  apply:k=>rule('apply',()=>was.apply(k),k),
- save:()=>{const n=named();if(n)rule('save',was.save,n)},load:n=>{if(S.configs.some(c=>c.n===n))rule('load',()=>was.load(n),n)},del:n=>{if(S.configs.some(c=>c.n===n))rule('del',()=>was.del(n),n)},
+ save:v=>{const n=named();if(!n)return;if(!v&&taken(n)){ACT.ask('save');return}rule('save',()=>was.save(1),n)},load:n=>{if(S.configs.some(c=>c.n===n))rule('load',()=>was.load(n),n)},del:n=>{if(S.configs.some(c=>c.n===n))rule('del',()=>was.del(n),n)},
  cimport:()=>ask('cimport'),cexport:()=>ask('cexport',named()),
  defaults:()=>{S.open={};ask('defaults')},check:()=>{D.conn='Checking...';S.set.checked=0;send('check')},copyrep:()=>{S.set.checked=2;send('copyrep')},debugtool:()=>send('debugtool'),debugdir:()=>send('debugdir'),logdir:()=>send('logdir'),
  discord:()=>{S.set.discord=!S.set.discord;S.set.status='Press Save and apply to turn it '+(S.set.discord?'on.':'off.')},distest:()=>{S.set.status='Testing bot...';send('distest',bot())},dissave:()=>{ask('dissave',bot());S.in.token=''},
- vtest:()=>send('vtest'),invite:()=>send('invite'),update:()=>ask('update'),
+ vtest:()=>send('vtest'),discname:()=>{S.open={named:true};send('discname');setTimeout(()=>{if(S.open.named){S.open={};draw()}},1500)},update:()=>ask('update'),
  refresh:()=>send('refresh'),csv:()=>ask('csv'),clearstats:()=>{S.open={};ask('clearstats')},
  runlog:i=>{S.open={log:+i};D.rlog=null;send('runlog',+i)},savelog:()=>ask('savelog',S.open.log),
  reload:()=>{S.cleared=false;send('reload')},clearlog:()=>{S.cleared=true;S.open={};D.log=[];send('clearlog')},clearfile:()=>{S.open={};D.log=[];ask('clearfile')},level:l=>{S.level=l;send('level',l)},
@@ -73,7 +72,7 @@ const plain=draw;
 draw=function(){const at=()=>$('[data-scroll="log"]'),e=at(),end=!e||e.scrollTop+e.clientHeight>=e.scrollHeight-4;plain();const n=S.view==='logs'&&end&&at();if(n&&n.scrollTop+n.clientHeight<n.scrollHeight){n.scrollTop=n.scrollHeight;trim()}};
 let LATE=0;
 const redraw=()=>{if(MOVE){clearTimeout(LATE);LATE=setTimeout(redraw,60)}else draw()};
-function push(m){const first=!READY;let look=false,hit=first;if(m.ack!=null&&m.ack>=HOLD)HOLD=0;if('block'in m)BLOCK=!!m.block;if('full'in m&&FULL!==!!m.full){FULL=!!m.full;hit=true}
+function push(m){const first=!READY;let look=false,hit=first;if(m.ack!=null&&m.ack>=HOLD)HOLD=0;if('block'in m)BLOCK=!!m.block;if('full'in m&&FULL!==!!m.full){FULL=!!m.full;hit=true}if(m.adv&&!WENT['md-basic']){WENT['md-basic']='md-general';hit=true}
  for(const k in m.part||{}){if(!first&&(JSON.stringify(PART[k]())!==SENT[k]||(NUM[k]||0)>((m.at||{})[k]||0)))continue;const v=m.part[k];if(k==='mirror')Object.assign(S,v);else if(k==='set'){look=true;Object.assign(S.set,v)}else S[k]=v;SENT[k]=JSON.stringify(PART[k]());hit=true}
  if(m.s){if(m.s.configs)m.s.configs=m.s.configs.map(told);Object.assign(S,m.s);hit=true}if(m.set){Object.assign(S.set,m.set);hit=hit||S.view==='settings'}if(m.in){Object.assign(S.in,m.in);hit=true}
  if(m.checks)CHECKS.splice(0,99,...m.checks);

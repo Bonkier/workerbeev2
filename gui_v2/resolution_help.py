@@ -84,18 +84,31 @@ def read_displays() -> list:
     return out
 
 
-def collect(width: int, height: int, displays=None) -> dict:
+def phone_screen():
+    """(emulator, its resolution) for the phone version, () in the place of a
+    resolution that can't be told. None for the PC version."""
+    from wbcore.utils import game_window
+    title, window, _screen = game_window.find()
+    if title == game_window.PC_GAME:
+        return None
+    return game_window.emulator(window), game_window.settings(title).get("size", ())
+
+
+def collect(width: int, height: int, displays=None, phone=0) -> dict:
+    """`phone`: what phone_screen() says, 0 to ask it."""
+    phone = phone_screen() if phone == 0 else phone
     displays = (read_displays() if displays is None
                 else [dict(d) for d in displays])
     # Qt only knows a display's scaled size, so at 150% or 175% scaling the
     # pixel size worked back from it can be a pixel or two out.
     filled = next((d for d in displays
-                   if abs(d["width"] - width) <= 2
+                   if phone is None and abs(d["width"] - width) <= 2
                    and abs(d["height"] - height) <= 2), None)
     if filled is not None:
         filled["width"], filled["height"] = width, height
     return {
-        "width": width, "height": height,
+        "width": width, "height": height, "phone": phone[0] if phone else "",
+        "stretched": bool(phone and phone[1]) and phone[1] != (width, height),
         "shape": shape_name(width, height),
         "used": used_area(width, height),
         "displays": displays,
@@ -139,6 +152,32 @@ def _recommend(host) -> str:
 def findings(report: dict) -> dict:
     """What is wrong, why, and the steps to try, most likely fix first."""
     w, h = report["width"], report["height"]
+    if report.get("stretched"):
+        return {
+            "level": "warn",
+            "title": "%s shows the game in %d x %d (%s). It has to be "
+                     "16:9." % (report["phone"], w, h, report["shape"]),
+            "detail": "The window has another shape than the phone, so the "
+                      "picture is stretched.",
+            "steps": ["Use the maximise button of the %s window, or pull at one "
+                      "of its corners. Both keep the shape." % report["phone"],
+                      "If WorkerBee runs as administrator and %s not, or the "
+                      "other way round, start both the same way." % report["phone"],
+                      "Start the run again."]}
+    if report.get("phone"):
+        name = report["phone"]
+        return {
+            "level": "warn",
+            "title": "The phone's screen in %s is %d x %d (%s). It has "
+                     "to be 16:9." % (name, w, h, report["shape"]),
+            "detail": "Its shape comes from the settings of %s, not from the "
+                      "size of the window." % name,
+            "steps": ["In %s, open Settings > Display." % name,
+                      "Under Display resolution, pick Landscape and 1920 x 1080."
+                      if name == "BlueStacks" else
+                      "Set the resolution to 1920 x 1080.",
+                      "Save that and restart %s." % name,
+                      "Open Limbus Company there and start the run again."]}
     fills = report.get("fills")
     displays = report.get("displays") or []
     host = fills or next((d for d in displays if d.get("primary")), None)
@@ -246,9 +285,11 @@ def _no_break(text: str) -> str:
         m.group(1), _NBSP, _NBSP, m.group(2)), str(text))
 
 
-_TAIL = ("Tried all of these and it still shows? Press Copy report and "
-         "post it in the WorkerBee Discord with a screenshot of the "
-         "Limbus graphics settings.")
+def _tail(report: dict) -> str:
+    return ("Tried all of these and it still shows? Press Copy report and "
+            "post it in the WorkerBee Discord with a screenshot of %s."
+            % ("the display settings of %s" % report["phone"] if report.get("phone")
+               else "the Limbus graphics settings"))
 
 
 class ResolutionHelpDialog(SheetDialog):
@@ -259,7 +300,7 @@ class ResolutionHelpDialog(SheetDialog):
         super().__init__("The game's window isn't 16:9", parent)
         self._report, self._open_tool = report, open_tool
         found = findings(report)
-        if open_tool:
+        if open_tool and not report.get("phone"):
             found["detail"] += " The debug tool can give it the right size."
         shown = (
             [dict(found, title=_no_break(found["title"]),
@@ -270,7 +311,7 @@ class ResolutionHelpDialog(SheetDialog):
         if self._look:
             tool = [("Run debug tool", self._on_tool, True)] if open_tool else []
             self._copy = self._build_sheet(
-                "", _TAIL, *tool, ("Copy report", self._on_copy, False),
+                "", _tail(report), *tool, ("Copy report", self._on_copy, False),
                 ("Close", self.accept, not open_tool))[len(tool)]
             self._copy.hold("Copied")
             self._sheet.set_findings(*shown)
@@ -283,7 +324,7 @@ class ResolutionHelpDialog(SheetDialog):
         view.set_findings(*shown)
         col.addWidget(view)
 
-        tail = QLabel(_TAIL, self, objectName="inlineHint")
+        tail = QLabel(_tail(report), self, objectName="inlineHint")
         tail.setWordWrap(True)
         col.addWidget(tail)
 

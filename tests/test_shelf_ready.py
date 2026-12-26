@@ -113,7 +113,7 @@ def test_the_view_a_menu_opens_on_is_read_before_the_top(long_shelf, monkeypatch
 
 def test_the_fuse_menus_shelf_is_waited_for(long_shelf, monkeypatch):
     seen = []
-    monkeypatch.setattr(p, "SKIP_EGO_CHECK", False)
+    monkeypatch.setattr(p, "SKIP_GIFT_LIST", True)          # nothing to do with this shelf
     monkeypatch.setattr(S.LocateGray, "locate", lambda *a, **k: (920, 400, 100, 30))
     monkeypatch.setattr(S, "inventory_check", lambda *a, **k: (
         seen.append((long_shelf.drawn, long_shelf.page))

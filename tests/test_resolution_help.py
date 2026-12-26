@@ -70,6 +70,35 @@ def test_a_second_16_9_display_is_offered():
     assert any("display 2" in s and "16:9" in s for s in steps)
 
 
+def test_in_bluestacks_the_phone_s_own_resolution_is_changed():
+    report = R.collect(1200, 900, [display(1, 1920, 1080, True)], phone=("BlueStacks", (1200, 900)))
+    found = R.findings(report)
+    assert "BlueStacks is 1200 x 900 (4:3)" in found["title"]
+    assert "Settings > Display" in found["steps"][0] and "1920 x 1080" in found["steps"][1]
+    assert not any("Limbus Company, open" in step for step in found["steps"])
+    assert "BlueStacks" in R._tail(report) and "BlueStacks" not in R._tail({})
+    other = R.collect(1200, 900, [], phone=("MuMuPlayer", ()))
+    assert "MuMuPlayer" in R.findings(other)["title"] and "BlueStacks" not in str(R.findings(other))
+    # On a display of the same size the window doesn't count as fullscreen.
+    assert R.collect(1920, 1200, [display(1, 1920, 1200, True)], phone=("BlueStacks", ()))["fills"] is None
+
+
+def test_a_stretched_window_of_bluestacks_is_told_from_a_phone_of_that_shape(monkeypatch):
+    from wbcore.utils import game_window as G
+    monkeypatch.setattr(G, "find", lambda: ("BlueStacks App Player", 1, 2))
+    known = {"esc": True, "size": (1920, 1080)}
+    monkeypatch.setattr(G, "settings", lambda title: known)
+    monkeypatch.setattr(G, "emulator", lambda window: "BlueStacks")
+    found = R.findings(R.collect(1886, 998, []))
+    assert "shows the game in 1886 x 998" in found["title"] and "maximise" in found["steps"][0]
+    known["size"] = (1886, 998)
+    assert "Settings > Display" in R.findings(R.collect(1886, 998, []))["steps"][0]
+    known.pop("size")                                       # its settings can't be read
+    assert "Settings > Display" in R.findings(R.collect(1886, 998, []))["steps"][0]
+    monkeypatch.setattr(G, "find", lambda: (G.PC_GAME, 1, 1))
+    assert "BlueStacks" not in str(R.findings(R.collect(1886, 998, [])))
+
+
 def test_a_squeezed_window_is_recognised():
     report = R.collect(1920, 1061, [display(1, 1920, 1080, True)])
     found = R.findings(report)

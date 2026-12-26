@@ -145,16 +145,14 @@ def test_the_page_sees_its_run_begin_and_end(coord):
     assert not coord._schema.running and coord._schema.live() is None
 
 
-def test_a_page_in_the_window_is_used_and_none_is_needed():
-    """`page("schema")` may be missing; the hotkey, the scheduler and the
-    record work without one."""
-    import inspect
-    made = inspect.getsource(RC.RunCoordinator.__init__)
-    assert 'main_ui.page("schema")' in made and "SchemaModel(self)" in made
-    model = SchemaModel()
-    for name in ("state", "expect", "on_event", "set_running", "set_arming",
-                 "changed", "start_requested", "stop_requested"):
-        assert hasattr(model, name)
+def test_both_windows_have_what_the_coordinator_asks_for():
+    from gui_v2.schema_page import SchemaPage
+    page = SchemaPage()
+    for part in (SchemaModel(), page):
+        for name in ("state", "expect", "on_event", "set_running", "set_arming",
+                     "changed", "start_requested", "stop_requested"):
+            assert hasattr(part, name)
+    destroy(page)
 
 
 # --- the scheduler -----------------------------------------------------

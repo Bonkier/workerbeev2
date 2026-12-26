@@ -15,8 +15,10 @@ ORDER = ["popup_ended", "popup_closed", "popup_again", "popup_order", "popup_unc
          "result", "start_team", "lobby", "fight", "details"]
 
 
-STEADY = ("fight", "success", "lobby")
-WORD = {n: picture(f"word_{n}.png", 0) for n in ("decline", "consequence", "nochange", "acquire", "confirm", "notice")}
+# How much of its contrast a mark must keep, .6 if not named: the scenes of a
+# fight darken theirs, and the text of the lobby flickers.
+LEAST = {"fight": 0, "success": 0, "lobby": .35}
+WORD = {n: picture(f"word_{n}.png", 0) for n in ("decline", "consequence", "nochange", "acquire", "confirm", "notice", "notice2")}
 
 
 def ncc(area, tpl):
@@ -44,8 +46,11 @@ def bright(g, name):
 
 def notice(g):
     """Height of the only button of a message, a "Confirm" in the middle, or None."""
-    v, at = ncc(g[540:900, 862:1062], WORD["notice"])
-    return 540 + at[1] + WORD["notice"].shape[0] // 2 if v > .85 else None
+    for word in (WORD["notice"], WORD["notice2"]):
+        v, at = ncc(g[540:900, 862:1062], word)
+        if v > .85:
+            return 540 + at[1] + word.shape[0] // 2
+    return None
 
 
 def event(g):
@@ -80,11 +85,13 @@ def confirm(g):
 
 
 def screen(img):
-    """Name of the screen, or None. A dimmed one is None too: something unknown lies on it."""
+    """Name of the screen, or None. A dimmed one is None too, unless what lies on it has a single button: something unknown lies on it."""
     g = img if img.ndim == 2 else cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     for n in ORDER:
         if score(g, n) >= PLACES["marks"][n][4]:
-            return n if n in STEADY or bright(g, n) > .6 else None
+            if bright(g, n) > LEAST.get(n, .6) and not (n == "lobby" and notice(g)):
+                return n
+            return "notice" if notice(g) else None
     if score(g, "tutorial") >= PLACES["marks"]["tutorial"][4] and np.median(g[120:1000]) < 14:
         return "tutorial"
     return "event" if event(g) or offers(g) else "notice" if notice(g) else None

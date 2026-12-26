@@ -8,7 +8,7 @@ import types
 import numpy as np
 import pytest
 
-from wbcore import bot as B
+from wbcore import bot as B, lux as L
 from wbcore.utils import doctor
 from wbcore.utils import params as p
 from wbcore.utils import utils as U
@@ -153,6 +153,45 @@ def test_the_default_still_reclicks_three_times(monkeypatch):
         preset.button("Start", ver="enterInvert")
     assert checks == [True] * 4
 
+
+
+@pytest.mark.parametrize("key, missed, closes", [
+    ("Drive", "MD", True), ("Drive", "Drive", False), ("MD", "Start", False)])
+def test_a_window_over_the_lobby_is_closed(monkeypatch, key, missed, closes):
+    """The first lobby of a day lies under the game's attendance window: the
+    menu still reads, but its buttons take no click."""
+    tries, pressed = [], []
+    monkeypatch.setattr(B, "now", types.SimpleNamespace(
+        button=lambda name, *a, **k: name == key and len(tries) < 2))
+    monkeypatch.setattr(B, "now_click", types.SimpleNamespace(button=lambda *a, **k: False))
+    monkeypatch.setattr(B, "win_moveTo", lambda *a, **k: None)
+    monkeypatch.setattr(B, "_diag_once", lambda *a, **k: None)
+    monkeypatch.setattr(B, "_claim_earlier_reward", lambda: False)
+    monkeypatch.setattr(B, "_gift_menu_up", lambda: False)
+    monkeypatch.setattr(U.time, "sleep", lambda s: None)
+    monkeypatch.setattr(U.gui, "press", pressed.append)
+
+    def chain(_preset, _actions):
+        tries.append(1)
+        if len(tries) == 1:
+            raise U.Missed(missed)
+    monkeypatch.setattr(B, "chain_actions", chain)
+    assert B.dungeon_start() is True
+    assert len(tries) == 2 and pressed == (["esc"] if closes else [])
+
+
+@pytest.mark.parametrize("missed, pressed", [("Lux", ["esc"]), ("Exp", [])])
+def test_luxcavation_closes_that_window_too(monkeypatch, missed, pressed):
+    keys = []
+    monkeypatch.setattr(L, "now", types.SimpleNamespace(button=lambda name, *a, **k: name == "Drive"))
+    monkeypatch.setattr(U.time, "sleep", lambda s: None)
+    monkeypatch.setattr(U.gui, "press", keys.append)
+
+    def execute(self, preset, ver=None):
+        raise U.Missed(missed)
+    monkeypatch.setattr(U.Action, "execute", execute)
+    L.start_lux()
+    assert keys == pressed
 
 
 def test_a_failed_chain_leaves_a_report_of_the_screen(monkeypatch):

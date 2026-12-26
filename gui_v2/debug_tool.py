@@ -58,17 +58,23 @@ def _newer():
 
 
 def _shape(facts: dict):
-    """The finding about a game window that is not 16:9, or None."""
+    """The finding about a game window that is not 16:9, or None. For the
+    phone version the emulator's setting counts, where it's known: a run fits
+    the window to it."""
     from . import resolution_help as size
-    window, host = facts["game"].get("window"), facts.get("host")
-    if not window or size.is_16_9(*window[2:]):
+    game, phone = facts["game"], facts["game"].get("phone")
+    if not game.get("window"):
+        return None
+    wide, high = game.get("resolution") or game["window"][2:]
+    if size.is_16_9(wide, high):
         return None
     shown = [{"index": i, "width": d["width"], "height": d["height"], "primary": d["primary"]}
              for i, d in enumerate(facts["displays"] or [], 1)]
-    found = size.findings(size.collect(window[2], window[3], shown))
+    found = size.findings(size.collect(wide, high, shown, (phone, (wide, high)) if phone else None))
     steps = [s for s in found["steps"] if not s.startswith("Stop the run")]
     return _doctor().finding(
-        "shape", "warn", "The game's window isn't 16:9: %d x %d" % window[2:], found["detail"],
+        "shape", "warn", "The %s isn't 16:9: %d x %d" % (
+            "phone's screen in %s" % phone if phone else "game's window", wide, high), found["detail"],
         steps, "resolution" if facts.get("plan") else None)
 
 
@@ -122,9 +128,10 @@ def _pictures(trouble: dict, frame) -> list:
     game shows in its place, or just the screen it got stuck on."""
     doctor = _doctor()
     row = doctor.the_button(trouble)
-    wanted = doctor.picture(row["path"]) if row and row.get("path") else None
     if frame is None:
         return []
+    wanted = row and doctor.fitting(
+        frame, row.get("path"), row.get("box") or row.get("region") or (0, 0, 1920, 1080))[0]
     if wanted is None:
         return [("What's on the screen", _image(frame))]
     high, wide = wanted.shape[:2]
@@ -333,6 +340,7 @@ class DebugTool(_Window):
         game = doctor._read_game({})
         if game.get("window"):
             repairs.to_front(game["hwnd"])
+            repairs.fit_phone()
             time.sleep(0.9)
         facts = _facts(running=False)
         self.seen.emit()

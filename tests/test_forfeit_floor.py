@@ -34,11 +34,12 @@ _SHOWS = {
 
 class _Game:
     """The game's screens. `gear` and `esc` are the ways that open the
-    settings window; `leaves` is the screen the Confirm leads to."""
+    settings window, `lost` the clicks a banner takes before; `leaves` is the
+    screen the Confirm leads to."""
 
-    def __init__(self, at, gear=True, esc=True, leaves="leaving"):
+    def __init__(self, at, gear=True, esc=True, leaves="leaving", lost=0):
         self.at = self.under = at
-        self.gear, self.esc, self.leaves = gear, esc, leaves
+        self.gear, self.esc, self.leaves, self.lost = gear, esc, leaves, lost
         self.did, self.pictures = [], 0
 
     def shows(self, key):
@@ -49,7 +50,10 @@ class _Game:
             return False
         self.did.append(key)
         if key in ("PackMenu", "MapMenu"):
-            self.at = "menu" if self.gear else self.at
+            if self.lost:
+                self.lost -= 1
+            elif self.gear:
+                self.at = "menu"
         elif key == "forfeit":
             self.at = "question"
         elif key == "ConfirmInvert":
@@ -87,7 +91,7 @@ def game(monkeypatch):
                 ("now_click", g.preset(click=True)),
                 ("try_click", g.preset(click=True, error=True)),
                 ("wait_while_condition", lambda cond, **k: not cond()),
-                ("connection", arrive),
+                ("connection", arrive), ("win_moveTo", lambda x, y: None),
                 ("gui", types.SimpleNamespace(
                     press=g.press,
                     ImageNotFoundException=U.gui.ImageNotFoundException)),
@@ -115,13 +119,18 @@ def test_the_run_is_given_up_on_the_pack_screen(game):
 def test_escape_opens_the_window_when_the_button_does_not(game):
     g = game("pack", gear=False)
     assert F.forfeit_on_pack_screen() is True
-    assert g.did == ["PackMenu", "esc", "forfeit", "ConfirmInvert"]
-    assert g.pictures == 1                       # of the button that did nothing
+    assert g.did == ["PackMenu"] * 3 + ["esc", "forfeit", "ConfirmInvert"]
+
+
+def test_a_click_that_a_banner_took_is_made_again(game):
+    g = game("pack", esc=False, lost=1)
+    assert F.forfeit_on_pack_screen() is True
+    assert g.did == ["PackMenu"] * 2 + ["forfeit", "ConfirmInvert"] and not g.pictures
 
 
 def test_the_floors_map_is_next_when_the_pack_screen_has_no_way_out(game):
     g = game("pack", gear=False, esc=False)
-    assert F.forfeit_on_pack_screen() is False
+    assert F.forfeit_on_pack_screen() is False and g.pictures == 1
     assert not p.FORFEITED and p.FORFEIT_MAP_TRIES == F._MAP_TRIES
     g.at = g.under = "map"
     g.gear = True
@@ -202,6 +211,7 @@ def floor(monkeypatch):
             ("time", types.SimpleNamespace(sleep=lambda s: None, time=lambda: 0.0)),
             ("_read_floor_number", lambda prev: 4),
             ("_cards_in_or_still", lambda *a, **k: None),
+            ("_in_slots", lambda count: True),
             ("_maybe_switch_difficulty", lambda level: None),
             ("_set_difficulty", lambda want_hard: False),
             ("_wait_cards_still", lambda *a, **k: True),
@@ -310,6 +320,27 @@ def test_every_run_is_given_up_once_and_not_retried(params_kept, monkeypatch):
     settings = RC.build_settings({"forfeit_floors": [4, 2]})
     B.execute_me(2, 0, 0, {0: {"sinners": [1]}}, settings, True, object(), None)
     assert results == [(True, 2), (True, 2)]
+
+
+@pytest.mark.parametrize("first_hard, begins", [(4, False), (1, True)])
+def test_every_attempt_begins_with_the_difficulty_of_floor_1(params_kept, monkeypatch, first_hard, begins):
+    began = []
+
+    def run():
+        p.HARD = True                                     # it turned Hard on the way
+        return len(began) != 1                            # and the first one was lost
+    monkeypatch.setattr(B, "main_loop", run)
+    monkeypatch.setattr(B, "set_team", lambda *a: began.append(p.HARD))
+    for name in ("check_enkephalin", "finish_gift_scan", "late_gift_scan", "snapshot_runwide"):
+        monkeypatch.setattr(B, name, lambda *a, **k: None)
+    monkeypatch.setattr(B.gui, "set_window", lambda: None)
+    monkeypatch.setattr(B.envcheck, "run_start_check", lambda: None)
+    monkeypatch.setattr(B.tele, "run_result", lambda *a, **k: None)
+    monkeypatch.setattr(B.QMetaObject, "invokeMethod", lambda *a, **k: None, raising=False)
+    monkeypatch.setattr(p, "TEAM", ["RUPTURE"])
+    settings = dict(RC.build_settings({}), hard_from_floor=first_hard)
+    B.execute_me(2, 0, 0, {0: {"sinners": [1]}}, settings, True, object(), None)
+    assert began == [begins] * 3
 
 
 # --- the switch --------------------------------------------------------

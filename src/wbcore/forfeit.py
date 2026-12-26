@@ -10,7 +10,7 @@ _MAP_TRIES = 3
 
 
 def forfeit_due(floor) -> bool:
-    return floor in p.FORFEIT_FLOORS and not p.FORFEITED
+    return (p.PAST_FLOOR_5 or floor in p.FORFEIT_FLOORS) and not p.FORFEITED
 
 
 def forfeit_on_pack_screen() -> bool:
@@ -37,7 +37,9 @@ def forfeit_on_map() -> bool:
 def _give_up(button) -> bool:
     """`button` is the settings button of the screen that is up; Forfeit and
     its Confirm follow."""
-    logging.info("Floor %d: forfeiting the run, as set for this floor.", p.LVL)
+    logging.info("Floor %d: forfeiting the run, as set for this floor."
+                 if not p.PAST_FLOOR_5 else
+                 "Floor %d: giving the run up here, with its card taken.", p.LVL)
     if not _open_window(button):
         logging.warning("Forfeit: the settings window did not open.")
         return False
@@ -62,12 +64,14 @@ def _give_up(button) -> bool:
 
 
 def _open_window(button) -> bool:
-    for press in (lambda: now_click.button(button), lambda: gui.press("esc")):
+    """The button gets three clicks: a banner on its way out takes the first."""
+    for press in [lambda: now_click.button(button)] * 3 + [lambda: gui.press("esc")]:
         press()
-        if loc.button("forfeit", _WINDOW, wait=2):
+        if loc.button("forfeit", _WINDOW, wait=1.5):
             return True
-        dump_template_diag("forfeit", "forfeit", button,
-                           note="forfeit run on this floor: no window")
+        win_moveTo(1710, 982)           # the pointer lights the button up
+    dump_template_diag("forfeit", "forfeit", button,
+                       note="forfeit run on this floor: no window")
     return False
 
 

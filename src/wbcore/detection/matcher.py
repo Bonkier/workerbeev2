@@ -14,7 +14,7 @@ from typing import Iterable
 import cv2
 import numpy as np
 
-from .transforms import apply_color_mode
+from .transforms import apply_color_mode, to_grayscale
 from .types import ColorMode, Match, MatchMethod
 
 # Opt-in confidence tracing ("Debug image matches" in Settings). A plain
@@ -116,6 +116,44 @@ def match_one(
         confidence=score,
         template_name=template_name,
     )
+
+
+def match_under(
+    frame: np.ndarray,
+    template: np.ndarray,
+    brightest: int,
+    conf: float = 0.9,
+    template_name: str = "",
+) -> Match | None:
+    """The best match of a dark button with a brighter text across it, like
+    the one a Windows without a key writes over every program.
+
+    What is brighter than the button ever gets, and a pixel around it, stays
+    out of the comparison. `brightest` is that level in grayscale.
+    """
+    f, t = (to_grayscale(im).astype(np.float32) for im in (frame, template))
+    clear = 1 - cv2.dilate((f > brightest).astype(np.float32),
+                           np.ones((3, 3), np.uint8))
+    seen, ones = f * clear, np.ones_like(t)
+
+    def total(area, weights):
+        return cv2.matchTemplate(area, weights, cv2.TM_CCORR)
+
+    n = np.maximum(total(clear, ones), 1)
+    mean_f, mean_t = total(seen, ones) / n, total(clear, t) / n
+    var_f = total(seen * seen, ones) / n - mean_f * mean_f
+    var_t = total(clear, t * t) / n - mean_t * mean_t
+    raw = np.where(
+        (n > t.size / 2) & (var_f > 2) & (var_t > 2),
+        (total(seen, t) / n - mean_f * mean_t)
+        / np.sqrt(np.maximum(var_f * var_t, 1)), -1)
+    _low, best, _at, (x, y) = cv2.minMaxLoc(raw)
+    score = _normalize_score(best, MatchMethod.CCOEFF_NORMED)
+    if score < conf:
+        return None
+    h, w = t.shape
+    return Match(x=int(x), y=int(y), w=int(w), h=int(h),
+                 confidence=score, template_name=template_name)
 
 
 def match_all(

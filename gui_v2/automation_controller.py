@@ -31,8 +31,6 @@ class AutomationController(QObject):
     bot_warning = Signal(str)
     bot_paused = Signal()
 
-    _LIMBUS = "LimbusCompany"
-
     def __init__(self, parent: QObject | None = None):
         super().__init__(parent)
         self._thread: QThread | None = None
@@ -136,7 +134,7 @@ class AutomationController(QObject):
     def _resume_if_focused(self):
         if self._params is None or self._held:
             return
-        if self._LIMBUS in self._active_window_title():
+        if self._params.LIMBUS_NAME in self._active_window_title():
             try:
                 self._params.pause_event.set()
             except Exception:

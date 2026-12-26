@@ -11,7 +11,7 @@ import os
 import subprocess
 import time
 
-from . import doctor
+from . import doctor, game_window
 from .doctor import _Head, _Id, _kernel, _user
 
 _user.LoadKeyboardLayoutW.restype = ctypes.c_void_p
@@ -93,9 +93,9 @@ def _room(host) -> tuple:
 def plan_size(facts):
     """How the game gets a size a run can use: ("window", size) where that
     fits with its title bar, ("bare", size) where it only fits without one,
-    else None."""
+    else None. An emulator keeps its window's size itself."""
     game, host = facts["game"], facts.get("host")
-    if not game.get("window") or not host:
+    if not game.get("window") or not host or game.get("phone"):
         return None
     extra = _frame_of(game["hwnd"]) if game.get("framed") else None
     _left, _top, wide, high = _room(host)
@@ -148,6 +148,13 @@ def bare_game(facts, size):
         time.sleep(0.1)
     time.sleep(0.5)
     return None if done() else "The game didn't take the new size."
+
+
+def fit_phone():
+    """The emulator's window the way a run would have it."""
+    title, window, screen = game_window.find()
+    if title != game_window.PC_GAME:
+        game_window.fit(window, screen)
 
 
 def move_game(facts):

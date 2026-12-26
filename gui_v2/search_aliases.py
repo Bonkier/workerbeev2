@@ -192,6 +192,25 @@ ALIASES = {
         "heishou", "heishou pack", "bunny team", "full mdh run",
         "hells chicken lasso", "lasso faust",
     ),
+    "mirror_dungeon:bullet hell": (
+        "fell bullet", "yi sang run", "ego spam", "sacrifice run", "sac run",
+        "fastest run", "starlight positive", "hollow and fell bullet",
+        "bullet", "touhou",
+    ),
+    "mirror_dungeon:ideal": (
+        "fell bullet", "yi sang run", "ego spam", "sacrifice run", "sac run",
+        "low level run", "ammo team", "pequod yi sang", "grandfather",
+    ),
+    "mirror_dungeon:mao normal": (
+        "mao", "mao run", "mao branch", "mao rupture", "rupture run",
+        "heishou", "heishou pack", "normal mao", "regular mao", "mdn mao",
+        "easy mao",
+    ),
+    "mirror_dungeon:thrillvade": (
+        "thrill", "thrill run", "barbed lasso", "evade run", "dodge run",
+        "base ids", "lcb team", "lcb sinners", "no investment", "free team",
+        "beginner run", "new account", "normal run", "rupture run",
+    ),
     "mirror_dungeon:go to custom run settings": (
         "scripted squad setup", "custom run teams", "scripted run setup",
         "hos setup", "configure scripted squad",
@@ -242,6 +261,11 @@ ALIASES = {
         "give up rewards", "partial loot", "lost run loot", "give up payout",
         "wasting modules", "failed run payout",
     ),
+    "mirror_dungeon:card after floor 5": (
+        "mdi", "infinity mirror", "infinity dungeon", "parallel superposition",
+        "superposition mode", "floor 6", "past floor 5", "extra card",
+        "one more card", "starlight card", "extra starlight",
+    ),
     "mirror_dungeon:bank last run": (
         "save last reward", "keep last reward", "hold last reward",
         "leave reward unclaimed", "unclaimed reward", "to window",
@@ -259,10 +283,10 @@ ALIASES = {
         "faster runs", "leave store", "stuck in store", "skip rest shop",
         "skip shop", "rest shop",
     ),
-    "mirror_dungeon:check owned gifts": (
-        "gift review", "owned gifts", "gift inventory", "inventory review",
-        "inventory scan", "stuck on gifts", "skip ego check", "ego check",
-        "gift check",
+    "mirror_dungeon:show gifts in stats": (
+        "gift list", "gifts of a run", "what gifts", "check owned gifts",
+        "owned gifts", "gift inventory", "inventory scan", "stuck on gifts",
+        "skip ego check", "ego check", "gift check",
     ),
     "mirror_dungeon:fuse gifts": (
         "no fusing", "disable fuse", "no combining", "turn off crafting",
@@ -355,6 +379,32 @@ ALIASES = {
         "slash pierce blunt", "todays damage type", "xp weekday",
         "daily weakness", "todays exp lux", "exp lux schedule", "xp squad",
         "which squad", "xp team order",
+    ),
+    "schema:schemacraft": (
+        "schema", "schema mode", "schema bot", "sliver mode", "craftpower",
+        "limbus pass exp", "dice mode", "schema beta",
+    ),
+    "schema:runs": (
+        "schema count", "how many schemas", "number of schema runs",
+    ),
+    "schema:stop at the weekly limit": (
+        "weekly cap", "weekly exp", "schema weekly limit", "1000 exp",
+    ),
+    "schema:no new run after": (
+        "schema end time", "stop before", "latest start", "bedtime",
+    ),
+    "schema:play up to": (
+        "stop after schema", "forfeit schema", "give up schema",
+        "last schema", "schema 3 only",
+    ),
+    "schema:retries after a lost fight": (
+        "schema retries", "retry fight", "schema second try",
+    ),
+    "schema:route": (
+        "schema path", "elite fights", "avoid elites", "careful or bold",
+    ),
+    "schema:finished runs": (
+        "schema history", "schema results", "schema stats",
     ),
     "scheduler:scheduler": (
         "queue", "task queue", "batch", "chain runs", "to do list",
@@ -538,6 +588,7 @@ ALIASES = {
     ),
     "settings:sinner to heal": (
         "hollow heal", "hollow shop heal", "heal target", "who to heal",
+        "bullet hell heal", "skill checker",
         "which sinner to heal", "shop heal sinner", "hollow sinner",
         "45 sp sinner", "greatly heal",
     ),
@@ -814,7 +865,7 @@ ALIASES = {
         "latest version", "download update", "get latest", "out of date",
         "download latest",
     ),
-    "help:join discord": (
+    "help:copy discord name": (
         "community", "feedback", "ask for help", "report a bug",
         "server invite", "support server", "contact developer", "report bug",
         "invite link", "discord server", "workerbee discord", "contact",

@@ -145,6 +145,7 @@ def make(monkeypatch, tmp_path):
 def report(win):
     win._web.box.append(["hello", ""])
     win._visited(QUrl("wb:1"))
+    _app.processEvents()
 
 
 def test_a_start(make):
@@ -225,6 +226,20 @@ def open_window(make):
     return win
 
 
+def test_the_page_keeps_its_room_beside_the_tabs(make):
+    win = make()
+    assert wait(lambda: win._main is not None)
+    report(win)
+    assert wait(lambda: not win._on_splash)
+    w, h = win.minimumWidth(), win.minimumHeight()
+    rail, dock = web_window._RAIL, web_window._DOCK
+    for tabs, least in (("Left", (w + rail, h)), ("Bottom", (w, h + dock)),
+                        ("Right", (w + rail, h)), ("Top", (w, h))):
+        settings.set_layout({"tabs": tabs})
+        win._main.laid_out.emit()
+        assert (win.minimumWidth(), win.minimumHeight()) == least
+
+
 def test_a_page_whose_browser_ends_is_opened_again(open_window, monkeypatch):
     win, main, coordinator = open_window, open_window._main, open_window._coordinator
     main._on_view("stats-overall")
@@ -263,7 +278,36 @@ def test_a_page_that_answers_stays(open_window):
     was.runJavaScript = lambda script, back: back(1.0)
     for _ in range(5 * web_window._SILENCE):
         win._ask()
+        _app.processEvents()
     assert win._web is was and not win._lost
+
+
+def test_a_page_stays_while_a_dialog_it_asked_for_is_open(open_window, monkeypatch):
+    """The browser sends no further answer until its call for the last one
+    is over. A dialog opened within that call would keep it from ending."""
+    win, was, calls = open_window, open_window._web, []
+    real = View.runJavaScript
+
+    def run(self, script, back):
+        if not calls:
+            calls.append(script)
+            try:
+                back(1.0) if script == "1" else real(self, script, back)
+            finally:
+                calls.pop()
+    monkeypatch.setattr(View, "runJavaScript", run)
+
+    def dialog(_x):
+        asked.append(list(calls))
+        for _ in range(3 * web_window._SILENCE):
+            win._ask()
+            _app.processEvents()
+    asked = []
+    monkeypatch.setattr(win._main, "_on_dialog", dialog, raising=False)
+    was.box.append(["dialog", ""])
+    win._visited(QUrl("wb:3"))
+    assert wait(lambda: asked)
+    assert asked == [[]] and win._web is was and not win._lost
 
 
 def test_a_minimised_page_is_not_asked(open_window, monkeypatch):
@@ -430,6 +474,24 @@ def test_dragged_down_from_a_full_screen(make, monkeypatch):
     was = win.geometry()
     win._on_asked("drag")
     assert moves == [False, False] and win.geometry() == was
+
+
+def test_dragged_down_by_the_foot_of_the_tabs(make, monkeypatch):
+    """The column on the left reaches lower than the window will."""
+    from PySide6.QtCore import QPoint
+    win = make()
+    assert wait(lambda: win._main is not None)
+    report(win)
+    assert wait(lambda: not win._on_splash)
+    win.resize(win.minimumWidth(), 620)
+    own = win.size()
+    win.showMaximized()
+    assert wait(lambda: win.isMaximized())
+    at = QPoint(30, 1020)
+    with monkeypatch.context() as m:
+        m.setattr(WebWindow, "geometry", lambda self: QRect(0, 0, 1920, 1032))
+        win.pull_down(at)
+    assert win.size() == own and win.geometry().contains(at)
 
 
 def test_its_size_may_come_back_later(make, monkeypatch):

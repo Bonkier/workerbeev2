@@ -14,6 +14,7 @@ from .dashboard_page import DashboardPage
 from .help_page import HelpPage
 from .logs_page import LogsPage
 from .luxcavation_page import LuxcavationPage
+from .schema_page import SchemaPage
 from .mirror_dungeon_page import MirrorDungeonPage
 from .scheduler_page import SchedulerPage
 from .settings_page import SettingsPage
@@ -31,6 +32,7 @@ _NAV_ITEMS = (
     ("dashboard",      "Dashboard"),
     ("mirror_dungeon", "Mirror Dungeon"),
     ("luxcavation",    "Luxcavation"),
+    ("schema",         "Schemacraft"),
     ("scheduler",      "Scheduler"),
     ("stats",          "Stats"),
     ("logs",           "Logs"),
@@ -44,7 +46,7 @@ _RAIL_WIDTH = 56
 # Two-letter pixel tags: beside the label when open, the whole row when closed.
 _TAGS = {
     "dashboard": "DB", "mirror_dungeon": "MD", "luxcavation": "LX",
-    "scheduler": "SC", "stats": "ST", "logs": "LG", "settings": "SE",
+    "schema": "SM", "scheduler": "SC", "stats": "ST", "logs": "LG", "settings": "SE",
     "help": "HP",
 }
 _TAG_PIXEL = 2
@@ -490,6 +492,7 @@ class MainUI(QWidget):
         lux.stop_requested.connect(self.stop_requested.emit)
         self._pages["luxcavation"] = lux
 
+        self._pages["schema"] = SchemaPage(self._stack)
         self._pages["scheduler"] = SchedulerPage(self._stack)
         self._pages["stats"] = StatsPage(self._stack)
         self._pages["logs"] = LogsPage(self._stack)

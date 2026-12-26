@@ -65,13 +65,20 @@ _TEAM_TYPES = (
     # Luxcavation sin affinities (EXP runs targeting a specific sin).
     "Wrath", "Lust", "Sloth", "Gluttony", "Gloom", "Pride", "Envy",
 )
-# Hollow heals one sinner other than Faust on floors 1 to 3.
-_HOLLOW_HEAL_NAMES = tuple(n for n in _SINNER_NAMES if n != "Faust")
-_HOLLOW_HEAL_DEFAULT = "Yi Sang"
 _HOLLOW_EXCLUDE_DEFAULT = ["Faust"]
-# Hard Mao fields seven, and the max-energy swap leaves those alone.
+# Bullet Hell: Yi Sang, Faust, and those whose identity makes the shot count.
+_BULLET_EXCLUDE_DEFAULT = ["Yi Sang", "Faust", "Sinclair", "Hong Lu", "Meursault",
+                           "Outis", "Heathcliff", "Rodion"]
+# Ideal: Yi Sang, and those who are weak enough to die for the shot.
+_IDEAL_EXCLUDE_DEFAULT = ["Yi Sang", "Sinclair", "Outis", "Hong Lu", "Rodion",
+                          "Meursault", "Heathcliff", "Ryōshū", "Ishmael"]
+# Both Mao runs can share one team of seven, which the max-energy swap leaves
+# alone.
 _MAO_EXCLUDE_DEFAULT = ["Hong Lu", "Outis", "Meursault", "Ryōshū", "Faust",
                         "Sinclair", "Heathcliff"]
+# Thrillvade: the six who fight.
+_THRILL_EXCLUDE_DEFAULT = ["Outis", "Ryōshū", "Yi Sang", "Hong Lu", "Faust",
+                           "Don Quixote"]
 
 
 def fresh_sinners() -> dict:
@@ -105,16 +112,31 @@ def read_sinners(saved, states: dict):
             }
 
 
+def _heal(run, picked=None) -> str:
+    """Who a run's shops heal: the pick, or its usual one for a wrong one."""
+    from .run_config import RUN_HEALS
+    names, usual = RUN_HEALS[run]
+    return picked if picked in names else usual
+
+
 def fresh_teams() -> dict:
     """The custom runs' team cards of a new install."""
     return {
         "SAIKAI": {"order": [], "exclude": [], "keyword": "Poise",
                    "s3_only": False, "configured": False},
         "Hollow": {"order": [], "exclude": list(_HOLLOW_EXCLUDE_DEFAULT),
-                   "keyword": "Poise", "heal": _HOLLOW_HEAL_DEFAULT,
+                   "keyword": "Poise", "heal": _heal("Hollow"),
                    "exclude_set": False, "configured": False},
-        "Hard Mao": {"order": [], "exclude": list(_MAO_EXCLUDE_DEFAULT),
-                     "keyword": "Rupture", "configured": False},
+        "Bullet Hell": {"order": [], "exclude": list(_BULLET_EXCLUDE_DEFAULT),
+                        "keyword": "E.G.O Gear", "heal": _heal("Bullet Hell"),
+                        "configured": False},
+        "Ideal": {"order": [], "exclude": list(_IDEAL_EXCLUDE_DEFAULT),
+                  "keyword": "Ammo", "configured": False},
+        **{run: {"order": [], "exclude": list(_MAO_EXCLUDE_DEFAULT),
+                 "keyword": "Rupture", "configured": False}
+           for run in ("Mao Normal", "Hard Mao")},
+        "Thrillvade": {"order": [], "exclude": list(_THRILL_EXCLUDE_DEFAULT),
+                       "keyword": "Limbus Company", "configured": False},
     }
 
 
@@ -134,11 +156,11 @@ def read_teams(saved, states: dict):
             "configured": (bool(st["configured"]) if "configured" in st
                            else bool(order)),
         })
+        if "heal" in cur:
+            cur["heal"] = _heal(run, st.get("heal"))
         if run == "SAIKAI":
             cur["s3_only"] = bool(st.get("s3_only"))
         elif run == "Hollow":
-            heal = st.get("heal")
-            cur["heal"] = heal if heal in _HOLLOW_HEAL_NAMES else _HOLLOW_HEAL_DEFAULT
             cur["order"] = [n for n in order if n != "Faust"]
             if st.get("exclude_set"):
                 cur["exclude_set"] = True
@@ -152,27 +174,19 @@ def teams_config(states: dict) -> dict:
     """The team cards as the flat md_state keys run_config reads. An order
     left empty is the default one, the owner's."""
     from .presets import default_team
-
-    def card(run):
-        st = dict(states[run])
-        if not st.get("order"):
-            st["order"] = list(default_team(run).get("order") or [])
-        return st
-
-    s, h, m = card("SAIKAI"), card("Hollow"), card("Hard Mao")
-    return {
-        "saikai_order": list(s["order"]),
-        "saikai_exclude": list(s["exclude"]),
-        "saikai_status": s["keyword"],
-        "saikai_s3_only": bool(s.get("s3_only")),
-        "hollow_order": [n for n in h["order"] if n != "Faust"],
-        "hollow_exclude": list(h["exclude"]),
-        "hollow_status": h["keyword"],
-        "hollow_heal": h.get("heal") or _HOLLOW_HEAL_DEFAULT,
-        "mao_order": list(m["order"]),
-        "mao_exclude": list(m["exclude"]),
-        "mao_status": m["keyword"],
-    }
+    from .run_config import RUN_SLOTS, RUN_TEAMS
+    out = {"saikai_s3_only": bool(states["SAIKAI"].get("s3_only"))}
+    for label, slot in RUN_SLOTS.items():
+        run = RUN_TEAMS[label]
+        st = states[run]
+        if "heal" in st:
+            out[slot + "_heal"] = _heal(run, st["heal"])
+        order = st.get("order") or default_team(run).get("order") or []
+        out.update({slot + "_order": [n for n in order
+                                      if run != "Hollow" or n != "Faust"],
+                    slot + "_exclude": list(st["exclude"]),
+                    slot + "_status": st["keyword"]})
+    return out
 
 
 # Holds the live Discord bot across page rebuilds.
@@ -237,12 +251,17 @@ def _combo(items, parent=None):
     return box
 
 
-def _sinner_combo(names, parent=None):
-    """A combo of sinners, each wearing their emblem."""
+def _fill_sinners(box, names):
+    """Fill a combo with sinners, each wearing their emblem."""
     from .giftart import sinner_icon
-    box = _combo([], parent)
+    box.clear()
     for name in names:
         box.addItem(QIcon(sinner_icon(name)), name)
+
+
+def _sinner_combo(names, parent=None):
+    box = _combo([], parent)
+    _fill_sinners(box, names)
     box.setIconSize(QSize(18, 18))
     return box
 
@@ -732,7 +751,7 @@ class SettingsPage(QWidget):
         row.setSpacing(Sizing.SPACE_SM)
         row.addWidget(QLabel("Run", self, objectName="settingTitle"))
         w["run"] = Segmented(list(self._team_states), default="SAIKAI",
-                             parent=section)
+                             parent=section, per_row=4)
         w["run"].selection_changed.connect(self._on_team_run)
         row.addWidget(w["run"])
         row.addStretch(1)
@@ -749,7 +768,7 @@ class SettingsPage(QWidget):
             "Choose Skill 3 only", w["s3_only"], parent=section)
         section.body.addWidget(w["s3_only_row"])
 
-        w["heal"] = _sinner_combo(list(_HOLLOW_HEAL_NAMES), section)
+        w["heal"] = _sinner_combo([_heal("Hollow")], section)
         w["heal"].currentTextChanged.connect(self._on_team_changed)
         w["heal_row"] = SettingRow(
             "Sinner to heal", w["heal"], parent=section)
@@ -792,8 +811,9 @@ class SettingsPage(QWidget):
         st["order"] = w["order"].order()
         st["exclude"] = w["exclude"].order()
         st["keyword"] = w["keyword"].currentText()
-        if self._team_run == "Hollow":
+        if "heal" in st:
             st["heal"] = w["heal"].currentText()
+        if self._team_run == "Hollow":
             st["exclude_set"] = True
         elif self._team_run == "SAIKAI":
             st["s3_only"] = w["s3_only"].isChecked()
@@ -822,12 +842,13 @@ class SettingsPage(QWidget):
             w["exclude"].set_order(st["exclude"])
             w["keyword"].setCurrentText(st["keyword"])
             w["s3_only_row"].setVisible(run == "SAIKAI")
-            w["heal_row"].setVisible(hollow)
+            w["heal_row"].setVisible("heal" in st)
             w["order_label"].setText("Fallback sinners" if hollow
                                      else "Sinner order")
-            if hollow:
-                if st.get("heal") in _HOLLOW_HEAL_NAMES:
-                    w["heal"].setCurrentText(st["heal"])
+            if "heal" in st:
+                from .run_config import RUN_HEALS
+                _fill_sinners(w["heal"], RUN_HEALS[run][0])
+                w["heal"].setCurrentText(st["heal"])
             elif run == "SAIKAI":
                 w["s3_only"].setChecked(bool(st.get("s3_only")))
         finally:

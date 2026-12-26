@@ -19,6 +19,7 @@ Mapping rules:
 """
 
 from copy import deepcopy
+from functools import partial
 
 # Bot status-type order (= teams.py / stats.py key order). Index into this
 # is what the bot's `affinity` field stores.
@@ -82,16 +83,13 @@ _SAIKAI_BUFF = [1, 0, 1, 1, 0, 0, 0, 0, 0, 0]
 # Faust, Ishmael, Don Quixote, Yi Sang.
 _SAIKAI_SINNERS = [3, 9, 5, 1, 7, 2, 0]
 
-# Mandatory packs per floor. Format matches generate_packs_*:
-# (pack_list, {pack: pinned_floor}). FlatbrokeGamblers and HellsChicken are
-# pinned because they also appear in other floors' pools; the rest stay
-# unpinned so the bot prioritises them in list order on every eligible floor.
-_SAIKAI_PRIORITY = (
-    ["FlatbrokeGamblers", "HellsChicken", "HatredandDespair", "TobeCleaved",
-     "Line2", "Line4", "Line1"],
-    {"FlatbrokeGamblers": 1, "HellsChicken": 2},
-)
-_SAIKAI_AVOID = ([], {"FlatbrokeGamblers": 1, "HellsChicken": 2}, {})
+_SAIKAI_FLOOR_PACKS = {
+    1: ("FlatbrokeGamblers", "Flat-broke gamblers"),
+    2: ("HellsChicken", "Hell's Chicken"),
+    3: ("HatredandDespair", "Hatred and Despair"),
+    4: ("Line2", "Line 2"),
+    5: ("Line1", "MADNESS Line 1"),
+}
 
 
 # --- HOLLOW scripted preset ---------------------------------------------
@@ -111,15 +109,16 @@ _HOLLOW_FLOOR_PACKS = {
     4: ("HatredandDespair", "Hatred and Despair"),
     5: ("Line2", "Line 2"),
 }
-_HOLLOW_ALT_PACKS = {"EmotionalCraving": 3}
 HOLLOW_SEARCH_GIFTS = ("Grand Welcome", "Sharp Needle & Thread")
 
 
-# --- HARD MAO scripted preset -------------------------------------------
-# Rupture around the three Mao Branch identities, Hard on every floor. The
-# fights, the reward picks and the shop are scripted in wbcore/mao.py,
-# gated by settings["run_script"].
+# --- the MAO scripted presets --------------------------------------------
+# Rupture around the three Mao Branch identities, once Hard on every floor and
+# once Normal up to floor 4. The fights, the reward picks and the shop of both
+# are scripted in wbcore/mao.py, gated by settings["run_script"].
 MAO_LABEL = "Hard Mao"
+MAO_NORMAL_LABEL = "Mao Normal"
+MAO_RUNS = (MAO_NORMAL_LABEL, MAO_LABEL)
 MAO_SCRIPT = "mao"
 # Graces: Star of the Beginning (0), Interstellar Travel (2), Star Shower (3).
 _MAO_BUFF = [1, 0, 1, 1, 0, 0, 0, 0, 0, 0]
@@ -134,36 +133,179 @@ _MAO_FLOOR_PACKS = {
     4: ("HatredandDespair", "Hatred and Despair"),
     5: ("Line2", "Line 2"),
 }
+# Meursault first, who opens the turn with the least waiting; no Hong Lu.
+_MAO_NORMAL_SINNERS = [4, 10, 3, 1, 9, 6]
+_MAO_NORMAL_FLOOR_PACKS = {**_MAO_FLOOR_PACKS, 3: ("TobeCleaved", "To be Cleaved")}
+# The floors whose boss the Normal run fights by damage rate.
+_MAO_NORMAL_DAMAGE_FLOORS = (3, 4, 5)
+
+
+# --- Bullet Hell ----------------------------------------------------------
+# Faust's Hollow up to floor 2, then Yi Sang's Fell Bullet at the bosses with
+# everybody else for the shot to go through. Scripted in wbcore/bullet.py,
+# gated by settings["run_script"]; its graces and gifts are Hollow's.
+BULLET_LABEL = "Bullet Hell"
+BULLET_SCRIPT = "bullet"
+BULLET_STARTER_GIFT = "Stone Tomb"
+# Yi Sang opens the turn, Faust comes in last.
+_BULLET_SINNERS = [0, 9, 5, 6, 8, 10, 4, 3, 2, 7, 11, 1]
+_BULLET_FLOOR_PACKS = {
+    1: ("FlatbrokeGamblers", "Flat-broke gamblers"),
+    2: ("HellsChicken", "Hell's Chicken"),
+    3: ("HatredandDespair", "Hatred and Despair"),
+    4: ("Line2", "Line 2"),
+    5: ("MiracleinDistrict20BokGak", "Miracle in District 20 BokGak"),
+}
+
+
+# --- Ideal ----------------------------------------------------------------
+# Yi Sang's Fell Bullet in every fight, on Hard from floor 1, where a weak
+# sinner stays weak and dies for the shot. Scripted in wbcore/ideal.py, gated
+# by settings["run_script"]; packs, graces and gifts are Bullet Hell's.
+IDEAL_LABEL = "Ideal"
+IDEAL_SCRIPT = "ideal"
+# Yi Sang opens the turn, then come those whom Pierce hits hardest: a boss
+# meets the first seven.
+_IDEAL_SINNERS = [0, 9, 10, 5, 8, 4, 6, 7, 3, 2, 11, 1]
+
+
+# --- Thrillvade -----------------------------------------------------------
+# Six plain sinners on Normal who dodge every turn once the shop has made
+# Thrill. Scripted in wbcore/thrill.py, gated by settings["run_script"].
+THRILL_LABEL = "Thrillvade"
+THRILL_SCRIPT = "thrill"
+# Star Shower adds the other two of its row to it, which go as fuel.
+THRILL_STARTER_GIFT = "Barbed Lasso"
+# Graces: Star of the Beginning (0), Interstellar Travel (2), Star Shower (3),
+# Perfected Possibility (9).
+_THRILL_BUFF = [1, 0, 1, 1, 0, 0, 0, 0, 0, 1]
+# Outis, Ryoshu, Yi Sang, Hong Lu, Faust, Don Quixote.
+_THRILL_SINNERS = [10, 3, 0, 5, 1, 2]
+_THRILL_FLOOR_PACKS = {
+    1: ("FlatbrokeGamblers", "Flat-broke gamblers"),
+    2: ("HellsChicken", "Hell's Chicken"),
+    3: ("EmotionalCraving", "Emotional Craving"),
+    4: ("AddictingLust", "Addicting Lust"),
+    5: ("DegradedGloom", "Degraded Gloom"),
+}
 
 
 # --- what the page and Settings call each scripted run ------------------
-# Its market slot, its card under Custom run teams and the floor its sheet
-# turns Hard on.
-RUN_SLOTS = {SAIKAI_LABEL: "saikai", HOLLOW_LABEL: "hollow", MAO_LABEL: "mao"}
-RUN_TEAMS = {SAIKAI_LABEL: "SAIKAI", HOLLOW_LABEL: "Hollow", MAO_LABEL: "Hard Mao"}
-RUN_FLIPS = {SAIKAI_LABEL: 4, HOLLOW_LABEL: 5, MAO_LABEL: 1}
-RUN_KEYWORDS = {SAIKAI_LABEL: "Poise", HOLLOW_LABEL: "Poise", MAO_LABEL: "Rupture"}
+# Its market slot, its card under Custom run teams, the floor its sheet turns
+# Hard on (0 for none) and the sinner whose emblem it wears.
+RUN_SLOTS = {SAIKAI_LABEL: "saikai", HOLLOW_LABEL: "hollow",
+             BULLET_LABEL: "bullet", IDEAL_LABEL: "ideal",
+             MAO_NORMAL_LABEL: "mao_normal", MAO_LABEL: "mao",
+             THRILL_LABEL: "thrill"}
+RUN_TEAMS = {label: "SAIKAI" if label == SAIKAI_LABEL else label
+             for label in RUN_SLOTS}
+RUN_FLIPS = {SAIKAI_LABEL: 4, HOLLOW_LABEL: 5, BULLET_LABEL: 4, IDEAL_LABEL: 1,
+             MAO_NORMAL_LABEL: 5, MAO_LABEL: 1, THRILL_LABEL: 0}
+RUN_KEYWORDS = {SAIKAI_LABEL: "Poise", HOLLOW_LABEL: "Poise", BULLET_LABEL: "Poise",
+                IDEAL_LABEL: "Poise", MAO_NORMAL_LABEL: "Rupture", MAO_LABEL: "Rupture",
+                THRILL_LABEL: "Rupture"}
+RUN_EMBLEMS = {SAIKAI_LABEL: "Ryōshū", HOLLOW_LABEL: "Faust", BULLET_LABEL: "Yi Sang",
+               IDEAL_LABEL: "Sinclair", MAO_NORMAL_LABEL: "Meursault", MAO_LABEL: "Outis",
+               THRILL_LABEL: "Don Quixote"}
+# The runs with a sinner to pick for the shops' heal: who may be picked, and
+# who it is until then.
+RUN_HEALS = {
+    HOLLOW_LABEL: ([n for n in _SINNER_INDEX if n != "Faust"], "Yi Sang"),
+    BULLET_LABEL: ([n for n in _SINNER_INDEX if n not in ("Faust", "Yi Sang")],
+                   "Meursault")}
+# How a run's script fights, for the window that opens at the start.
+RUN_FIGHTS = {
+    BULLET_LABEL: (
+        "Faust fights alone, with Hollow. From floor 3 on all twelve go to the "
+        "bosses, where Yi Sang opens every turn with Fell Bullet. On floors 3 "
+        "and 4 it gets overclocked, and a boss who is still up after four turns "
+        "gets tried again."),
+    IDEAL_LABEL: (
+        "Yi Sang overclocks Fell Bullet in every fight, with one other sinner "
+        "in the line of fire. When Wrath or Pride run low, seven of them "
+        "collect more. From floor 3 on everybody goes to the bosses, and a "
+        "boss who doesn't fall in time gets tried again. As long as Fragment "
+        "of Conceit or Clear Mirror is missing, floor 3 goes to S.E.A. and "
+        "floor 4 to Hatred and Despair."),
+    MAO_NORMAL_LABEL: (
+        "Skills get chained one by one on floors 1 to 3, and Win Rate takes "
+        "over from floor 4 on. The boss of floor 2 goes by Win Rate as well, "
+        "those of floors 3 to 5 by Damage Rate. Hell's Chicken gets Lasso, if "
+        "Faust has it."),
+    MAO_LABEL: (
+        "Skills get chained one by one on floors 1 to 3. The bosses of floors 2 "
+        "and 3, and all fights from floor 4 on, use Win Rate. Hell's Chicken "
+        "gets Lasso."),
+    THRILL_LABEL: (
+        "Win Rate takes every turn until the shop has made Thrill. From then on "
+        "nobody attacks any more: the team only uses its defense skills, and "
+        "Thrill and Barbed Lasso do the damage."),
+}
 # Each run's own graces, taken when the BUILD panel picks none.
 PRESET_GRACES = {
     label: [name for name, v in zip(_GRACE_ORDER, buff) if v]
     for label, buff in ((SAIKAI_LABEL, _SAIKAI_BUFF), (HOLLOW_LABEL, _HOLLOW_BUFF),
-                        (MAO_LABEL, _MAO_BUFF))}
+                        (BULLET_LABEL, _HOLLOW_BUFF), (IDEAL_LABEL, _HOLLOW_BUFF),
+                        (MAO_NORMAL_LABEL, _MAO_BUFF), (MAO_LABEL, _MAO_BUFF),
+                        (THRILL_LABEL, _THRILL_BUFF))}
 # The slots that keep graces or skill swaps of their own, and what each
-# starts from; every other run shares the normal ones. Hard Mao turns Skill
-# 2 into Skill 3 on its Mao identities, both copies of it, from floor 3 on.
+# starts from; every other run shares the normal ones. The Mao runs turn Skill
+# 2 into Skill 3 on the Mao identities, both copies of it, from floor 3 on;
+# SAIKAI turns Ryoshu's Skill 1 into Skill 3, twice.
 RUN_GRACE_SEEDS = {RUN_SLOTS[label]: dict.fromkeys(PRESET_GRACES[label], 1)
-                   for label in (HOLLOW_LABEL, MAO_LABEL)}
-RUN_SWAP_SEEDS = {"mao": {
+                   for label in (HOLLOW_LABEL, BULLET_LABEL, IDEAL_LABEL, *MAO_RUNS,
+                                 THRILL_LABEL)}
+RUN_SWAP_SEEDS = {RUN_SLOTS[label]: {
     "sinners": ("Faust", "Outis", "Ryōshū"), "order": ("2>3", "1>3", "1>2"),
-    "repeats": {"2>3": 2}, "skip_floors": (1, 2)}}
+    "repeats": {"2>3": 2}, "skip_floors": (1, 2)} for label in MAO_RUNS}
+RUN_SWAP_SEEDS[RUN_SLOTS[SAIKAI_LABEL]] = {
+    "sinners": ("Ryōshū",), "order": ("1>3", "2>3", "1>2"), "repeats": {"1>3": 2}}
 # A sinner's skill swaps in the order they are tried, before anyone moves one.
 SWAP_ORDER = ("1>3", "2>3", "1>2")
 # The gifts each run's sheet searches for. Picking the run or applying its
 # preset puts them in the picker, where they are the user's.
 RUN_SEARCH_GIFTS = {SAIKAI_LABEL: ("Spiderweb Entangled in Red",),
                     HOLLOW_LABEL: HOLLOW_SEARCH_GIFTS,
-                    MAO_LABEL: ("Heishou Bolus - Mao",)}
-_RUN_FLOOR_PACKS = {HOLLOW_LABEL: _HOLLOW_FLOOR_PACKS, MAO_LABEL: _MAO_FLOOR_PACKS}
+                    BULLET_LABEL: HOLLOW_SEARCH_GIFTS,
+                    IDEAL_LABEL: HOLLOW_SEARCH_GIFTS,
+                    **dict.fromkeys(MAO_RUNS, ("Heishou Bolus - Mao",))}
+_RUN_FLOOR_PACKS = {SAIKAI_LABEL: _SAIKAI_FLOOR_PACKS,
+                    HOLLOW_LABEL: _HOLLOW_FLOOR_PACKS,
+                    BULLET_LABEL: _BULLET_FLOOR_PACKS,
+                    IDEAL_LABEL: _BULLET_FLOOR_PACKS,
+                    MAO_NORMAL_LABEL: _MAO_NORMAL_FLOOR_PACKS,
+                    MAO_LABEL: _MAO_FLOOR_PACKS,
+                    THRILL_LABEL: _THRILL_FLOOR_PACKS}
+# What a sheet names as good enough on a floor, best first, taken when its
+# first pick is not found there.
+_RUN_ALT_PACKS = {
+    SAIKAI_LABEL: {3: ("TobeCleaved",),
+                   5: ("Line4Sec3", "Line4Sec4", "MiracleinDistrict20BokGak",
+                       "Line3")},
+    HOLLOW_LABEL: {3: ("EmotionalCraving",)}, BULLET_LABEL: {5: ("Line3",)},
+    IDEAL_LABEL: {3: ("SEA",), 5: ("Line3",)},
+    THRILL_LABEL: {1: ("TheForgotten", "NagelundHammer", "NestWorkshopandTechnology"),
+                   2: ("NestWorkshopandTechnology", "SEA", "FlatbrokeGamblers",
+                       "TobePierced"),
+                   3: ("EmotionalSeduction", "TobePierced"),
+                   4: ("TreadwheelSloth", "DegradedGloom"),
+                   5: ("TreadwheelSloth", "AddictingLust")}}
+# Where a run's own packs stand on a floor: behind every pick of the page.
+_BEHIND_THE_PAGE = 100
+# The runs _build_floor_run makes: the starter gift each takes when none is
+# picked, its sinners, and what its script is told besides the page's settings.
+RUN_STARTERS = {**dict.fromkeys((BULLET_LABEL, IDEAL_LABEL), BULLET_STARTER_GIFT),
+                **dict.fromkeys(MAO_RUNS, MAO_STARTER_GIFT),
+                THRILL_LABEL: THRILL_STARTER_GIFT}
+_RUN_SINNERS = {BULLET_LABEL: _BULLET_SINNERS, IDEAL_LABEL: _IDEAL_SINNERS,
+                MAO_NORMAL_LABEL: _MAO_NORMAL_SINNERS, MAO_LABEL: _MAO_SINNERS,
+                THRILL_LABEL: _THRILL_SINNERS}
+_RUN_OWN = {BULLET_LABEL: {"run_script": BULLET_SCRIPT},
+            IDEAL_LABEL: {"run_script": IDEAL_SCRIPT},
+            MAO_NORMAL_LABEL: {"run_script": MAO_SCRIPT,
+                               "boss_damage_floors": list(_MAO_NORMAL_DAMAGE_FLOORS)},
+            MAO_LABEL: {"run_script": MAO_SCRIPT},
+            THRILL_LABEL: {"run_script": THRILL_SCRIPT}}
 
 
 def swap_seed(slot: str) -> dict:
@@ -219,25 +361,25 @@ def run_pack_names(label: str, md_state: dict) -> tuple:
     return tuple(name for _key, name in run_floor_packs(label, md_state).values())
 
 
-def mao_searched_floors(md_state: dict) -> dict:
-    """{floor: pack display name} Hard Mao hunts through Pack Search: every
-    floor's pack, but not on a floor whose named pack is switched off."""
+def searched_floors(label: str, md_state: dict) -> dict:
+    """{floor: pack display name} a run hunts through Pack Search by itself:
+    every floor's pack, but not on a floor whose named pack is switched off."""
     off = {floor for floor, _name, on in _page_pack_search(md_state) if not on}
     return {floor: name for floor, (_key, name)
-            in run_floor_packs(MAO_LABEL, md_state).items() if floor not in off}
+            in run_floor_packs(label, md_state).items() if floor not in off}
 
 
 def _run_pack_lists(label: str, packs: dict):
     """(priority, avoid seed) in generate_packs_* shape: every floor's pack
-    pinned to its floor, Hollow's floor 3 alternative behind the sheet's
-    own floor 3 pick."""
-    pins = {key: floor for floor, (key, _name) in packs.items()}
-    alts = _HOLLOW_ALT_PACKS if label == HOLLOW_LABEL else {}
-    for key, floor in alts.items():
-        if packs.get(floor) == _HOLLOW_FLOOR_PACKS.get(floor):
-            pins[key] = floor
-    order = sorted(pins, key=lambda key: (pins[key], key in alts))
-    return (order, pins), ([], dict(pins), {})
+    pinned to its floor, the sheet's alternatives behind its own pick."""
+    pins = {}
+    for floor, own in packs.items():
+        good = [own[0]]
+        if own == _RUN_FLOOR_PACKS[label][floor]:
+            good += _RUN_ALT_PACKS.get(label, {}).get(floor, ())
+        for place, pack in enumerate(good, _BEHIND_THE_PAGE):
+            pins.setdefault(pack, {})[floor] = place
+    return (list(pins), pins), ([], dict(pins), {})
 
 
 _ROSTER_KEYS = ("YISANG", "FAUST", "DONQUIXOTE", "RYOSHU", "MEURSAULT",
@@ -261,9 +403,6 @@ def _build_hollow_run(md_state: dict):
     settings["pack_search_floors"] = {     # hunted when Pack search is on
         floor: name for floor, (_key, name) in floor_packs.items()}
     priority, avoid = _run_pack_lists(HOLLOW_LABEL, floor_packs)
-    settings["skip_ego_check"] = False      # the plan scans the owned shelf
-    for own in settings["market_floors"].values():
-        own.pop("skip_ego_check", None)
     settings["run_script"] = HOLLOW_SCRIPT
 
     heal = md_state.get("hollow_heal")
@@ -330,6 +469,9 @@ def _build_saikai_run(md_state: dict):
     # Hard switch moves the flip, none at all stays Normal throughout.
     flip = _page_flip(md_state)
     settings["hard_from_floor"] = 4 if flip is None else (flip or 99)
+    settings["pack_search_floors"] = searched_floors(SAIKAI_LABEL, md_state)
+    priority, avoid = _run_pack_lists(SAIKAI_LABEL,
+                                      run_floor_packs(SAIKAI_LABEL, md_state))
     settings["run_script"] = SAIKAI_SCRIPT
 
     order_names = list(md_state.get("saikai_order") or [])
@@ -351,48 +493,48 @@ def _build_saikai_run(md_state: dict):
         "duplicates": False,
         "sinners": sinners,
         "swap_exclude": swap_exclude,
-        "priority": _scripted_priority_with_user(_SAIKAI_PRIORITY, md_state),
-        "avoid": _scripted_avoid_with_user(_SAIKAI_AVOID, _SAIKAI_PRIORITY,
-                                           md_state),
+        "priority": _scripted_priority_with_user(priority, md_state),
+        "avoid": _scripted_avoid_with_user(avoid, priority, md_state),
     }}
     count = int(md_state.get("run_count", 1) or 1)
     hard = settings["hard_from_floor"] != 99
     return count, teams, settings, hard
 
 
-def _build_mao_run(md_state: dict):
-    """(count, teams, settings, hard) for the HARD MAO run: Hard from the
-    page's flip, floor 1 unless it says otherwise, the floor packs above,
-    Smoking Gunpowder to start when no other starter is picked, and the
+def _build_floor_run(md_state: dict, label: str):
+    """(count, teams, settings, hard) for the runs in _RUN_OWN: Hard from the
+    page's flip, the run's own floor unless it says otherwise, the floor packs
+    above, the run's starter gift when no other is picked, and the
     shop run from the market tags after its heal."""
+    slot = RUN_SLOTS[label]
     settings = build_settings(md_state)
     if not any(settings["buff"]):           # the BUILD panel's graces, else the sheet's
-        settings["buff"] = list(_MAO_BUFF)
-    settings["starter_gift"] = settings["starter_gift"] or MAO_STARTER_GIFT
+        settings["buff"] = [int(n in PRESET_GRACES[label]) for n in _GRACE_ORDER]
+    settings["starter_gift"] = settings["starter_gift"] or RUN_STARTERS[label]
     settings["infinity"] = False
     settings["winrate"] = False             # the battle script decides
     flip = _page_flip(md_state)
-    settings["hard_from_floor"] = (RUN_FLIPS[MAO_LABEL] if flip is None
-                                   else flip or 99)
-    settings["pack_search_floors"] = mao_searched_floors(md_state)
-    priority, avoid = _run_pack_lists(MAO_LABEL,
-                                      run_floor_packs(MAO_LABEL, md_state))
-    settings["skip_ego_check"] = False      # it goes by the owned shelf
-    for own in settings["market_floors"].values():
-        own.pop("skip_ego_check", None)
-    settings["run_script"] = MAO_SCRIPT
+    settings["hard_from_floor"] = (RUN_FLIPS[label] if flip is None else flip) or 99
+    settings["pack_search_floors"] = searched_floors(label, md_state)
+    priority, avoid = _run_pack_lists(label, run_floor_packs(label, md_state))
+    settings.update(deepcopy(_RUN_OWN[label]))
+    if label in RUN_HEALS:
+        names, usual = RUN_HEALS[label]
+        heal = md_state.get(slot + "_heal")
+        settings["hollow_heal"] = _ROSTER_KEYS[
+            _SINNER_INDEX[heal if heal in names else usual]]
 
-    status, name = own_team(MAO_LABEL, md_state)
-    order = [_SINNER_INDEX[n] for n in (md_state.get("mao_order") or [])
+    status, name = own_team(label, md_state)
+    order = [_SINNER_INDEX[n] for n in (md_state.get(slot + "_order") or [])
              if n in _SINNER_INDEX]
     teams = {0: {
         "affinity": [_STATUS_INDEX[status]],
         "name": name,
         "affinity_idx": 0,
         "duplicates": False,
-        "sinners": order or list(_MAO_SINNERS),
+        "sinners": order or list(_RUN_SINNERS[label]),
         "swap_exclude": [_SINNER_INDEX[n]
-                         for n in (md_state.get("mao_exclude") or [])
+                         for n in (md_state.get(slot + "_exclude") or [])
                          if n in _SINNER_INDEX],
         "priority": _scripted_priority_with_user(priority, md_state),
         "avoid": _scripted_avoid_with_user(avoid, priority, md_state),
@@ -540,21 +682,57 @@ def hollow_market_seed() -> tuple:
     return tags, per_floor
 
 
-def mao_market_seed() -> tuple:
-    """The same for Hard Mao: its gifts kept from the crafts and the sale,
-    the Talisman Bundle and the two optional gifts bought, the three crafts
-    and the four double upties. Floor 1 only stocks up for the crafts."""
+def mao_market_seed(normal: bool = False) -> tuple:
+    """The same for the Mao runs: their gifts kept from the crafts and the
+    sale, the Talisman Bundle bought, the three crafts and the four double
+    upties. Hard Mao also takes the two optional gifts. The first floors only
+    stock up for the crafts."""
     from wbcore import mao as M
+    left = M.MARKET_OPTIONAL if normal else ()
+    keep = [n for n in M.MARKET_KEEP if n not in left]
     tags = {mode: [] for mode in _MARKET_MODES}
-    tags.update({"keep_fuse": list(M.MARKET_KEEP), "keep_sell": list(M.MARKET_KEEP),
-                 "buy": list(M.MARKET_BUY), "fuse": list(M.MARKET_FUSE),
+    tags.update({"keep_fuse": keep, "keep_sell": list(keep),
+                 "buy": [n for n in M.MARKET_BUY if n not in left],
+                 "fuse": list(M.MARKET_FUSE),
                  "enhance2": list(M.MARKET_ENHANCE_TWICE)})
-    return tags, {str(fl): {"steps": {"skip_ego_fusion": True}}
-                  for fl in M.NO_CRAFT_FLOORS}
+    return tags, {str(fl): {"steps": {"skip_ego_fusion": True}} for fl in
+                  (M.NO_CRAFT_FLOORS_NORMAL if normal else M.NO_CRAFT_FLOORS)}
+
+
+def bullet_market_seed() -> tuple:
+    """The same for Bullet Hell and Ideal: what no craft and no sale may take,
+    the three crafts and the double upties. The first shop also buys a gift
+    that brings Wrath."""
+    from wbcore import bullet as B
+    tags = {mode: [] for mode in _MARKET_MODES}
+    tags.update({"keep_fuse": list(B.MARKET_PROTECTED),
+                 "keep_sell": list(B.MARKET_PROTECTED),
+                 "fuse": list(B.MARKET_FUSE),
+                 "enhance2": [B.FIRST_UPTIE[0], *B.MARKET_ENHANCE_TWICE]})
+    return tags, {"1": {"tags": {"buy": list(B.MARKET_WRATH)}}}
+
+
+def thrill_market_seed() -> tuple:
+    """The same for Thrillvade: Thrill to craft, and the double upties in the
+    order the cost goes to them. What is worth buying depends on the floor, and
+    the last one buys nothing."""
+    from wbcore import thrill as T
+    tags = {mode: [] for mode in _MARKET_MODES}
+    tags.update({"keep_fuse": list(T.MARKET_KEEP),
+                 "keep_sell": list(T.MARKET_KEEP),
+                 "fuse": list(T.MARKET_FUSE),
+                 "enhance2": list(T.MARKET_ENHANCE_TWICE)})
+    return tags, {str(fl): {"tags": {"buy": list(names)}}
+                  for fl, names in T.MARKET_BUY.items()}
 
 
 # The slots whose run shops from its sheet's plan.
-PLANNED_SLOTS = {"hollow": hollow_market_seed, "mao": mao_market_seed}
+PLANNED_SLOTS = {"hollow": hollow_market_seed,
+                 "bullet": bullet_market_seed,
+                 "ideal": bullet_market_seed,
+                 "mao_normal": partial(mao_market_seed, True),
+                 "mao": mao_market_seed,
+                 "thrill": thrill_market_seed}
 
 
 def plan_seeded(tags) -> bool:
@@ -635,9 +813,9 @@ def own_tags(tags, teams) -> dict:
 
 def market_gifts_for(md_state: dict) -> dict:
     """The market tag dict for this run: the SAIKAI slot for SAIKAI runs
-    (preset-seeded when never saved), Hollow's and Hard Mao's own slots
-    (the sheet's plan under one that holds no plan tag), otherwise the
-    normal slot, over its teams' starter tags."""
+    (preset-seeded when never saved), the slots of the runs with a plan
+    (the sheet's under one that holds no plan tag), otherwise the normal
+    slot, over its teams' starter tags."""
     slot = _market_slot_name(md_state)
     if slot == "normal":
         return normal_tags(md_state.get("market_gifts"), md_state.get("teams"))
@@ -650,8 +828,10 @@ def market_gifts_for(md_state: dict) -> dict:
 _MARKET_MODES = ("keep_fuse", "keep_sell", "sell", "buy", "fuse",
                  "enhance1", "enhance2")
 _MARKET_EXCLUSIVE = (("keep_sell", "sell"), ("enhance1", "enhance2"))
-SHOP_STEP_KEYS = ("skip_restshop", "skip_ego_check", "skip_ego_fusion",
-                  "skip_ego_enhancing", "skip_ego_buying", "skip_sinner_healing")
+# The shop steps a floor can set for itself. The gift list, skip_ego_check in
+# the settings, is made once per run and belongs to no floor.
+SHOP_STEP_KEYS = ("skip_restshop", "skip_ego_fusion", "skip_ego_enhancing",
+                  "skip_ego_buying", "skip_sinner_healing")
 
 
 def _market_slot_name(md_state: dict) -> str:
@@ -873,6 +1053,7 @@ def build_settings(md_state: dict) -> dict:
         "bonus": bool(beh.get("bonus", True)),
         "bonus_one": bool(beh.get("bonus_one", False)),
         "bank_last": bool(beh.get("bank_last", False)),
+        "last_card": bool(beh.get("last_card", False)),
         "restart": bool(beh.get("restart", True)),
         "altf4": (bool(beh.get("altf4", False)), bool(beh.get("altf4", False))),
         "enkephalin": bool(beh.get("enkephalin", True)),
@@ -957,7 +1138,8 @@ def build_md_run(md_state: dict, sinner_sel: dict, sinner_excl: dict = None):
     raise ValueError with a user-facing message if config is unusable."""
     # A scripted run ignores the page inputs below.
     build = {SAIKAI_LABEL: _build_saikai_run, HOLLOW_LABEL: _build_hollow_run,
-             MAO_LABEL: _build_mao_run}.get(scripted_run(md_state))
+             **{label: partial(_build_floor_run, label=label) for label in _RUN_OWN},
+             }.get(scripted_run(md_state))
     if build is not None:
         return build(md_state)
 

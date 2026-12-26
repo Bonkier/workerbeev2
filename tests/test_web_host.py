@@ -161,7 +161,28 @@ def test_hard_from_a_floor(open_page):
     back = open_page.say(("act", [4, "hard", "3:1"]))
     assert back["part"]["mirror"]["hf"] == 3
     back = open_page.say(("act", [5, "hard", "3:0"]))
+    assert back["part"]["mirror"]["hf"] == 4
+    back = open_page.say(("act", [6, "hard", "5:0"]))
     assert back["part"]["mirror"]["hf"] == 6
+
+
+def test_basic_or_advanced_is_kept_for_the_next_start(host):
+    """The Mirror Dungeon tab opens the one that was used last."""
+    assert host.say(("hello", ""))["adv"] is False
+    host.say(("view", "dashboard"), ("view", "settings"))
+    assert settings.load_section("md_view") == {}
+    host.say(("view", "md-floors"), ("view", "help"))
+    assert settings.load_section("md_view") == {"mode": "advanced"}
+    assert host.say(("hello", ""))["adv"] is True
+    host.say(("view", "md-basic"))
+    assert settings.load_section("md_view") == {"mode": "basic"}
+
+
+def test_a_config_leaves_basic_or_advanced_as_it_is(open_page):
+    open_page.say(("view", "md-general"), ("act", [1, "save", "mine"]), ("view", "md-basic"))
+    back = open_page.say(("act", [2, "load", "mine"]))
+    assert back["s"]["plate"] == "mine"
+    assert settings.load_section("md_view") == {"mode": "basic"}
 
 
 @pytest.mark.parametrize("preset", [p["key"] for p in presets.PRESETS])
@@ -213,44 +234,61 @@ def test_the_scale_is_saved_and_the_window_left_alone(open_page):
     asked = []
     open_page.window_asked.connect(asked.append)
     open_page.say(("state", [1, "set", {**set_(open_page), "scale": 115}]))
-    assert settings.ui_scale() == 115
+    assert settings.layout()["scale"] == 115
     open_page.say(("state", [2, "set", {**set_(open_page), "skip_ego": True}]))
     for wrong in (33, 205, -50, "125", None, True):
         open_page.say(("state", [3, "set", {**set_(open_page), "scale": wrong}]))
-    assert settings.ui_scale() == 115
+    assert settings.layout()["scale"] == 115
     open_page.say(("state", [4, "set", {**set_(open_page), "scale": 0}]))
-    assert settings.ui_scale() == 0 and not asked
+    assert settings.layout()["scale"] == 0 and not asked
 
 
-@pytest.mark.parametrize("saved", ({}, {"ui": {"scale": 75}}))
-def test_the_scale_stays_with_the_pc(open_page, saved):
+def test_the_place_of_the_tabs_is_saved(open_page):
+    told = []
+    open_page.laid_out.connect(lambda: told.append(settings.layout()["tabs"]))
+    assert (set_(open_page)["tabs"], set_(open_page)["slim"]) == ("Top", False)
+    left = {**set_(open_page), "tabs": "Left", "slim": True}
+    open_page.say(("state", [1, "set", left]), ("state", [2, "set", left]))
+    assert settings.layout() == {"scale": 0, "tabs": "Left", "slim": True}
+    assert told == ["Left"]
+    for wrong in ("left", "Middle", "", None, 1, ["Left"]):
+        open_page.say(("state", [3, "set", {**left, "tabs": wrong, "slim": wrong or "no"}]))
+    assert settings.layout()["tabs"] == "Left" and told == ["Left"]
+    for place in ("Right", "Bottom", "Top"):
+        open_page.say(("state", [4, "set", {**left, "tabs": place}]))
+        assert settings.layout()["tabs"] == told[-1] == place
+
+
+@pytest.mark.parametrize("saved", ({}, {"ui": {"scale": 75, "tabs": "Top", "slim": True}}))
+def test_the_layout_stays_with_the_pc(open_page, saved):
     """A config may come from a friend with another display."""
     settings.save_config("theirs")
     configs = settings._load_configs()
     configs["theirs"].pop("ui", None)
     configs["theirs"].update(saved)
     settings._save_configs(configs)
-    settings.set_ui_scale(125)
+    mine = {"scale": 125, "tabs": "Left", "slim": False}
+    settings.set_layout(mine)
     back = open_page.say(("act", [1, "load", "theirs"]))
-    assert settings.ui_scale() == 125
-    assert back["part"]["set"].get("scale", 125) == 125
+    assert settings.layout() == mine
+    assert {k: back["part"]["set"].get(k, v) for k, v in mine.items()} == mine
 
 
-def test_a_scale_nobody_offers_counts_as_none():
+def test_a_layout_nobody_offers_counts_as_none():
     for wrong in ("150", 151, 1000, None, [100]):
-        settings.save_section("ui", {"scale": wrong})
-        assert settings.ui_scale() == 0
+        settings.save_section("ui", {"scale": wrong, "tabs": wrong, "slim": wrong})
+        assert settings.layout() == {"scale": 0, "tabs": "Top", "slim": False}
 
 
 def test_back_to_a_fresh_install(open_page):
-    settings.set_ui_scale(150)
+    settings.set_layout({"scale": 150, "tabs": "Left", "slim": True})
     settings.save_section("discord", {"channel_id": "1"})
     m = mirror(open_page)
     m["runs"] = 44
     open_page.say(("state", [1, "mirror", m]), ("act", [2, "save", "kept"]))
     back = open_page.say(("act", [3, "defaults", ""]))
     assert back["part"]["mirror"]["runs"] == 1
-    assert settings.ui_scale() == 0
+    assert settings.layout() == {"scale": 0, "tabs": "Top", "slim": False}
     assert [c["n"] for c in back["s"]["configs"]] == ["kept"]
     assert settings.load_section("discord") == {"channel_id": "1"}
 
@@ -272,6 +310,14 @@ def test_messages_wait_while_a_dialog_is_open(open_page, page):
     open_page._do_dialog = dialog
     open_page.say(("act", [1, "dialog", ""]))
     assert order == ["open", "dashboard"] and open_page._view == "logs"
+
+
+def test_the_help_page_copies_the_name_to_add_on_discord(open_page, monkeypatch):
+    kept = []
+    clipboard = types.SimpleNamespace(setText=kept.append)
+    monkeypatch.setattr("gui_v2.help_page.QGuiApplication", types.SimpleNamespace(clipboard=lambda: clipboard))
+    open_page.say(("act", [1, "discname", ""]))
+    assert kept == ["bnkir"]
 
 
 def test_an_unreadable_message_is_dropped(open_page):

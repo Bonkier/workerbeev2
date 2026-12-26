@@ -1,7 +1,8 @@
 from .utils.utils import *
 from .event import event
-from .utils import params as p
-from . import team_names
+from .hollow import hollow_run
+from .utils import game_window, params as p
+from . import saikai, team_names
 from functools import lru_cache
 from itertools import product
 
@@ -451,13 +452,14 @@ def squad_swap():
     logging.info("Squad swap done - %d sinner(s) swapped.", swapped)
 
 
-def select(sinners):
+def _still_to_click(regions):
+    """The sinners of the team who have no mark yet, or None when somebody has
+    one who should not."""
     selected = [gui.center(box) for box in LocateGray.locate_all(PTH["selected"])]
     backup = [gui.center(box) for box in LocateGray.locate_all(PTH["backup"])]
     correct = 0
     correct_back = 0
     to_click = []
-    regions = [SINNERS[name] for name in sinners]
     death_offset = 0
     for i, region in enumerate(regions):
         if any(
@@ -477,17 +479,37 @@ def select(sinners):
             continue
         to_click.append(gui.center(region))
     if len(selected) > correct or len(backup) > correct_back:
-        ClickAction((1713, 712), ver="Confirm_alt").execute(click)
-        time.sleep(0.21)
-        click.button("Confirm_alt")
-        time.sleep(0.5)
-        for region in regions:
-            win_click(gui.center(region))
+        return None
+    return to_click
+
+
+def _settled(regions):
+    """The same answer twice: the marks fade in after the page's button, and a
+    click on a sinner who has one takes them out."""
+    missing = _still_to_click(regions)
+    for _ in range(4):
+        if missing == []: break
+        time.sleep(0.3)
+        before, missing = missing, _still_to_click(regions)
+        if missing == before: break
+    return missing
+
+
+def select(sinners):
+    regions = [SINNERS[name] for name in sinners]
+    before = []
+    for _ in range(2):
+        missing = _settled(regions)
+        if missing in ([], before): break
+        if missing is None:
+            ClickAction((1713, 712), ver="Confirm_alt").execute(click)
+            time.sleep(0.21)
+            click.button("Confirm_alt")
+            time.sleep(0.5)
+        for spot in [gui.center(region) for region in regions] if missing is None else missing:
+            win_click(spot)
             time.sleep(0.1)
-    elif to_click:
-        for i in to_click:
-            win_click(i)
-            time.sleep(0.1)
+        before = missing
 
     input_with_fallback(
         "space", 
@@ -502,6 +524,7 @@ def select(sinners):
 # next chain starts at once, and clear of everything that lights up.
 _BY_THE_GEAR = (225, 870)
 _TURN_MAX = 90.0
+_TURN_MIN = 1.0                    # an emulator shows the old dashboard that long
 _START_SIGN = (960, 680, 920, 190)
 
 
@@ -537,7 +560,8 @@ def hold_through_turn():
     gui.mouseDown()
     look = 0
     try:
-        while time.time() - start < _TURN_MAX and not _turn_over(look):
+        while (held := time.time() - start) < _TURN_MAX and (
+                held < _TURN_MIN or not _turn_over(look)):
             if p.LIMBUS_NAME not in gui.getActiveWindowTitle() or p.stop_event.is_set():
                 break
             look += 1
@@ -549,12 +573,13 @@ def hold_through_turn():
 
 def _find_gears():
     """Centres of the chain's two gears, once two looks agree: the dashboard
-    slides in."""
+    slides in. With the gears there the left one gets .66 or more, .73 at full
+    size; a focused fight, which has only the right one, stays below .58."""
     before = None
     for i in range(10):
         try:
-            now_at = (gui.center(LocateEdges.try_locate(PTH["gear"], region=(0, 761, 900, 179), conf=0.7)),
-                      gui.center(LocateEdges.try_locate(PTH["gear2"], region=(350, 730, 1570, 232), conf=0.7)))
+            now_at = (gui.center(LocateEdges.try_locate(PTH["gear"], region=(0, 761, 900, 179), conf=0.62)),
+                      gui.center(LocateEdges.try_locate(PTH["gear2"], region=(350, 730, 1570, 232), conf=0.62)))
         except gui.ImageNotFoundException:
             if before is None and i >= 2: raise
             now_at = None
@@ -652,13 +677,19 @@ def _ryoshu_bottom_s3_columns(ryoshu_cols, skip):
 _CHAIN_SPEED = 170.0
 
 
+# An emulator hands the pointer on a little late: let go at once, the chain ends
+# before its last skill, without START, and Enter does nothing.
+_TOUCH_LAG = 0.15
+
+
 def chain(gear_start, gear_end, background, execute=True, force_low_x=None,
-          force_low_xs=None, force_top_xs=None, force_offsets=None):
+          force_low_xs=None, force_top_xs=None, force_offsets=None,
+          lower_row=False):
     x, y = gear_start
     length = gear_end[0] - gear_start[0]
     skill_num = int(round((length - 140)/115))
-    moves = [False]*skill_num
-    for col in skill3_columns(background, gear_start, skill_num):
+    moves = [lower_row]*skill_num
+    for col in () if lower_row else skill3_columns(background, gear_start, skill_num):
         moves[col] = True
     # SAIKAI: force each of Ryoshu's columns (located by X) to its bottom skill.
     force_xs = list(force_low_xs) if force_low_xs else []
@@ -698,6 +729,8 @@ def chain(gear_start, gear_end, background, execute=True, force_low_x=None,
     # (execute=False) to set the evade first, then the caller presses Enter.
     if execute:
         win_moveTo(x + 91, y + 131, duration=0.12 * pace, tsize=(25, 25), inertia=True)
+    if game_window.on_a_phone():
+        time.sleep(_TOUCH_LAG)
     gui.mouseUp()
 
 
@@ -801,13 +834,18 @@ def fight(lux=False):
     attempts = 0
     saikai_turn = 0   # turn number within THIS battle
     if p.RUN_SCRIPT == "saikai_ryoshu":
+        from .saikai import begin_battle
         p.SAIKAI_BATTLE += 1
         logging.info("SAIKAI: entering battle #%d.", p.SAIKAI_BATTLE)
-    elif p.RUN_SCRIPT == "hollow":
+        begin_battle()
+    elif hollow_run():
         from .hollow import begin_battle
         begin_battle()
     elif p.RUN_SCRIPT == "mao":
         from .mao import begin_battle, chains_by_hand, win_rate_turn
+        begin_battle()
+    elif p.RUN_SCRIPT == "thrill":
+        from .thrill import begin_battle, own_turn
         begin_battle()
     while True:
         ck = False
@@ -895,9 +933,12 @@ def fight(lux=False):
                     gui.press("enter", 1, 0.1)
                     turn_started()
                     hold_through_turn()
-                elif p.RUN_SCRIPT == "hollow":
-                    from .hollow import chain_turn
-                    chain_turn(gear_start, gear_end)
+                elif hollow_run():
+                    if not hollow_run().own_turn(gear_start, gear_end):
+                        from .hollow import chain_turn
+                        chain_turn(gear_start, gear_end)
+                elif p.RUN_SCRIPT == "thrill":
+                    own_turn(gear_start, gear_end)
                 else:
                     chain(gear_start, gear_end, background)
                     if not chain_started():
@@ -911,10 +952,12 @@ def fight(lux=False):
                 if is_focused:
                     logging.info("Encounter type: FOCUSED (per-skill targeting)")
 
-                if is_focused and p.RUN_SCRIPT == "hollow":
+                if is_focused and hollow_run():
                     from .hollow import (chain_turn, focused_turn, squad_boss_turn,
                                          squad_focused_turn, _with_fallback)
-                    if _with_fallback() and getattr(p, "HOLLOW_NODE", "") == "Boss":
+                    if hollow_run().own_turn():
+                        pass
+                    elif _with_fallback() and getattr(p, "HOLLOW_NODE", "") == "Boss":
                         squad_boss_turn()
                     elif _with_fallback():
                         # The fallback squad in a per-skill miniboss
@@ -931,6 +974,10 @@ def fight(lux=False):
                         focused_turn()
                 elif p.RUN_SCRIPT == "mao":
                     win_rate_turn(is_focused)
+                elif is_focused and p.RUN_SCRIPT == "thrill":
+                    own_turn()
+                elif is_focused and saikai.has_a_plan():
+                    saikai.boss_turn()
                 else:
                     gui.press("p", 1, 0.1)
                     time.sleep(0.5)
@@ -988,14 +1035,18 @@ def fight(lux=False):
                     p.STUCK_FORFEIT = True
                     return True
             else:
-                wait_while_condition(lambda: not now.button("Confirm_retry", method=cv2.TM_SQDIFF_NORMED), lambda: win_click(1200, 530), interval=1, timer=3)
+                other = hollow_run() and getattr(hollow_run(), "another_friend", bool)()
+                y = 400 if other else 530             # back to the map, or the stage again
+                wait_while_condition(lambda: not now.button("Confirm_retry", method=cv2.TM_SQDIFF_NORMED), lambda: win_click(1200, y), interval=1, timer=3)
                 gui.press("space")
                 loading_halt()
+                if other:
+                    return True
                 logging.info("Re-attempting the battle (attempt %d, run "
                              "battles lost: %d)", attempts + 1, p.RUN_BATTLES_LOST)
-                if p.RUN_SCRIPT == "hollow":
+                if hollow_run():
                     p.HOLLOW_TURN, p.HOLLOW_EGO_IN = 0, False
-                elif p.RUN_SCRIPT == "mao":
+                elif p.RUN_SCRIPT in ("mao", "saikai_ryoshu", "thrill"):
                     begin_battle()
 
         for i in exit_if:

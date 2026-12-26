@@ -86,12 +86,7 @@ class RunCoordinator(QObject):
 
         self._md = main_ui.page("mirror_dungeon")
         self._lux = main_ui.page("luxcavation")
-        # Schema mode's page, or a model of its own when there is none: the
-        # hotkey, the scheduler and the record need no page.
         self._schema = main_ui.page("schema")
-        if self._schema is None:
-            from .schema_model import SchemaModel
-            self._schema = SchemaModel(self)
         self._settings = main_ui.page("settings")
         self._scheduler = main_ui.page("scheduler")
 

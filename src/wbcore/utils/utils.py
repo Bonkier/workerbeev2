@@ -188,7 +188,7 @@ def _shim_check(color_mode, template, image, region, conf, click, wait, error, *
         raise Missed(os.path.splitext(os.path.basename(str(template)))[0])
     return result
 
-from . import os_windows_backend as gui
+from . import game_window, os_windows_backend as gui
 
 
 class StopExecution(Exception): pass
@@ -646,11 +646,17 @@ def pause(other_win=None):
 
 def close_limbus(error=None):
     try:
-        gui.restore_mouse_settings()
-    except Exception:
-        logging.exception("Failed to restore mouse settings while closing")
-    if p.LIMBUS_NAME in gui.getActiveWindowTitle():
-        gui.hotkey('alt', 'f4')
+        if p.LIMBUS_NAME in gui.getActiveWindowTitle():
+            gui.hotkey('alt', 'f4')
+            spot = game_window.exit_button()
+            if spot:
+                gui.moveTo(*spot)
+                gui.click()
+    finally:
+        try:
+            gui.restore_mouse_settings()
+        except Exception:
+            logging.exception("Failed to restore mouse settings while closing")
     if p.APP: QMetaObject.invokeMethod(p.APP, "stop_execution", Qt.ConnectionType.QueuedConnection)
     if error is None:
         raise StopExecution
@@ -1408,6 +1414,8 @@ class LocatePreset:
                                                 conf=0.98, method=1, window=None)
 
                 verified = wait_while_condition(condition, interval=0.1, timer=3)
+                if not verified and close_guide():
+                    verified = wait_while_condition(condition, interval=0.1, timer=3)
                 if not verified:
                     if i == retries:
                         raise Missed(awaited, " after %d click%s" % (
@@ -1536,6 +1544,98 @@ def chain_actions(preset: LocatePreset, actions: list):
 
         curr.execute(preset, ver=ver)
 
+# The menu of a bare lobby reads 120 and up, under a window 72 at most.
+_lobby_lit = 80
+
+
+def _lobby_light():
+    """How bright the lobby's menu is, on the Luxcavation page, which has none,
+    its EXP button; None elsewhere."""
+    for key in ("Drive", "Exp"):
+        if now.button(key):
+            return float(np.percentile(screenshot(region=REG[key]).max(axis=2), 98))
+    return None
+
+
+def _over_the_lobby():
+    """"message" (with nothing but a Confirm) or "window" for what lies over
+    the lobby, None when it is bare or not there at all."""
+    light = _lobby_light()
+    if light is None:
+        return None
+    if now.button("Confirm", "message!"):
+        return "message"
+    return "window" if light < _lobby_lit else None
+
+
+def clear_lobby() -> bool:
+    """The first lobby after the daily reset comes under a window of the game's
+    own, the attendance of an event, and a second later under a message with
+    the reward. The message is confirmed and the window closed. False when
+    there was nothing of the kind or it does not go away."""
+    global _lobby_lit
+    cleared = False
+    for _ in range(6):
+        what = _over_the_lobby()
+        if what == "window":
+            wait_while_condition(lambda: _over_the_lobby() == "window",
+                                 interval=0.1, timer=2)
+            what = _over_the_lobby()
+        if what is None:
+            break
+        if what == "message":
+            logging.info("Confirming the message over the lobby.")
+            gone = wait_while_condition(
+                lambda: _over_the_lobby() == "message",
+                lambda: now_click.button("Confirm", "message!"), interval=1, timer=6)
+        else:
+            logging.info("Closing the window over the lobby.")
+            light = _lobby_light() or 0
+            gui.press("esc")
+            gone = wait_while_condition(lambda: _over_the_lobby() == "window",
+                                        interval=0.1, timer=2)
+            if not gone:
+                after = _lobby_light() or 0
+                gone = after > light + 5            # one more lay below it
+                if after < light - 5:
+                    # It opened the game's settings: the lobby was bare, on a
+                    # darker picture than usual.
+                    gui.press("esc")
+                    _lobby_lit = 0.8 * light
+        if not gone:
+            break
+        cleared = True
+    if cleared:
+        time.sleep(0.5)
+    return cleared
+
+
+def uncover_lobby():
+    """For a window over the lobby that clear_lobby() did not tell: Escape
+    closes it. In the bare lobby it opens the game's settings, and the next one
+    closes those."""
+    logging.info("The lobby takes no click; closing what lies over it.")
+    gui.press("esc")
+    time.sleep(1)
+
+
+def _guide_up() -> bool:
+    """Its back button is on other pages too, the black around it is not."""
+    return bool(now.button("guide")
+                and np.median(screenshot(region=(0, 1000, 1920, 80))) <= 2)
+
+
+def close_guide() -> bool:
+    """The game's guide lies over a page the first time that one is opened on a
+    device: in a new emulator over nearly every page. Escape closes it."""
+    if not _guide_up():
+        return False
+    logging.info("Closing the game's guide to this page.")
+    gui.press("esc")
+    wait_while_condition(_guide_up, interval=0.2, timer=3)
+    return True
+
+
 _KNOWN_SCREENS = ("PackChoice", "Move", "shop", "supershop", "EGObin",
                   "trials", "encounterreward")
 
@@ -1554,20 +1654,31 @@ def handle_fuckup():
     # Stuck-loop recovery: click an empty corner to drop stray focus, then
     # ESC x2 to back out. WARNING because it can fire every ~0.2s when stuck.
     if p.LIMBUS_NAME in gui.getActiveWindowTitle():
-        logging.warning(
-            "handle_fuckup: recovery firing - clicking corner (1888,901) "
-            "+ ESC x2 to break out of a stuck screen.")
         gui.set_window()
-        win_click(1888, 901)
-        # One ESC at a time: when the first already uncovers a screen the bot
-        # knows, a second would open the pause menu on top of it.
-        for _ in range(2):
-            gui.press("esc")
-            time.sleep(0.4)
-            if _on_known_screen():
-                break
-        if loc.button("forfeit", wait=1):
-            gui.press("esc")
+        comp = p.WINDOW[2] / 1920
+        there = gui.title_at(p.WINDOW[0] + 1888*comp, p.WINDOW[1] + 901*comp)
+        try:
+            if p.LIMBUS_NAME in there:
+                logging.warning(
+                    "handle_fuckup: recovery firing - clicking corner (1888,901) "
+                    "+ ESC x2 to break out of a stuck screen.")
+                win_click(1888, 901)
+            else:
+                # The click would go to that window, and the focus with it.
+                logging.warning(
+                    "handle_fuckup: recovery firing - ESC x2 only, another "
+                    "window lies over the game's corner: %r.", there)
+            # One ESC at a time: when the first already uncovers a screen the
+            # bot knows, a second would open the pause menu on top of it.
+            for _ in range(2):
+                gui.press("esc")
+                time.sleep(0.4)
+                if _on_known_screen():
+                    break
+            if loc.button("forfeit", wait=1):
+                gui.press("esc")
+        except gui.PauseException as e:
+            pause(e.window)
     else:
         logging.warning(
             "handle_fuckup: called but Limbus window not focused "

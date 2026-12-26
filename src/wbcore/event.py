@@ -1,11 +1,22 @@
 from .utils.utils import *
 from .utils.utils import _prune_diag_dumps, _write_png
+from .hollow import ROSTER, hollow_run
 
 PROBS = ["VeryHigh", "High", "Normal", "Low", "VeryLow"]
 
 # Choice titles taken over the E.G.O text rule: the "I've failed to protect
-# others, too." option of the Sinking-check event (owner, 2026-10-19).
-favorites = ["chicken", "factory", "failedprotect"]
+# others, too." option of the Sinking-check event (owner, 2026-10-19), and
+# "Move on without resting." to the fairy on its branch, whose first choice
+# leads to a fight or to 20 HP and SP lost for no gift (owner, 2026-12-25).
+favorites = ["chicken", "factory", "failedprotect", "moveon"]
+
+# Titles of answers that heal everybody's SP: "I know we'll do fine. Like we
+# always do." in the storage room by 10, and "We don't live in a binary world
+# defined only by good and evil." to the magical girl by 20 once its check is
+# passed. The gunner of these runs goes to a boss with no SP, so there the
+# answer below is taken, which gives a gift as well.
+_HEAL_SP = ("choice_dofine", "choice_binary")
+_NO_SP_RUNS = ("bullet", "ideal")
 
 # A choice whose outcome reads "Win the battle" starts a fight and is taken
 # only when no other choice takes. Its bar sits under the E.G.O lines': a
@@ -86,6 +97,22 @@ def _read_check_row():
             return slots
         last = read
         time.sleep(0.03)
+
+
+def _in_order(slots):
+    """The slots as they are tried: the best odds first, of equals somebody
+    who stays out of the fights, then the nearest to Commence. The sinner a
+    run is lost without comes last, because a failed check can cost all of
+    their HP (a gift event on Miracle in District 20 BokGak, 2026-12-26)."""
+    if p.RUN_SCRIPT == "saikai_ryoshu":
+        from .saikai import KEY as key
+    else:
+        key = getattr(hollow_run(), "KEY", ())
+    who = dict(zip(sorted(x for x, *_rest in slots), ROSTER))
+    return sorted(slots, key=lambda slot: (
+        who.get(slot[0]) in key,
+        PROBS.index(slot[2]) if slot[2] in PROBS else len(PROBS),
+        who.get(slot[0]) in p.SELECTED[:7], -slot[0]))
 
 
 def _check_ring_count(cx, cy):
@@ -184,6 +211,11 @@ def _choose():
         for _x, y in _lines(stem, 0.9):
             if not _near(y, battles) and _take(y, what, seen):
                 return True
+    if p.RUN_SCRIPT in _NO_SP_RUNS:
+        for _x, y in (line for title in _HEAL_SP for line in _lines(title, 0.9)):
+            below = _CHOICE_ROWS[_row(y) + 1:]
+            if below and _take(below[0], "the answer without SP", seen):
+                return True
     if any(now_click.button(f"choice_{favorite}", "textEGO") for favorite in favorites) and is_choice_made():
         logging.info("Event choice: a favourite title. %s", seen)
         return True
@@ -251,13 +283,11 @@ def event():
         now_click.button("Commence")
 
         if now.button("check"):
-            # The sinner with the best odds, of equals the one nearest to
-            # Commence. Each click is verified against the orange selection
-            # frame: an unselectable sinner never lights up, and an ignored
-            # click leaves the game's default pick in place.
+            # Each click is verified against the orange selection frame: an
+            # unselectable sinner never lights up, and an ignored click leaves
+            # the game's default pick in place.
             win_moveTo(*_UNDER_ROW, tsize=(40, 10))
-            slots = sorted(_read_check_row(), key=lambda slot: (
-                PROBS.index(slot[2]) if slot[2] in PROBS else len(PROBS), -slot[0]))
+            slots = _in_order(_read_check_row())
             logging.info("Event check: the odds are %s.",
                          ", ".join(tier or "?" for _x, _y, tier, _score in sorted(slots)))
             picked = False
