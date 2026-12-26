@@ -37,8 +37,11 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
+import ssl
 import sys
 import tempfile
+import time
 import subprocess
 from typing import Callable, Optional
 import urllib.error
@@ -71,6 +74,47 @@ class UpdateError(RuntimeError):
 # GitHub API
 # ---------------------------------------------------------------------------
 
+def _certificates():
+    """The certificates Windows trusts for a server, then certifi's list, for
+    the roots Windows hasn't fetched yet."""
+    for store in ("ROOT", "CA"):
+        try:
+            for cert, kind, uses in ssl.enum_certificates(store):
+                if kind == "x509_asn" and (
+                        uses is True or ssl.Purpose.SERVER_AUTH.oid in uses):
+                    yield cert
+        except OSError:
+            _log.warning("Windows' certificates (%s) can't be read", store)
+    try:
+        import certifi
+        with open(certifi.where(), encoding="ascii", errors="ignore") as f:
+            yield from re.findall(
+                "-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----",
+                f.read(), re.S)
+    except (ImportError, OSError):
+        pass
+
+
+def _tls_context() -> ssl.SSLContext:
+    """What a server's certificate is checked against. Python takes over the
+    expired copies Windows keeps as well, and prefers such a copy to the valid
+    one the server sends. GitHub's certificate of 26 December 2026 failed on
+    that wherever an old copy of its issuer lay around, so they stay out."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.set_default_verify_paths()
+    now = time.time()
+    for cert in _certificates():
+        try:
+            alone = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            alone.load_verify_locations(cadata=cert)
+            if all(ssl.cert_time_to_seconds(c["notAfter"]) > now
+                   for c in alone.get_ca_certs()):
+                context.load_verify_locations(cadata=cert)
+        except (ssl.SSLError, ValueError):
+            continue
+    return context
+
+
 def _http_open(url: str, timeout: float = _DEFAULT_TIMEOUT):
     """Open `url` with the GitHub API headers. Caller closes."""
     req = urllib.request.Request(
@@ -80,7 +124,7 @@ def _http_open(url: str, timeout: float = _DEFAULT_TIMEOUT):
             "User-Agent": _USER_AGENT,
         },
     )
-    return urllib.request.urlopen(req, timeout=timeout)
+    return urllib.request.urlopen(req, timeout=timeout, context=_tls_context())
 
 
 def check_latest_release() -> dict:

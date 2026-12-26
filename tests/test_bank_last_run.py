@@ -109,6 +109,7 @@ def game(monkeypatch):
         for name, stub in (("win_moveTo", lambda *a, **k: None),
                            ("win_click", lambda *a, **k: None),
                            ("handle_fuckup", lambda: None),
+                           ("clear_lobby", lambda: False),     # reads the real screen
                            ("dump_template_diag",
                             lambda tag, *_a, **_k: g.moves.setdefault("pictures", []).append(tag))):
             monkeypatch.setattr(B, name, stub)
