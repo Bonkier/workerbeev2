@@ -108,6 +108,20 @@ def test_nothing_is_thrown_away_without_asking(name):
     assert "loss:1" in question and "no:'Back'" in question
 
 
+def test_playing_in_the_background_warns_before_it_turns_on():
+    """In both windows with the same words, and with Keep it off as the button
+    that Enter takes."""
+    state = read("src/state.js")
+    assert "if(p==='set.background'&&!S.set.background){ACT.ask('background');return}" in state
+    asks = state[state.index("const ASKS="):]
+    question = re.search(r"\bbackground:\{.*?loss:1\}", asks).group(0)
+    assert "yes:['Turn on anyway','bgon']" in question and "no:'Keep it off'" in question
+    with open(os.path.join(build_web.WEB, "..", "settings_page.py"), encoding="utf-8") as f:
+        older = f.read()
+    for words in re.findall(r'"([^"]+)"', question):
+        assert words in older, words
+
+
 def test_a_question_about_a_loss_waits_on_back():
     src = read("src/sheets.js")
     assert "a.loss?'loss':'main'" in src and "shut(a.no,a.loss?'main':'')" in src

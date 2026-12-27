@@ -32,11 +32,18 @@ def _setup_logging(base: str) -> None:
         def formatTime(self, record, datefmt=None):
             return time.strftime("%d/%m/%Y %H:%M:%S", time.localtime(record.created))
 
+    class _Log(RotatingFileHandler):
+        def doRollover(self):
+            try:
+                super().doRollover()
+            except OSError:
+                pass        # another program has it open: it goes on in the same file
+
     fmt = _NoMilliFormatter(
         fmt="%(asctime)s | %(name)s | %(levelname)s | %(funcName)s:%(lineno)d | %(message)s",
     )
     try:
-        file_handler = RotatingFileHandler(
+        file_handler = _Log(
             os.path.join(base, "game.log"),
             maxBytes=2 * 1024 * 1024, backupCount=2, encoding="utf-8",
         )

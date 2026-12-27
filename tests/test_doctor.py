@@ -242,9 +242,9 @@ def test_the_phone_version_has_its_own_words_and_none_of_the_pc_games_files(fram
     assert R.plan_size(small) is None
     [found] = D.review(small)
     assert found["key"] == "small" and found["fix"] is None and "maximise" in found["steps"][0]
-    assert ("Limbus Company", "open in BlueStacks", True) in D.rows(small)
+    assert ("BlueStacks", "open", True) in D.rows(small)
     small["game"]["phone"] = "MuMuPlayer"
-    assert ("Limbus Company", "open in MuMuPlayer", True) in D.rows(small)
+    assert ("MuMuPlayer", "open", True) in D.rows(small)
     assert "MuMuPlayer" in D.review(small)[0]["steps"][0]
     for changed, said, never in (({"game": dict(phone["game"], minimised=True, window=None)},
                                   "BlueStacks", "Limbus Company"),
@@ -430,6 +430,13 @@ def test_an_error_keeps_a_picture_and_its_traceback(quiet, monkeypatch):
     assert D.from_message("something else")["raw"] is None
     D.crashed(RuntimeError("Launch Limbus Company!"))
     assert len(dumps) == 1 and D.TROUBLE["kind"] == "no_game"
+    for text, kind in (("BlueStacks: no answer", "adb_lost"), ("BlueStacks: no touch screen", "adb_new"),
+                       ("MuMuPlayer: no answer", "mumu_lost"),
+                       ("Launch Limbus Company in MuMuPlayer!", "no_app")):
+        D.crashed(OSError(text))                            # there is no picture then
+        assert len(dumps) == 1 and D.TROUBLE["kind"] == kind
+    assert D.head(D.TROUBLE)[0] == "Limbus Company isn't open in MuMuPlayer"
+    assert D.explain(dict(D.TROUBLE), fine())[0]["steps"][0].startswith("Open Limbus Company there")
 
 
 def test_the_report_does_not_name_the_user(quiet):
@@ -687,6 +694,17 @@ def test_the_memory_of_this_pc_can_be_read():
     sizes = [size for _name, size in memory["takers"]]
     assert sizes == sorted(sizes, reverse=True) and all(size >= 2 ** 30 for size in sizes)
     assert not any(name.endswith(".exe") for name, _size in memory["takers"])
+
+
+def test_the_phone_of_the_run_is_looked_at_and_not_another_one(monkeypatch):
+    from wbcore.utils import background
+    seen, run = ("BlueStacks App Player", 11, 12), ("Android Device", 1, 2)
+    monkeypatch.setattr(D.game_window, "find", lambda: seen)
+    monkeypatch.setattr(background, "played", lambda: run)
+    assert D._the_game({"background": True}) == run
+    assert D._the_game({"background": False}) == D._the_game({}) == seen
+    monkeypatch.setattr(background, "played", lambda: None)
+    assert D._the_game({"background": True}) == seen
 
 
 def test_the_game_isn_t_named_among_the_programs_that_take_memory(monkeypatch):

@@ -644,9 +644,11 @@ def dungeon_start() -> bool:
         Action("enterInvert", ver="connecting"),
         # The dungeon connects before the team screen comes up.
         lambda: wait_while_condition(lambda: now.button("connecting"), interval=0.2, timer=20),
-        # A click ends the scene of its door.
+        # A click ends the scene of its door; on a new device the guide lies
+        # over the page behind it.
         lambda: wait_while_condition(lambda: not now.button("ConfirmTeam"),
-                                     lambda: win_click(700, 1010), interval=0.3, timer=10),
+                                     lambda: close_guide() or win_click(700, 1010),
+                                     interval=0.3, timer=10),
         select_team,
         squad_swap,   # swap 0-energy IDs for +5 before confirming (opt-in)
         lambda: try_click.button("ConfirmTeam"),

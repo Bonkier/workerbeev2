@@ -931,6 +931,7 @@ class SettingsPage(QWidget):
             "rhythm": self._rhythm.isChecked(),
             "mouse_speed": self._mouse_speed.value(),
             "dxgi_capture": self._dxgi_capture.isChecked(),
+            "background": self._background.isChecked(),
             "audio_alerts": self._audio_alerts.isChecked(),
             "volume": self._volume.value(),
             "advanced": {k: t.isChecked() for k, t in self._advanced.items()},
@@ -962,6 +963,8 @@ class SettingsPage(QWidget):
                     self._mouse_speed.setValue(s["mouse_speed"])
                 if "dxgi_capture" in s:
                     self._dxgi_capture.setChecked(bool(s["dxgi_capture"]))
+                if "background" in s:
+                    self._background.setChecked(bool(s["background"]))
                 if "audio_alerts" in s:
                     self._audio_alerts.setChecked(bool(s["audio_alerts"]))
                 if isinstance(s.get("volume"), int):
@@ -1166,7 +1169,24 @@ class SettingsPage(QWidget):
         section.body.addWidget(SettingRow(
             "Capture through DXGI", self._dxgi_capture, parent=section,
         ))
+        self._background = Toggle(default=False, parent=section)
+        self._background.clicked.connect(self._on_background)
+        section.body.addWidget(SettingRow(
+            "Play in the background", self._background, parent=section,
+        ))
         return section
+
+    def _on_background(self, on: bool):
+        # Off until the warning is answered. Only a click asks, not a config.
+        if on:
+            from .dialogs import ask_choice
+            self._background.setChecked(False)
+            on = ask_choice(
+                self, "WorkerBee does NOT recommend this feature, as it isn't safe.\n\n"
+                "It's much better to download the required driver.", "Not recommended",
+                "Keep it off", "Turn on anyway") == "secondary"
+            self._background.setChecked(on)
+        self._save_state()
 
     def _on_mouse_speed_changed(self, val: int):
         self._mouse_speed_lbl.setText(f"{val}%")

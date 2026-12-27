@@ -23,7 +23,7 @@ import numpy as np
 from . import envcheck, game_window
 from . import params as p
 from .datadir import app_dir, wb_data_dir
-from .game_window import client_rect
+from .game_window import client_rect, shaped
 
 GAME_ID = 1973530
 OPTIONS_KEY = r"Software\ProjectMoon\LimbusCompany"
@@ -156,8 +156,19 @@ def _is_elevated(process):
         _kernel.CloseHandle(token)
 
 
-def _read_game(_facts) -> dict:
-    title, hwnd, screen = game_window.find()
+def _the_game(facts) -> tuple:
+    """(title, window, screen). In the background a run may have played another
+    phone than the one in sight."""
+    from . import background
+    unseen = facts.get("background")
+    seen = unseen and background.played() or game_window.find()
+    if unseen and not seen[1]:
+        return next(iter(game_window.phones()), seen)       # one that is hidden
+    return seen
+
+
+def _read_game(facts) -> dict:
+    title, hwnd, screen = _the_game(facts)
     if not hwnd:
         return {"running": False}
     pid = w.DWORD()
@@ -172,10 +183,17 @@ def _read_game(_facts) -> dict:
     # The phone version keeps its files and settings to itself.
     out["phone"] = game_window.emulator(hwnd)
     if out["phone"]:
-        out["resolution"] = game_window.settings(title).get("size")
+        known = game_window.settings(title) if out["phone"] == "BlueStacks" else {}
+        out.update(screen=screen, resolution=known.get("size"), adb=known.get("adb"))
     if not out["minimised"]:
         out["window"] = client_rect(screen)
     return out
+
+
+def _hands_off(facts) -> bool:
+    """A run would leave the mouse and the screen alone: Play in the background
+    is on, and the game is the phone version."""
+    return bool(facts.get("background") and (facts.get("game") or {}).get("phone"))
 
 
 def _covering(hwnd) -> list:
@@ -213,7 +231,7 @@ def _covering(hwnd) -> list:
 
 def _read_covered(facts) -> list:
     game = facts["game"]
-    return _covering(game["hwnd"]) if game.get("window") else []
+    return _covering(game["hwnd"]) if game.get("window") and not _hands_off(facts) else []
 
 
 # --- displays ----------------------------------------------------------------
@@ -326,24 +344,21 @@ def _read_host(facts):
 
 # --- the picture ---------------------------------------------------------------
 
-def shaped(window):
-    """The 16:9 middle of the window, the part a run plays in."""
-    left, top, wide, high = window
-    if wide * 9 > high * 16:
-        inner = (high * 16 // 9, high)
-    else:
-        inner = (wide, wide * 9 // 16)
-    return (left + (wide - inner[0]) // 2, top + (high - inner[1]) // 2) + inner
-
-
 def _read_capture(facts):
-    window = facts["game"].get("window")
-    if not window or min(window[2:]) < 90:
+    game = facts["game"]
+    window = game.get("window")
+    if _hands_off(facts):
+        from . import background
+        via, stale, frame = "window", None, background.still(game["hwnd"], game["screen"])
+        if frame is None:
+            return None
+    elif not window or min(window[2:]) < 90:
         return None
-    rect = shaped(window)
-    via, stale = envcheck.capture_paths(rect)
-    from . import os_windows_backend as backend
-    frame = backend.screenshot(region=rect)[:, :, :3]
+    else:
+        rect = shaped(window)
+        via, stale = envcheck.capture_paths(rect)
+        from . import os_windows_backend as backend
+        frame = backend.screenshot(region=rect)[:, :, :3]
     facts["_frame"] = as_full_hd(frame)
     small = cv2.cvtColor(cv2.resize(frame, (160, 90), interpolation=cv2.INTER_AREA),
                          cv2.COLOR_BGR2HSV)
@@ -650,7 +665,7 @@ def _read_twice(_facts) -> int:
     return sum(exe.lower() == mine and pid != os.getpid() for pid, exe in _processes())
 
 
-def _read_memory(_facts) -> dict:
+def _read_memory(facts) -> dict:
     """{all, free} in bytes, and the programs that hold the most: takers,
     [(name, bytes)] of those with more than 1 GB."""
     class Status(ctypes.Structure):
@@ -671,7 +686,7 @@ def _read_memory(_facts) -> dict:
             name = re.sub(r"\.exe$", "", exe, flags=re.I)
             programs[name] = programs.get(name, 0) + held.own
         _kernel.CloseHandle(handle)
-    game = game_window.program(game_window.find()[1])[:-4]
+    game = game_window.program(_the_game(facts)[1])[:-4]
     mine = {game, os.path.basename(sys.executable)[:-4].lower()}
     takers = sorted(((name, size) for name, size in programs.items()
                      if size >= 2 ** 30 and name.lower() not in mine),
@@ -699,7 +714,7 @@ _NOT_IN_A_RUN = {"capture", "letters", "dropped", "covered"}
 def gather(running: bool = False, **given) -> dict:
     """Everything there is to know. What could not be read is None. `given`
     comes from the window: version, newer, bridge (lghub_check's report),
-    dxgi (the setting), discord (the bot's state)."""
+    dxgi and background (the settings), discord (the bot's state)."""
     facts = {"game": {}, "displays": [], "folder": "", **given}
     for name, read in _READERS:
         if running and name in _NOT_IN_A_RUN:
@@ -721,6 +736,8 @@ def finding(key, level, title, detail="", steps=(), fix=None) -> dict:
 
 
 _CHECK_AGAIN = "Press Check again."
+_ADB_ON = "In BlueStacks, open Settings > Advanced and turn on Android Debug Bridge."
+_MOUSE_AGAIN = "Or turn off Play in the background in WorkerBee, under Settings > Humanized input."
 
 
 def _on_game(facts):
@@ -731,12 +748,17 @@ def _on_game(facts):
             "no_game", "fail", "Limbus Company isn't open",
             "Until the game is open, only the PC can be checked.",
             ("Start Limbus Company and wait for the main menu.", _CHECK_AGAIN), "start_game")
-    elif game.get("minimised"):
+    elif game.get("minimised") and not _hands_off(facts):
         yield finding(
             "minimised", "fail", "The game is minimised",
             "WorkerBee plays by looking at the screen, so the game has to be on it.",
             ("Click %s in the taskbar." % (game.get("phone") or "Limbus Company"),
              _CHECK_AGAIN), "show_game")
+    if _hands_off(facts) and game.get("adb") is False:
+        yield finding(
+            "adb", "fail", "Android Debug Bridge is off in BlueStacks",
+            "Play in the background goes through it.",
+            (_ADB_ON, "Save the changes there.", _CHECK_AGAIN, _MOUSE_AGAIN))
     if game.get("admin") and app and not app["admin"]:
         yield finding(
             "game_admin", "warn", "The game runs as administrator and WorkerBee doesn't",
@@ -840,7 +862,8 @@ def _on_display(facts):
             "filter_settings")
     if window and host:
         left, top, wide, high = window
-        if (left < host["left"] or top < host["top"]
+        if not _hands_off(facts) and (
+                left < host["left"] or top < host["top"]
                 or left + wide > host["left"] + host["width"]
                 or top + high > host["top"] + host["height"]):
             yield finding(
@@ -863,7 +886,8 @@ def _on_display(facts):
             + (" There's more: %s." % ", ".join(names[1:4]) if names[1:] else ""),
             ("Move it to another display, or minimise it.",
              "If it always stays on top, turn that off in its settings."))
-    if capture and facts.get("dxgi") is False and (envcheck._win_build() or 0) < 22000:
+    if (capture and capture["via"] != "window" and facts.get("dxgi") is False
+            and (envcheck._win_build() or 0) < 22000):
         yield finding(
             "dxgi", "warn", "Capture through DXGI is off",
             "On Windows 10, the picture can then freeze when the game fills the screen.",
@@ -877,7 +901,7 @@ def _on_display(facts):
 
 
 def _on_input(facts):
-    hands = facts.get("input") or {}
+    hands = {} if _hands_off(facts) else facts.get("input") or {}
     if hands.get("remote"):
         yield finding(
             "remote", "fail", "This PC is used through Remote Desktop",
@@ -966,7 +990,7 @@ def _on_app(facts):
 
 def _on_bridge(facts):
     report = facts.get("bridge")
-    if not report:
+    if not report or _hands_off(facts):
         return
     from bridge import lghub_check
     for row in lghub_check.findings(report):
@@ -1029,9 +1053,16 @@ def rows(facts: dict) -> list:
     """(what, how it is, fine or not) for everything that was looked at."""
     game, options = facts["game"] or {}, facts.get("options") or {}
     app, hands, host = facts.get("app") or {}, facts.get("input") or {}, facts.get("host")
-    out = [("Limbus Company", "not open" if not game.get("running") else
-            "minimised" if game.get("minimised") else
-            "open in %s" % game["phone"] if game.get("phone") else "open", bool(game.get("window")))]
+    away = _hands_off(facts)
+    # Of the phone version only the emulator's window can be seen from here.
+    out = [(game.get("phone") or "Limbus Company", "not open" if not game.get("running") else
+            "minimised" if game.get("minimised") and not away else "open",
+            away or bool(game.get("window")))]
+    if away:
+        out.append(("Play in the background", "on", True))
+    if away and game["phone"] == "BlueStacks":
+        out.append(("Android Debug Bridge", "unknown" if game.get("adb") is None
+                    else _yes(game["adb"], "on", "off"), game.get("adb")))
     if game.get("window"):
         wide, high = game["window"][2:]
         out.append(("Window", "%d x %d" % (wide, high), abs(wide * 9 - high * 16) <= 16))
@@ -1064,11 +1095,11 @@ def rows(facts: dict) -> list:
         fine = not options["texture"] and not options.get("render")
         out.append(("Game graphics", "High" if fine else "lower than High", fine or None))
     bridge = facts.get("bridge")
-    if bridge:
+    if bridge and not away:
         from bridge import lghub_check
         out += [row for row in lghub_check.checks(bridge)
                 if row[0] in ("G HUB version", "G HUB running", "Driver files", "Connection")]
-    if hands:
+    if hands and not away:
         out.append(("Mouse buttons", _yes(hands["swapped"], "swapped", "normal"),
                     not hands["swapped"]))
         fine = hands["p_key"] and not hands["slow_keys"]
@@ -1169,7 +1200,13 @@ def _seen_letters(trouble: dict):
 
 # What a run's error says -> which trouble that is, and what the text of it is.
 _ERRORS = (
+    (r"Launch Limbus Company in (\w+)", "no_app"),
     (r"Launch Limbus Company|Window not found", "no_game"),
+    (r"BlueStacks: adb is off", "adb_off"),
+    (r"BlueStacks: not allowed", "adb_asks"),
+    (r"BlueStacks: no touch", "adb_new"),
+    (r"BlueStacks: no ", "adb_lost"),
+    (r"MuMuPlayer: no ", "mumu_lost"),
     (r"^WindowError|out of screen bounds|is off the screen", "edge"),
     (r"window is too small for Schemacraft", "small"),
     (r"^Schemacraft cannot be started from this screen", "lobby"),
@@ -1209,7 +1246,8 @@ def crashed(error: BaseException) -> str:
 def _keep(message: str) -> None:
     kind, _which = kind_of(message)
     from .utils import LAST_DUMP, dump_template_diag, recent_misses
-    if kind in ("no_game", "edge", "no_team", "lux_lost", "beaten") or "Bridge" in message:
+    if (kind in ("no_game", "no_app", "edge", "no_team", "lux_lost", "beaten")
+            or kind.startswith(("adb_", "mumu_")) or "Bridge" in message):
         note(kind, text=message)
         return
     dump_template_diag("error", extra=recent_misses(), note=message.split("\n", 1)[0][:120])
@@ -1235,6 +1273,15 @@ _HEADS = {
                                "The reward is still in the game and can be claimed later."),
     "server": ("The game lost its connection", "It keeps showing its error window."),
     "no_game": ("Limbus Company wasn't found", "The game has to be open and on the screen."),
+    "no_app": ("Limbus Company isn't open in %s", "The emulator is open, but the game in it isn't."),
+    "adb_off": ("Android Debug Bridge is off in BlueStacks", "Play in the background goes through it."),
+    "adb_asks": ("BlueStacks doesn't let WorkerBee in yet",
+                 "Play in the background needs its permission once."),
+    "adb_lost": ("BlueStacks doesn't answer",
+                 "Play in the background goes through its Android Debug Bridge, and nothing comes back."),
+    "adb_new": ("WorkerBee doesn't know this BlueStacks yet",
+                "Play in the background found no touch screen in it that it can use."),
+    "mumu_lost": ("MuMuPlayer doesn't answer", "Play in the background gets its picture from there."),
     "edge": ("The game isn't fully visible", "Part of its window is past the edge of the display."),
     "exp_stage": ("EXP stage %s wasn't found", "It isn't among the stages the game shows."),
     "thread_level": ("Thread level %s wasn't found", "It isn't among the levels the game shows."),
@@ -1267,6 +1314,16 @@ _ADVICE = {
     "no_game": ("Start Limbus Company and wait for the main menu.",
                 "If it is open already, click it in the taskbar so it isn't minimised.",
                 "Start the run again."),
+    "no_app": ("Open Limbus Company there and wait for the main menu.", "Start the run again."),
+    "adb_off": (_ADB_ON, "Save the changes there, then start the run again.", _MOUSE_AGAIN),
+    "adb_asks": ("Look at BlueStacks. It asks whether to allow USB debugging.",
+                 "Tick Always allow from this computer and press Allow.",
+                 "Start the run again."),
+    "adb_lost": ("Close BlueStacks, start it again and open Limbus Company in it.",
+                 "Start the run again.", _MOUSE_AGAIN),
+    "adb_new": ("Update WorkerBee if there is a newer version.", _MOUSE_AGAIN),
+    "mumu_lost": ("Close MuMuPlayer, start it again and open Limbus Company in it.",
+                  "Start the run again.", "If that doesn't help, update MuMuPlayer.", _MOUSE_AGAIN),
     "edge": ("Move the game's window until all of it is on one display.",
              "Or pick a smaller size under Graphics in the game's settings.",
              "Start the run again."),
@@ -1345,6 +1402,8 @@ def _on_button(trouble: dict, facts: dict):
 
 # These say it all; only the findings named here belong to them.
 _PLAIN = {"fuel": (), "server": (), "focus": (), "no_game": ("no_game", "minimised"),
+          "no_app": (), "adb_off": (), "adb_asks": (), "adb_lost": (), "adb_new": (),
+          "mumu_lost": (),
           "loading": ("memory",), "edge": ("edge",), "skip": (), "lux_lost": (), "beaten": (),
           "no_team": (), "small": (), "lobby": ()}
 

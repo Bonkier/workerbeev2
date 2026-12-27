@@ -9,6 +9,10 @@ _POINTER_STATE = {
 }
 
 
+def reset():
+    _POINTER_STATE["scale"] = 1.0
+
+
 def update_pointer_scale(accumulated_raw, start_pos, current_pos):
     actual_delta = np.asarray(current_pos, dtype=float) - np.asarray(start_pos, dtype=float)
     raw_delta = np.asarray(accumulated_raw, dtype=float)

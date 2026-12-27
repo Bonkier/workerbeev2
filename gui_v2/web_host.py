@@ -44,14 +44,16 @@ class Countdown(QObject):
         super().__init__(pages)
         self._pages = pages
         self._kind = "md"
+        self._more = {}
 
     def open(self, summary: dict, seconds: int):
         kind = summary.get("kind") or "md"
         self._kind = _RUNS.get(kind, kind)
+        self._more = {"bg": True} if summary.get("background") else {}
         self.set_remaining(seconds)
 
     def set_remaining(self, seconds: int):
-        self._pages.push(go={"k": self._kind, "n": seconds})
+        self._pages.push(go={"k": self._kind, "n": seconds, **self._more})
 
     def close_overlay(self):
         self._pages.push(go=None)

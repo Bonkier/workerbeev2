@@ -77,7 +77,7 @@ def _game_in_front(monkeypatch):
     of the PC the tests run on."""
     from wbcore.utils import game_window, os_windows_backend, params
     monkeypatch.setattr(os_windows_backend, "getActiveWindowTitle", lambda: params.LIMBUS_NAME)
-    monkeypatch.setattr(game_window, "_tops", list)
+    monkeypatch.setattr(game_window, "_tops", lambda _hidden=False: [])
 
 
 @pytest.fixture(autouse=True)

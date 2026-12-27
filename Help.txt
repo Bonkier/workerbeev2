@@ -9,8 +9,12 @@ run.
   fullscreen there and gives the window the right shape. A new device shows
   E.G.O scenes slowly. E.G.O Fast-forward Speed x3.0 in the game's settings,
   under General, makes them shorter.
-- MuMuPlayer: found the same way, but not tested yet. Its resolution has to be
-  1920 x 1080 too.
+- Play in the background: only for BlueStacks and MuMuPlayer, under Settings >
+  Humanized input. The mouse stays free, and other windows can cover the game.
+  BlueStacks needs Android Debug Bridge for it, which is under its Settings >
+  Advanced. G HUB isn't needed. Not recommended, as it isn't safe: whether the
+  game notices it isn't known. It's much better to use G HUB.
+- MuMuPlayer: found the same way. 1920 x 1080 works best there too.
 - Language: English, with the game's normal letters. WorkerBee looks for the
   words on the buttons.
 - UI style: the game's Default and Dark both work. Skins from events may not.

@@ -41,7 +41,7 @@ def _facts(running: bool, **more) -> dict:
     app = load_section("app_settings") or {}
     return _doctor().gather(
         running=running, version="v" + _read_version().lstrip("v"),
-        dxgi=bool(app.get("dxgi_capture", True)),
+        dxgi=bool(app.get("dxgi_capture", True)), background=bool(app.get("background")),
         discord=getattr(discord_bot(), "state", None), **more)
 
 

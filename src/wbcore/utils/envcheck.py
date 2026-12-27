@@ -252,13 +252,15 @@ def capture_paths(rect):
     """("dxgi" or "gdi", stale) for the game rectangle in screen pixels:
     which path captures answer through, and whether the compositor's copy
     (GDI) differs from what the display shows (DXGI); stale is None when
-    only one path answers."""
+    only one path answers. "window" for a run in the background."""
     try:
-        from . import dxgi_capture
+        from . import background, dxgi_capture
         from . import os_windows_backend as backend
         import cv2
     except Exception:
         return "gdi", None
+    if background.on():
+        return "window", None
     if getattr(p, "CAPTURE_DXGI", True):
         dxgi_capture.reset()                 # a new run gets a fresh try
         shown = dxgi_capture.grab(rect)
@@ -329,7 +331,9 @@ def issues(report: dict) -> list:
     out = []
     win = report.get("window") or {}
     w, h = int(win.get("width", 0) or 0), int(win.get("height", 0) or 0)
-    host = report.get("host")
+    # Read off the window itself, it doesn't matter where that stands.
+    away = report.get("capture_backend") == "window"
+    host = None if away else report.get("host")
     cap = report.get("capture") or {}
     if cap:
         if cap.get("brightness", 50.0) < 4.0:
@@ -372,7 +376,7 @@ def issues(report: dict) -> list:
         if not inside:
             out.append(("warn", "Part of the game's window is past the edge of the display.",
                         "Move it until all of it is on one display."))
-    elif report.get("monitors"):
+    elif report.get("monitors") and not away:
         out.append(("warn", "The game's window isn't on any display.",
                     "Move it onto a display and start the run again."))
     build = report.get("windows_build")

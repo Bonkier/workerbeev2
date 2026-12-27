@@ -17,7 +17,7 @@ const freshSwap=()=>({on:false,order:[...SWAPS],n:{'1>3':0,'2>3':0,'1>2':0}});
 function settings(){return{sec:0,checked:0,monitor:0,jolly:false,legacy:false,theme:'WorkerBee Yellow',accent:'#FFD23F',bg:'#161412',text:'#FFF6D8',font:'WorkerBee Pixel',ownfont:'',scale:0,tabs:'Top',slim:false,
  team:'Burn',types:Object.fromEntries(D.aff.map(a=>[a,{order:[...SIN],exclude:SIN.slice(0,7)}])),
  run:'SAIKAI',teams:Object.fromEntries(Object.keys(RUNS).map(r=>[r,{order:[],exclude:r==='SAIKAI'?[]:[...sheetOf(r).exclude],kw:D.aff.includes(sheetOf(r).kw)?RUNS[r].k:sheetOf(r).kw,s3:false,heal:r==='Hollow'?'Yi Sang':sheetOf(r).heal}])),
- profile:'Safe',pauses:true,speed:100,dxgi:true,skip_ego:false,good_pc:false,debug:false,gray:false,online:true,anim:true,
+ profile:'Safe',pauses:true,speed:100,dxgi:true,background:false,skip_ego:false,good_pc:false,debug:false,gray:false,online:true,anim:true,
  hud:true,vision:false,path:false,hudbg:85,keys:{md:'Ctrl+Q',exp:'Ctrl+E',thread:'Ctrl+R',schema:'',pause:'F9',stop:'F2'},
  discord:false,every:15,status:'Disabled',audio:true,vol:70,update:true,quiet:false}}
 function mirror(){return{plate:'Custom',applied:null,hf:1,custom:false,script:'SAIKAI [Ryoshu]',
@@ -90,7 +90,7 @@ const WENT={},openAt=t=>WENT[t]||t;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const ACT={
  go:v=>go(v),floor:f=>go(floorView(+f)),sec:s=>go(floorView(S.floor,s)),
- tog:p=>{setPath(p,!getPath(p));touched(p)},
+ tog:p=>{if(p==='set.background'&&!S.set.background){ACT.ask('background');return}setPath(p,!getPath(p));touched(p)},bgon:()=>{S.set.background=true;S.open={}},
  set:v=>{const i=v.indexOf('=');let x=v.slice(i+1);if(/^(run|help|set\.sec|set\.monitor)=/.test(v))x=+x;setPath(v.slice(0,i),x);touched(v);if(v==='set.font=Your own')CUR='in-'+(PEN='ownfont')},
  setn:v=>{const i=v.indexOf('=');setPath(v.slice(0,i),+v.slice(i+1));touched(v)},
  step:v=>{const[p,d,a=0,b=99]=v.split(':');setPath(p,clamp(getPath(p)+ +d,+a,+b));touched(p)},
@@ -153,8 +153,8 @@ const owner=()=>S.view==='settings'&&SETS[S.set.sec][0]==='Sinners'?S.set.types[
 const named=()=>(S.view==='settings'?S.in.cfg||'':S.in.save||'').trim(),taken=n=>S.plate!==n&&S.configs.some(c=>c.n===n);
 /* tags that Starter tags would not bring back */
 const ownTags=()=>MODES.some(k=>S.tags[k].some(g=>!(D.tags[k]||[]).includes(g)));
-/* loss: the answer throws something away, so the cursor waits on Back */
-const ASKS={stats:{t:'Clear stats?',p:["This deletes all runs and their logs. There's no way to bring them back."],yes:['Clear stats','close'],no:'Back',loss:1},logfile:{t:'Clear file?',p:['This empties game.log, the file behind this page.'],yes:['Clear file','clearlog'],no:'Back',loss:1},speed:{t:'High mouse speed',p:['Are you sure you want to increase the mouse speed that high?'],yes:['Yes','close'],no:'No'},reset:{t:'Reset to defaults?',p:['Puts every setting back to how it came.'],yes:['Reset to defaults','defaults'],no:'Back',loss:1},
+/* loss: the answer throws something away or isn't recommended, so the cursor waits on the other button */
+const ASKS={stats:{t:'Clear stats?',p:["This deletes all runs and their logs. There's no way to bring them back."],yes:['Clear stats','close'],no:'Back',loss:1},logfile:{t:'Clear file?',p:['This empties game.log, the file behind this page.'],yes:['Clear file','clearlog'],no:'Back',loss:1},speed:{t:'High mouse speed',p:['Are you sure you want to increase the mouse speed that high?'],yes:['Yes','close'],no:'No'},background:{t:'Not recommended',p:["WorkerBee does NOT recommend this feature, as it isn't safe.","It's much better to download the required driver."],yes:['Turn on anyway','bgon'],no:'Keep it off',loss:1},reset:{t:'Reset to defaults?',p:['Puts every setting back to how it came.'],yes:['Reset to defaults','defaults'],no:'Back',loss:1},
  del:()=>{const n=S.in.cfg||'';return S.configs.some(c=>c.n===n)&&{t:'Delete config?',p:[`This deletes ${n}. There's no way to bring it back.`],yes:['Delete','del '+n],no:'Back',loss:1}},
  save:()=>({t:'Replace config?',p:[`There's already a config called ${named()}. This puts the current setup in its place.`],yes:['Replace','save now'],no:'Back',loss:1}),
  gclear:()=>{const n=configured(),all=n>1?`all ${n} gifts`:'1 gift';return{t:'Clear all tags?',p:[S.floor?`This takes the tags off ${all} on floor ${S.floor}. The ones from All floors stay.`:`This takes the tags off ${all}. Only the starter tags can be brought back.`],yes:['Clear all','gclear'],no:'Back',loss:1}},

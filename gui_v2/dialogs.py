@@ -327,14 +327,15 @@ def keep_behind_game(dlg, user32=None) -> bool:
     the game window. A window shown without taking focus still lands on
     top of every other: over the game it hides part of the screen from the
     bot's reads and takes the clicks meant for it. Only when the game is
-    the window in front; True when the notice was moved."""
+    the window in front, and not for one played in the background; True when
+    the notice was moved."""
     if user32 is None:
         import ctypes
         user32 = ctypes.windll.user32
     try:
-        from wbcore.utils import params as p
+        from wbcore.utils import background, params as p
         game = user32.FindWindowW(None, p.LIMBUS_NAME)
-        if not game or user32.GetForegroundWindow() != game:
+        if not game or background.on() or user32.GetForegroundWindow() != game:
             return False
         # SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
         return bool(user32.SetWindowPos(int(dlg.winId()), game, 0, 0, 0, 0,

@@ -51,6 +51,14 @@ def _remember_hook_handle():
 # hotkeys are simply unavailable (the on-screen buttons still work).
 
 
+def _hands_off() -> bool:
+    """Whether a run started now leaves the mouse and the screen alone."""
+    if not (load_section("app_settings") or {}).get("background"):
+        return False
+    from wbcore.utils import game_window
+    return bool(game_window.phones())
+
+
 class RunCoordinator(QObject):
     # Emitted from the keyboard-hook thread; queued to the GUI thread.
     _hk_md = Signal()
@@ -185,6 +193,8 @@ class RunCoordinator(QObject):
         # The capture path is chosen before the worker's first capture.
         from wbcore.utils import params as p
         p.CAPTURE_DXGI = settings["dxgi_capture"]
+        # That one belongs to the PC, not to a config.
+        p.BACKGROUND = bool((load_section("app_settings") or {}).get("background"))
         prof = app.get("macro_profile", "Safe")
         settings["macro_profile"] = (
             prof if prof in ("Safe", "Fast", "Chaotic") else "Safe")
@@ -321,6 +331,7 @@ class RunCoordinator(QObject):
         self._countdown_page = page
         self._countdown_remaining = self._BUTTON_START_DELAY_S
         if summary is not None:
+            summary["background"] = _hands_off()
             self._open_start_overlay(summary)
         self._apply_arming(self._countdown_remaining)
         self._countdown_timer.start()

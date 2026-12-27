@@ -9,6 +9,7 @@ import numpy as np
 
 from . import params as p
 from . import telemetry as tele
+from . import background
 from . import dxgi_capture
 from . import game_window
 from .profiles import get_macro_profile, maybe_rhythm_jitter, randomize_with_profile
@@ -69,6 +70,8 @@ def _log_lghub_report(error, diag):
 
 def _get_bridge():
     global _bridge, _bridge_init_error
+    if background.on():
+        return background.hand()
     with _bridge_lock:
         if _bridge is None:
             b = None
@@ -97,7 +100,7 @@ def _get_bridge():
 
 def _ensure_mouse_settings():
     global _mouse_settings_active
-    if _mouse_settings_active:
+    if _mouse_settings_active or background.on():
         return
     _get_bridge().mouse_settings_apply()
     _mouse_settings_active = True
@@ -138,8 +141,10 @@ def screenshot(imageFilename=None, region=None, allScreens=False):
     """The screen as BGR: a region through DXGI duplication when it is on
     and answers, else the compositor's copy through GDI (dxgi_capture says
     why that matters on Windows 10)."""
-    if region and not allScreens and not imageFilename and getattr(p, "CAPTURE_DXGI", True):
-        frame = dxgi_capture.grab(region)
+    if region and not allScreens and not imageFilename:
+        frame = background.look(region)
+        if frame is None and getattr(p, "CAPTURE_DXGI", True):
+            frame = dxgi_capture.grab(region)
         if frame is not None:
             return frame
     return screenshot_gdi(imageFilename, region, allScreens)
@@ -205,6 +210,8 @@ def get_screen_size():
     return user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
 
 def get_position():
+    if background.on():
+        return background.hand().position()
     point = wintypes.POINT()
     user32.GetCursorPos(ctypes.byref(point))
     return point.x, point.y
@@ -216,10 +223,14 @@ def _title(hwnd):
     return buff.value
 
 def getActiveWindowTitle():
+    if background.on():
+        return background.title()
     return _title(user32.GetForegroundWindow())
 
 def title_at(x, y):
     """Title of the window that a click at this point of the screen goes to."""
+    if background.on():
+        return background.title()
     hwnd = user32.WindowFromPoint(wintypes.POINT(int(x), int(y)))
     return _title(user32.GetAncestor(hwnd, 2))
 
@@ -326,11 +337,12 @@ _held_buttons = set()
 def _release_held():
     """Let go of any button mouseDown() is still holding. A pause must not
     leave the bridge's button down: the game would keep reading a drag."""
-    if _bridge is None or not _held_buttons:
+    device = background.hand() or _bridge
+    if device is None or not _held_buttons:
         return
     for button in list(_held_buttons):
         try:
-            _bridge.mouse_release(button=button)
+            device.mouse_release(button=button)
         except Exception:
             pass
     _held_buttons.clear()
@@ -600,18 +612,12 @@ _advised_window_size = None
 
 def set_window():
     # Every look at the window in front asks for this title.
-    p.LIMBUS_NAME, window, hwnd = game_window.find()
-    wrong = game_window.fit(window, hwnd, press) if window != hwnd else None
-
-    rect = ctypes.wintypes.RECT()
-    ctypes.windll.user32.GetClientRect(hwnd, ctypes.byref(rect))
-
-    pt = ctypes.wintypes.POINT(0, 0)
-    ctypes.windll.user32.ClientToScreen(hwnd, ctypes.byref(pt))
-
-    client_width = rect.right - rect.left
-    client_height = rect.bottom - rect.top
-    left, top = pt.x, pt.y
+    taken = background.take() if p.BACKGROUND else background.let_go()
+    p.LIMBUS_NAME, window, hwnd = taken or game_window.find()
+    wrong = game_window.fit(window, hwnd, None if taken else press,
+                            hidden=bool(taken)) if window != hwnd else None
+    left, top, client_width, client_height = (
+        background.area() if taken else game_window.client_rect(hwnd))
 
     target_ratio = 16 / 9
     if client_width / client_height > target_ratio:
@@ -630,13 +636,16 @@ def set_window():
     if p.WINDOW != (left, top, target_width, target_height):
         p.WINDOW = (left, top, target_width, target_height)
         logging.info("Game window: %d x %d at (%d, %d).", target_width, target_height, left, top)
-    p.SCREEN = get_virtual_screen_bounds()
+    # In the background the window may stand anywhere, even off the screen.
+    p.SCREEN = (left, top, left + target_width, top + target_height
+                ) if taken else get_virtual_screen_bounds()
     check_window()
 
     # set_window() re-runs on every resume and stuck recovery. Raise the
     # advice once per window size, not each time.
     global _advised_window_size
-    if window == hwnd and int(client_width / 16) != int(client_height / 9):
+    if (int(client_width / 16) != int(client_height / 9) if window == hwnd else
+            not wrong and not game_window.right_shape(client_width, client_height)):
         wrong = client_width, client_height
     if wrong and _advised_window_size != wrong:
         _advised_window_size = wrong

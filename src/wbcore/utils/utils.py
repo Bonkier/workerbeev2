@@ -188,7 +188,7 @@ def _shim_check(color_mode, template, image, region, conf, click, wait, error, *
         raise Missed(os.path.splitext(os.path.basename(str(template)))[0])
     return result
 
-from . import game_window, os_windows_backend as gui
+from . import background, game_window, os_windows_backend as gui
 
 
 class StopExecution(Exception): pass
@@ -638,7 +638,8 @@ def pause(other_win=None):
         p.pause_event.wait()
         if p.stop_event.is_set():
             raise StopExecution
-        countdown(5)
+        if not background.on():
+            countdown(5)
     else: raise StopExecution
     gui.set_window()
     logging.info("Execution resumed")
@@ -646,9 +647,12 @@ def pause(other_win=None):
 
 def close_limbus(error=None):
     try:
-        if p.LIMBUS_NAME in gui.getActiveWindowTitle():
+        if background.on():
+            background.leave()
+        elif (p.LIMBUS_NAME in gui.getActiveWindowTitle()
+              and not background.shut(game_window.find()[1])):
             gui.hotkey('alt', 'f4')
-            spot = game_window.exit_button()
+            spot = background.exit_button()
             if spot:
                 gui.moveTo(*spot)
                 gui.click()

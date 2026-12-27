@@ -31,6 +31,11 @@ GIFT_TILE, GIFT_THUMB, GIFT_TILE_W = 56, 40, 104
 _IMAGES: dict = {}
 
 
+def _what_now(summary: dict) -> str:
+    return ("Limbus Company can stay in the background." if summary.get("background")
+            else "Switch to Limbus Company now!") + " The run starts when the countdown ends."
+
+
 def gift_image(name: str, size: int):
     """The gift's illustration scaled to `size`, or None when there is no
     art for it. Cached, because the in-game overlay repaints many times a
@@ -580,8 +585,7 @@ class StartOverlay(QWidget):
         room = max(320, self.height() - 40)
         sheet = self._sheet = StartSheet(
             self._summary, lk, self.width() - 48,
-            "Switch to Limbus Company now! The run starts when the countdown ends.",
-            self.devicePixelRatioF(), window=True)
+            _what_now(self._summary), self.devicePixelRatioF(), window=True)
         left, top, right, low = sheet._pad
         foot = 16 + 34
         high = min(room, sheet.height + foot)
@@ -654,8 +658,7 @@ class StartOverlay(QWidget):
         head.addWidget(self._make_count(), 0, Qt.AlignmentFlag.AlignTop)
         col.addLayout(head)
 
-        hint = QLabel("Switch to Limbus Company now! The run starts when "
-                      "the countdown ends.", self._panel)
+        hint = QLabel(_what_now(summary), self._panel)
         hint.setWordWrap(True)
         hint.setStyleSheet(f"color: {Colors.TEXT_SECONDARY};")
         col.addWidget(hint)

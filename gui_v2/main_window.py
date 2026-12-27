@@ -706,6 +706,9 @@ class MainWindow(QMainWindow):
     def _startup_lghub_check(self):
         """G Hub open but refusing the bridge: say so now, with the steps,
         rather than letting the first run fail on it."""
+        from .settings import load_section
+        if (load_section("app_settings") or {}).get("background"):
+            return          # no driver needed
         from .lghub_help import StartupCheck
         self._lghub_startup = StartupCheck(self)
         self._lghub_startup.problem.connect(self._on_lghub_problem)

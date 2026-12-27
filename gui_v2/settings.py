@@ -157,9 +157,13 @@ def load_config(name: str) -> bool:
         current = load_settings().get("discord")
         if current:
             snap["discord"] = current
-    mine = layout()                     # belongs to this PC as well
+    # Both belong to this PC as well.
+    mine, away = layout(), load_section("app_settings").get("background", False)
     replace_all_settings(snap)
     set_layout(mine)
+    app = load_section("app_settings")
+    if app.get("background", False) != away:
+        save_section("app_settings", {**app, "background": away})
     return True
 
 

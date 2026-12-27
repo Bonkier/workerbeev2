@@ -980,6 +980,7 @@ class RunOverlay(QWidget):
                 and (self._show_hud or self._show_vision or self._show_path)
                 and win is not None
                 and not self._workerbee_focused()
+                and not self._game_behind()
                 # Self-test found the bot can see us: stay hidden.
                 and self._capturable is not True
             )
@@ -1101,7 +1102,8 @@ class RunOverlay(QWidget):
     def _game_rect():
         try:
             import wbcore.utils.params as p
-            win = p.WINDOW
+            from wbcore.utils import background
+            win = background.place() or p.WINDOW
         except Exception:
             return None
         if not win or len(win) != 4:
@@ -1110,6 +1112,16 @@ class RunOverlay(QWidget):
         if w <= 1 or h <= 1:
             return None
         return x, y, w, h
+
+    @staticmethod
+    def _game_behind() -> bool:
+        """Played in the background, with another window in front. A run that
+        has yet to find its window counts as well."""
+        try:
+            from wbcore.utils import background, params as p
+            return p.BACKGROUND and not background.in_front()
+        except Exception:
+            return False
 
     @staticmethod
     def _game():

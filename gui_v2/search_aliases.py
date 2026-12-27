@@ -644,6 +644,11 @@ ALIASES = {
         "stale screen", "old frame", "windows 10 capture", "fullscreen optimizations",
         "black capture", "gdi", "bitblt", "screenshot method",
     ),
+    "settings:play in the background": (
+        "bluestacks", "mumuplayer", "without the mouse", "free mouse", "use the pc meanwhile",
+        "covered window", "hidden window", "behind other windows", "adb",
+        "android debug bridge", "emulator", "no focus", "work while it plays",
+    ),
     "settings:mouse speed": (
         "sensitivity", "slow cursor", "cursor speed", "faster cursor",
         "pointer speed", "movement speed", "move faster", "slow movement",

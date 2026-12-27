@@ -37,7 +37,7 @@ _ADVANCED = {"skip_ego": "skip_ego_battle", "good_pc": "good_pc",
              "debug": "debug_matches", "gray": "grayscale",
              "online": "reconnect_online", "anim": "animations"}
 _PLAIN = {"monitor": "monitor", "profile": "macro_profile", "pauses": "rhythm",
-          "speed": "mouse_speed", "dxgi": "dxgi_capture",
+          "speed": "mouse_speed", "dxgi": "dxgi_capture", "background": "background",
           "audio": "audio_alerts", "vol": "volume", "hudbg": "overlay_opacity"}
 _OVERLAY = ("hud", "vision", "path")
 KEYS = {"md": "start_md", "exp": "start_exp", "thread": "start_thread",

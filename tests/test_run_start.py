@@ -44,6 +44,20 @@ def test_the_resume_table_lands_on_the_matching_step(monkeypatch):
     assert len(_start_from(monkeypatch, "Confirm")) == 2  # leave the gift menu, wait out loading
 
 
+def test_the_guide_over_the_team_page_is_closed_before_the_team_is_picked(monkeypatch):
+    door = _start_from(monkeypatch, "enterInvert")[2]
+    screens, clicks = ["door", "guide", "team"], []
+    monkeypatch.setattr(U.time, "sleep", lambda s: None)
+    monkeypatch.setattr(B, "now", types.SimpleNamespace(
+        button=lambda name, *a, **k: name == "ConfirmTeam" and screens[0] == "team"))
+    monkeypatch.setattr(B, "close_guide", lambda: screens[0] == "guide" and bool(screens.pop(0)))
+    monkeypatch.setattr(B, "win_click", lambda *xy, **k: clicks.append(xy) or screens.pop(0))
+    clock = iter(range(9))
+    monkeypatch.setattr(U.time, "time", lambda: next(clock))
+    door()
+    assert screens == ["team"] and clicks == [(700, 1010)]
+
+
 def test_an_open_gift_menu_is_searched_from_where_it_is(monkeypatch):
     searched = []
     monkeypatch.setattr(B, "gift_search", lambda targets: searched.append(list(targets)) or 1)

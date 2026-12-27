@@ -44,6 +44,7 @@ MOUSE_SPEED = 100
 # than the compositor's copy, which Windows 10 stops refreshing for a game
 # covering the screen. Off only for troubleshooting.
 CAPTURE_DXGI = True
+BACKGROUND = False
 KEYWORDLESS = {}
 # Up to 3 EGO gift display names to auto-select at MD start (gift_catalog).
 # GIFT_SEARCH_OVER is on once a search of this attempt took none of them: the

@@ -27,13 +27,16 @@ def desktop(monkeypatch):
     """Windows by number: title, program and place of each, and the place of
     the phone in it."""
     it = types.SimpleNamespace(title={}, program={}, area={}, parts={}, front=0,
-                               conf="", zoomed=False, keys=[], moves=[], said=[])
+                               conf="", zoomed=False, keys=[], moves=[], said=[], unseen=set())
 
     def add(hwnd, title, program, place, phone=None):
         it.title[hwnd], it.program[hwnd], it.area[hwnd] = title, program, place
         it.parts[hwnd] = [hwnd + 100] + ([hwnd + 200] if phone else [])
         it.area[hwnd + 100], it.area[hwnd + 200] = place, phone
     it.add = add
+
+    def listed(windows, hidden):
+        return [hwnd for hwnd in windows if hidden or hwnd not in it.unseen]
 
     def rect(hwnd, ref):
         ref._obj.left = ref._obj.top = 0
@@ -64,10 +67,12 @@ def desktop(monkeypatch):
     monkeypatch.setattr(B.ctypes, "windll", types.SimpleNamespace(user32=user32))
     monkeypatch.setattr(B, "get_virtual_screen_bounds", lambda: (0, 0, 1920, 1080))
     for name, does in {
-            "_own": lambda: next((h for h, t in it.title.items() if t == PC), 0),
-            "_front": lambda: it.front, "_title": it.title.get, "_tops": lambda: list(it.title),
-            "_parts": it.parts.get, "program": lambda hwnd: it.program.get(hwnd, ""), "_conf": lambda: it.conf,
-            "client_rect": it.area.get, "_rects": lambda hwnd: (it.area[hwnd], FULL_HD, WORK),
+            "pc_game": lambda: next((h for h, t in it.title.items() if t == PC), 0),
+            "_front": lambda: it.front, "_title": it.title.get,
+            "_tops": lambda hidden=False: listed(it.title, hidden),
+            "_parts": lambda hwnd, hidden=False: listed(it.parts[hwnd], hidden),
+            "_seen": lambda hwnd: hwnd not in it.unseen, "program": lambda hwnd: it.program.get(hwnd, ""), "_conf": lambda: it.conf,
+            "client_rect": lambda hwnd: it.area.get(hwnd) or (0, 0, 0, 0), "_rects": lambda hwnd: (it.area[hwnd], FULL_HD, WORK),
             "_class": lambda hwnd: ("Qt5156QWindowIcon" if hwnd < 200 else "nemuwin"
                                     if it.program[hwnd % 100].startswith("mumu") else "BlueStacksApp")}.items():
         monkeypatch.setattr(G, name, does)
@@ -181,10 +186,28 @@ def test_closing_the_game_answers_the_question_of_bluestacks(desktop, monkeypatc
     desktop.add(2, BLUE, "hd-player.exe", (606, 278, 1314, 754), (607, 311, 1280, 720))
     desktop.add(6, "Close " + BLUE, "hd-player.exe", (1088, 571, 350, 168))
     desktop.front = 6
+    monkeypatch.setattr(U.background, "_user", types.SimpleNamespace(
+        GetForegroundWindow=lambda: desktop.front, IsWindow=lambda _w: True))
+    monkeypatch.setattr(U.background, "exit_spot", lambda asked: {6: (1372, 692)}[asked])
     with pytest.raises(U.StopExecution):
         U.close_limbus()
     assert done == [("hotkey", "alt", "f4"), ("moveTo", 1372, 692), ("click",),
                     ("restore_mouse_settings",)]
+
+
+def test_closing_the_game_closes_mumuplayer_by_its_own_command(desktop, monkeypatch):
+    """Its X asks first, too, and nobody answered."""
+    done, told = [], []
+    for name in ("hotkey", "restore_mouse_settings"):
+        monkeypatch.setattr(U.gui, name, lambda *args, name=name: done.append((name,) + args))
+    monkeypatch.setattr(U.gui, "getActiveWindowTitle", lambda: p.LIMBUS_NAME)
+    monkeypatch.setattr(U.background, "_mumu", lambda window: ("home", "tool", window + 1))
+    monkeypatch.setattr(U.background, "_tell", lambda *words: told.append(words))
+    monkeypatch.setattr(p, "APP", None)
+    desktop.add(2, MUMU, "mumunxdevice.exe", (0, 0, 1600, 940), (0, 40, 1600, 900))
+    with pytest.raises(U.StopExecution):
+        U.close_limbus()
+    assert told == [("tool", "control", "-v", "3", "shutdown")] and done == [("restore_mouse_settings",)]
 
 
 def test_bluestacks_settings_are_told_by_the_window_s_title(monkeypatch):
@@ -193,6 +216,36 @@ def test_bluestacks_settings_are_told_by_the_window_s_title(monkeypatch):
     assert G.settings(SECOND) == G.settings("another") == {"esc": False}    # half a size is none
     monkeypatch.setattr(G, "_conf", str)
     assert G.settings(BLUE) == {"esc": True}
+
+
+def test_the_settings_tell_whether_and_where_adb_listens(monkeypatch):
+    conf = CONF % (0, 1080, 1920) + """bst.enable_adb_access="0"
+bst.instance.Pie64.adb_port="5555"
+bst.instance.Pie64.status.adb_port="5565"
+bst.instance.Rvc64.adb_port="5585"
+"""
+    monkeypatch.setattr(G, "_conf", lambda: conf)
+    assert G.settings(BLUE) == {"esc": False, "adb": False, "size": (1920, 1080), "port": 5565}
+    assert G.settings(SECOND) == {"esc": False, "adb": False, "port": 5585}
+
+
+def test_only_the_phone_version_can_be_played_in_the_background(desktop):
+    desktop.add(1, PC, "limbuscompany.exe", (0, 0, 1920, 1080))
+    assert G.phones() == []
+    desktop.add(3, MUMU, "mumunxdevice.exe", (0, 0, 1634, 934), (0, 0, 1600, 900))
+    desktop.add(2, BLUE, "hd-player.exe", (0, 0, 1634, 934), (0, 0, 1600, 900))
+    assert G.phones() == [(MUMU, 3, 203), (BLUE, 2, 202)]
+
+
+def test_in_the_background_the_window_may_stand_anywhere(desktop):
+    desktop.conf = CONF % (1, 1080, 1920)
+    desktop.add(2, BLUE, "hd-player.exe", (1500, 700, 1634, 934), (1501, 733, 1600, 900))
+    assert G.fit(2, 202, hidden=True) is None and not desktop.moves
+    assert G.fit(2, 202) is None and desktop.moves          # the mouse needs all of it in view
+    desktop.moves.clear()
+    desktop.area[2], desktop.area[202] = (0, 0, 1920, 1032), (1, 33, 1886, 998)
+    assert G.fit(2, 202, hidden=True) is None and desktop.moves     # stretched by Windows
+    assert not desktop.keys
 
 
 def test_of_two_phones_the_one_in_front_is_played(desktop):
@@ -224,6 +277,7 @@ def test_the_windows_of_this_pc_can_be_read(monkeypatch):
     tops = G._tops()
     title, window, screen = G.find()
     assert title and window in (0, *tops) and bool(screen) == bool(window)
+    assert set(tops) <= set(G._tops(True)) and all(window for _title, window, _part in G.phones())
     assert all(G.program(hwnd) == G.program(hwnd).lower() for hwnd in tops[:5])
     assert G.emulator(0) == ""
 
@@ -239,7 +293,25 @@ def test_mumuplayer_is_found_too_and_its_window_left_alone(desktop, program):
     assert p.LIMBUS_NAME == MUMU and p.WINDOW == (164, 86, 1600, 900) and G.emulator(2) == "MuMuPlayer"
     assert not desktop.moves and not desktop.keys and not desktop.said
     desktop.area[202] = (0, 40, 1600, 1000)
-    assert G.fit(2, 202, B.press) == (1600, 1000) and not desktop.moves
+    B.set_window()
+    B.set_window()
+    assert len(desktop.said) == 1 and "(1600 x 1000) is not 16:9" in desktop.said[0] and not desktop.moves
+
+
+def test_mumuplayer_is_known_minimised_and_to_the_background_hidden(desktop):
+    desktop.add(3, MUMU, "mumunxdevice.exe", (0, 0, 1600, 940), (0, 40, 1600, 900))
+    desktop.add(2, BLUE, "hd-player.exe", (0, 0, 1634, 934), (0, 0, 1600, 900))
+    desktop.parts[3].append(303)                            # a wider part of it that isn't shown
+    desktop.area[303] = (0, 0, 1920, 1080)
+    desktop.unseen = {303}
+    assert G.find() == (MUMU, 3, 203)
+    desktop.unseen = {203}                                  # minimised
+    del desktop.parts[3][-1]
+    assert G.find() == (MUMU, 3, 203) and G.phones() == [(MUMU, 3, 203), (BLUE, 2, 202)]
+    desktop.unseen = {3, 103, 203}                          # hidden by its own hotkey
+    assert G.find() == (BLUE, 2, 202) and G.phones() == [(BLUE, 2, 202), (MUMU, 3, 203)]
+    desktop.unseen |= {2, 102, 202}                         # BlueStacks has no picture then
+    assert G.find() == (PC, 0, 0) and G.phones() == [(MUMU, 3, 203)]
 
 
 def test_of_two_emulators_the_one_in_front_is_played(desktop):

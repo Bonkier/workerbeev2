@@ -23,6 +23,12 @@ def _ensure_paths():
             sys.path.insert(0, p)
 
 
+def _in_background():
+    """wbcore's phone version without the mouse."""
+    from wbcore.utils import background
+    return background
+
+
 class AutomationController(QObject):
     """Qt-side controller; the bot worker invokes its slots."""
 
@@ -37,7 +43,9 @@ class AutomationController(QObject):
         self._worker: "BotWorker | None" = None
         self._params = None  # wbcore.utils.params, once a run starts
         self._finishing = False  # guards stop_execution against double-fire
-        self._held = False  # paused by its hotkey (Schema mode only)
+        # Paused by its hotkey, which the game coming to the front mustn't end
+        # (Schema mode, and a run in the background).
+        self._held = False
         # Re-sets pause_event once Limbus regains focus, so the run resumes.
         self._focus_timer = QTimer(self)
         self._focus_timer.setInterval(600)
@@ -101,7 +109,7 @@ class AutomationController(QObject):
             return
         try:
             if self._params.pause_event.is_set():
-                self._held = isinstance(self._worker, SchemaWorker)
+                self._held = isinstance(self._worker, SchemaWorker) or _in_background().on()
                 self._params.pause_event.clear()
                 self.bot_paused.emit()
             else:
@@ -246,6 +254,7 @@ class BotWorker(QObject):
             from wbcore.utils.doctor import crashed
             self._emit_warning(crashed(exc))
         finally:
+            _in_background().let_go()
             # User-stop returns without calling stop_execution; always
             # notify here. The controller's guard handles duplicates.
             QMetaObject.invokeMethod(
@@ -276,6 +285,7 @@ class ConvertWorker(QObject):
             from wbcore.utils.doctor import crashed
             self._emit_warning(crashed(exc))
         finally:
+            _in_background().let_go()
             QMetaObject.invokeMethod(
                 self._controller, "stop_execution",
                 Qt.ConnectionType.QueuedConnection)
@@ -305,6 +315,7 @@ class SchemaWorker(QObject):
             from wbcore.utils.doctor import crashed
             self._emit_warning(crashed(exc))
         finally:
+            _in_background().let_go()
             QMetaObject.invokeMethod(
                 self._controller, "stop_execution",
                 Qt.ConnectionType.QueuedConnection)
