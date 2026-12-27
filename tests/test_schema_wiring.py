@@ -82,7 +82,7 @@ class _Coord(QObject):
         self.troubles.append(trouble)
 
 
-for _name in ("_start_schema", "_toggle_schema", "_stop", "_arm_button_start",
+for _name in ("_start_schema", "_toggle_schema", "_start_key_again", "_stop", "_arm_button_start",
               "_pending_summary", "_settle", "_apply_arming", "_on_countdown_tick",
               "_fire_pending_start", "_cancel_countdown", "_inject_global_settings",
               "_scheduler_start", "_scheduler_done", "_scheduler_stop",
@@ -128,6 +128,15 @@ def test_the_hotkey_cancels_the_countdown_and_stops_a_run(coord):
     coord._controller.on = True
     coord._toggle_schema()
     assert not coord._controller.on and not coord._countdown_timer.isActive()
+
+
+def test_the_hotkey_leaves_a_run_in_the_background_alone(coord, monkeypatch):
+    """Ctrl+T is a new tab in the browser in front."""
+    from wbcore.utils import background
+    monkeypatch.setitem(background._NOW, "hand", object())
+    coord._controller.on = True
+    coord._toggle_schema()
+    assert coord._controller.on and not coord._countdown_timer.isActive()
 
 
 def test_no_start_while_a_run_is_on(coord):

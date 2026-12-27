@@ -285,6 +285,15 @@ class Player:
         if self.menu != n:
             self.menu = n
             self.say("menu: " + ("the Drive button" if n == "menu" else "the Schemacraft tile"))
+        t = H.clock()
+        while H.clock() - t < 2:                          # the tiles slide in, past the places of the others
+            H.rest(.1)
+            there, now = M.screen(H.grab())
+            if there != n:
+                return
+            off, at = abs(now[0] - at[0]) + abs(now[1] - at[1]), now
+            if off < 4:
+                break
         self.tap(*at)
         H.move(*FREE)
         t = H.clock()
@@ -689,7 +698,7 @@ class Player:
         if not o:
             raise Stuck("the train is not on the map")
         for x, y in ((590, 170), (1000, 770)):            # around the first point the train ends up at (812, 392): two rows above it and three below are in sight
-            if o[2] < .85:
+            if o[2] < .85 or H.phone():                   # a finger would drag the board, not zoom it
                 break
             H.wheel(-3, x, y)
             H.rest(.5)

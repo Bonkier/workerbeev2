@@ -11,6 +11,8 @@ run.
   under General, makes them shorter.
 - Play in the background: only for BlueStacks and MuMuPlayer, under Settings >
   Humanized input. The mouse stays free, and other windows can cover the game.
+  During such a run Ctrl+Q and the other start keys do nothing, as other
+  programs use them too. F2 still stops it.
   BlueStacks needs Android Debug Bridge for it, which is under its Settings >
   Advanced. G HUB isn't needed. Not recommended, as it isn't safe: whether the
   game notices it isn't known. It's much better to use G HUB.

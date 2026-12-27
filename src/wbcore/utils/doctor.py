@@ -454,7 +454,8 @@ def _read_dropped(facts):
     if frame is None or not path:
         return False
     x, y, rw, rh = REG["ServerError"]
-    return compare(frame, picture(path), (x - 20, y - 20, rw + 40, rh + 40))["score"] >= 0.9
+    look = fitting(frame, path, (x - 20, y - 20, rw + 40, rh + 40))[1]
+    return look is not None and look["score"] >= 0.9
 
 
 # --- the game's files and options --------------------------------------------

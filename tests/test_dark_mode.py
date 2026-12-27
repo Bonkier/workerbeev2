@@ -75,6 +75,21 @@ def test_a_button_is_found_in_either_look(pair, picture, dark):
         == [(700, 400, 120, 40)]
 
 
+def test_the_window_of_a_server_error_is_seen_in_the_dark_look(monkeypatch):
+    """Without it a run waited beside its Retry button until it gave up."""
+    from src.wbcore.utils import doctor
+    frame = np.full((1080, 1920, 3), 12, np.uint8)
+    window = cv2.imread(str(_DATA / "server_error_dark.png"))
+    frame[440:440 + window.shape[0], 520:520 + window.shape[1]] = window
+    for dark in (False, True):
+        monkeypatch.setitem(finder.LOOK, "dark", dark)
+        find = Finder(WindowGeometry.identity(),
+                      lambda r: frame[r.y:r.y + r.h, r.x:r.x + r.w])
+        assert find.find(PTH["ServerError"], Region(*REG["ServerError"])) is not None
+    assert doctor._read_dropped({"_frame": frame})
+    assert not doctor._read_dropped({"_frame": np.full_like(frame, 12)})
+
+
 def test_the_question_of_a_sale_is_seen_in_the_dark_look(monkeypatch):
     """Without it every sale waited three seconds for nothing."""
     monkeypatch.setitem(finder.LOOK, "dark", True)

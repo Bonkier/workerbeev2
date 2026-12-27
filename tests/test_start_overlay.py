@@ -204,7 +204,7 @@ class _Coord(QObject):
 
 for _name in ("_arm_button_start", "_settle", "_pending_summary", "_open_start_overlay",
               "_apply_arming", "_on_countdown_tick", "_fire_pending_start",
-              "_cancel_countdown", "_toggle_md", "_toggle_lux",
+              "_cancel_countdown", "_toggle_md", "_toggle_lux", "_start_key_again",
               "_hollow_fallback_ok", "_custom_run_ok", "_custom_team_prompt"):
     setattr(_Coord, _name, getattr(RC.RunCoordinator, _name))
 
@@ -483,6 +483,18 @@ def test_a_hotkey_during_a_run_still_stops_it(coord):
     coord._controller.is_running = lambda: True
     coord._toggle_md()
     assert coord.fired == ["stop"] and coord._start_overlay is None
+
+
+def test_a_start_hotkey_leaves_a_run_in_the_background_alone(coord, monkeypatch):
+    """Ctrl+R reloads a page and Ctrl+E picks an emoji in the program in front."""
+    from wbcore.utils import background
+    monkeypatch.setitem(background._NOW, "hand", object())
+    coord._controller.is_running = lambda: True
+    coord._toggle_md()
+    coord._toggle_lux("exp")
+    coord._toggle_lux("thread")
+    assert coord.fired == [] and coord._start_overlay is None
+    assert not coord._countdown_timer.isActive()
 
 
 # --- headline and gift art ---------------------------------------------

@@ -283,13 +283,21 @@ class RunCoordinator(QObject):
             logging.info("Stop requested by user")
         self._controller.stop()
 
+    def _start_key_again(self):
+        """A start hotkey during a run stops it, unless the run plays in the
+        background: there the key was meant for the program in front, like
+        Ctrl+R in a browser."""
+        from wbcore.utils import background
+        if not background.on():
+            self._stop()
+
     def _toggle_md(self):
         """Hotkey: start Mirror Dungeon, or stop if a run is already active."""
         if self._countdown_timer.isActive():
             self._cancel_countdown()
             return
         if self._controller.is_running():
-            self._stop()
+            self._start_key_again()
         else:
             self._arm_button_start(self._start_md, self._md, "md")
 
@@ -299,7 +307,7 @@ class RunCoordinator(QObject):
             self._cancel_countdown()
             return
         if self._controller.is_running():
-            self._stop()
+            self._start_key_again()
         elif self._lux is not None:
             self._arm_button_start(lambda: self._start_lux(mode),
                                    self._lux, mode)
@@ -310,7 +318,7 @@ class RunCoordinator(QObject):
             self._cancel_countdown()
             return
         if self._controller.is_running():
-            self._stop()
+            self._start_key_again()
         else:
             self._arm_button_start(self._start_schema, self._schema, "schema")
 

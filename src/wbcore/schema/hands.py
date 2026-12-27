@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 from PySide6.QtCore import QMetaObject, Qt
 
+from ..utils import game_window
 from ..utils import os_windows_backend as gui
 from ..utils import params as p
 from . import layout as L
@@ -51,6 +52,11 @@ def rest(seconds):
 
 def in_front():
     return p.LIMBUS_NAME in gui.getActiveWindowTitle()
+
+
+def phone():
+    """Whether the game runs on a phone, where the wheel is a pull with the finger."""
+    return game_window.on_a_phone()
 
 
 def ready():

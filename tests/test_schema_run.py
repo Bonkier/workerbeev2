@@ -8,6 +8,7 @@ import threading
 import types
 
 import cv2
+import numpy as np
 import pytest
 
 from tests.test_schema_screens import picture, through
@@ -264,6 +265,54 @@ def test_a_window_over_the_menu_is_closed_first(play, monkeypatch):
     game = Game(states, "covered", limit=30)
     play(game, {"upto": 1})
     assert game.way[:5] == ["covered", "esc", "menu", "drive", "lobby"]
+
+
+class _Sliding(Game):
+    """The tiles of the Drive screen come in from above: Schemacraft's passes the
+    place of the one over it on the way, as measured on 2026-12-27."""
+
+    def __init__(self, late, **more):
+        states = {**WON, "drive": ("drive", [(662, 475, 60, "lobby"), (664, 324, 60, "wrong")], None),
+                  "wrong": ("wrong", [], None), "lobby": ("lobby", [], (1, "over")), "over": ("lobby", [], None)}
+        super().__init__(states, "menu", **more)
+        self.late = late
+
+    def screenshot(self, region=None):
+        im, since = super().screenshot(region), self.t - self.since - self.late
+        if self.state != "drive" or since >= .21:
+            return im
+        return shot("menu" if since < 0 else "drive -143" if since < .04 else "drive -86" if since < .06
+                    else "drive -41" if since < .1 else "drive +19" if since < .17 else "drive +6", region[2])
+
+
+@pytest.mark.parametrize("late", [.1, .15, .2, .25, .3, .35, .4, .45, .54, .6])
+def test_the_tile_is_clicked_once_it_stands_still(play, monkeypatch, late):
+    for by in (-143, -86, -41, 19, 6):
+        im = shot("drive").copy()
+        im[100:800, 520:810] = np.roll(im[100:800, 520:810], by, axis=0)
+        monkeypatch.setitem(_PICTURES, f"drive {by:+d}", im)
+    monkeypatch.setitem(_PICTURES, "wrong", np.zeros((1080, 1920, 3), np.uint8))
+    game = _Sliding(late, limit=30)
+    play(game, {"upto": 1})
+    assert game.way[:3] == ["menu", "drive", "lobby"]
+    assert abs(next(y for at, _, y in game.clicks if at == "drive") - 475) < 25
+
+
+@pytest.mark.parametrize("phone", [False, True])
+def test_the_board_is_zoomed_out_with_a_wheel_alone(play, monkeypatch, phone):
+    """On a phone the wheel is a pull with the finger, which drags the board away."""
+    game, turned = Game(WON, "lobby"), []
+    monkeypatch.setattr(H, "phone", lambda: phone)
+    monkeypatch.setattr(game, "scroll", lambda n, x=None, y=None: turned.append((game.state, n)))
+    out = play(game, {"upto": 1})
+    assert not out.over and out.results[0]["ok"]
+    assert bool(turned) is not phone and {n for _, n in turned} <= {-3}
+
+
+def test_a_phone_is_told_by_the_window_in_play(monkeypatch):
+    for name, phone in (("LimbusCompany", False), ("BlueStacks App Player", True)):
+        monkeypatch.setattr(p, "LIMBUS_NAME", name)
+        assert H.phone() is phone
 
 
 def _with_the_reward(name):
