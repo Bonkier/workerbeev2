@@ -357,7 +357,7 @@ def test_what_the_overlay_and_the_page_hear(play):
     assert first["rolls"] == "5+0" and first["retries"] == 2
     assert any(e.get("need") == 80 for e in seen)
     team = next(e["team"] for e in seen if e.get("team"))
-    assert len(team) == 12 and team[2] == [2, "f"] and team[0] is None
+    assert len(team) == 12 and team[1] == [5, "f"] and team[0] is None
     assert seen[-1].get("path", ["fb-b"]) == ["fb-b"]
     assert any(e.get("doing") == "Boss fight" for e in seen)
     assert "Fighting" in out.doing and "Battle Report" in out.doing

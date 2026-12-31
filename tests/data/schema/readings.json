@@ -221,29 +221,29 @@
   "screen": "team",
   "roster": [
    null,
+   [
+    5,
+    "field"
+   ],
+   null,
+   null,
+   null,
+   [
+    4,
+    "field"
+   ],
+   null,
+   null,
    null,
    [
     2,
     "field"
    ],
-   null,
-   null,
-   null,
    [
     1,
     "field"
    ],
-   null,
-   null,
-   [
-    4,
-    "field"
-   ],
-   null,
-   [
-    4,
-    "field"
-   ]
+   null
   ]
  },
  "fight": {
@@ -541,5 +541,63 @@
    false
   ],
   "select": []
+ },
+ "map1_boss": {
+  "screen": "map",
+  "board": {
+   "die": 3,
+   "rolls": 3,
+   "bonus": 0,
+   "level": 36,
+   "power": 173
+  },
+  "schema": 1,
+  "grid": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    -2
+   ],
+   [
+    0,
+    -1
+   ],
+   [
+    0,
+    1
+   ],
+   [
+    0,
+    2
+   ],
+   [
+    1,
+    -1
+   ],
+   [
+    2,
+    -1
+   ],
+   [
+    2,
+    1
+   ]
+  ]
+ },
+ "result_338": {
+  "screen": "result",
+  "result": {
+   "won": true,
+   "progress": [
+    5,
+    5
+   ],
+   "fights": 26,
+   "exp": 338,
+   "week": 338
+  }
  }
 }
