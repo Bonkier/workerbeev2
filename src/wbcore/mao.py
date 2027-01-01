@@ -741,7 +741,7 @@ def _step(S, what, call):
     """One part of the visit; an error in it leaves the others standing."""
     try:
         call()
-    except (gui.PauseException, StopExecution):
+    except (gui.PauseException, StopExecution, Interrupted):
         raise
     except Exception as exc:
         _log("%s errored: %s", what, exc, level=logging.WARNING)

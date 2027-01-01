@@ -26,7 +26,7 @@ from .run_config import (DEFAULT_TEAMS, MARKET_CONTROLS, PLANNED_SLOTS,
                          RUN_SEARCH_GIFTS, RUN_SLOTS,
                          RUN_SWAP_SEEDS, RUN_TEAMS, SAIKAI_LABEL,
                          SAIKAI_REFRESHES, SHOP_STEP_KEYS, SWAP_ORDER,
-                         clean_actions,
+                         bonus_count, clean_actions,
                          floors_phrase, normal_tags, own_tags, plan_seeded,
                          planned_floor_tags,
                          planned_tags, scripted_run, skip_floor_set,
@@ -43,7 +43,7 @@ from .widgets import (
     AnimatedStack, Card, FloorPacks, FlowLayout,
     GhostButton, HRule, IconlessTabBar, LinkButton, OrderedList,
     CollapsibleSection, PageHeader, PrimaryButton, Segmented, SettingRow,
-    StackPage, Toggle, _rad, _title_label, page_fill_qss,
+    Squares, StackPage, Toggle, _rad, _title_label, page_fill_qss,
     ui_font,
 )
 from .dialogs import ask_choice
@@ -4153,7 +4153,7 @@ class MirrorDungeonPage(QWidget):
             lambda label: self._seed_flip(label))
         self._custom_run.toggled.connect(
             lambda on: self._seed_flip() if on else None)
-        for sb in (self._run_count, self._retry_count, self._pack_refreshes):
+        for sb in (self._run_count, self._retry_count, self._pack_refreshes, self._bonuses):
             sb.valueChanged.connect(self._save_state)
         for tog in self._behaviour.values():
             tog.toggled.connect(self._save_state)
@@ -4187,6 +4187,7 @@ class MirrorDungeonPage(QWidget):
             "run_count": self._run_count.value(),
             "retry_count": self._retry_count.value(),
             "pack_refreshes": self._pack_refreshes.value(),
+            "bonuses": self._bonuses.value(),
             # The shop steps are stored as the skips the backend reads.
             "behaviour": {
                 **{k: t.isChecked() for k, t in self._behaviour.items()},
@@ -4444,12 +4445,13 @@ class MirrorDungeonPage(QWidget):
                             ("pack_refreshes", self._pack_refreshes)):
                 if key in s:
                     sb.setValue(int(s[key]))
+            if "bonuses" in s or "bonus" in (s.get("behaviour") or {}):
+                self._bonuses.setValue(bonus_count(s))
             for k, v in (s.get("behaviour") or {}).items():
                 if k in self._behaviour:
                     self._behaviour[k].setChecked(bool(v))
                 elif k in self._shop_steps:
                     self._shop_steps[k].setChecked(not bool(v))
-            self._behaviour["bonus_one"].setEnabled(self._behaviour["bonus"].isChecked())
             slots = s.get("grace_slots")
             if isinstance(slots, dict):
                 for k in ("normal", *RUN_GRACE_SEEDS):
@@ -4758,8 +4760,6 @@ class MirrorDungeonPage(QWidget):
         self._behaviour = {}
 
         rows = [
-            ("bonus", "Claim bonus", True),
-            ("bonus_one", "One weekly bonus per run", False),
             ("restart", "Restart on failure", True),
             ("altf4", "Close Limbus when finished", False),
             # Drives NETZACH. Fires only when enkephalin is FULL; banks
@@ -4775,7 +4775,7 @@ class MirrorDungeonPage(QWidget):
             # Reaches outside the macro into the OS - gets a Windows logo.
             ("logout_on_finish", "Log out of Windows when finished", False),
         ]
-        # The two counts are rows of their groups like the switches, each
+        # The counts are rows of their groups like the switches, each
         # saying what it counts.
         self._retry_count = QSpinBox(section)
         self._retry_count.setObjectName("runCount")
@@ -4787,7 +4787,9 @@ class MirrorDungeonPage(QWidget):
         self._pack_refreshes.setRange(0, 99)
         self._pack_refreshes.setValue(7)
         self._pack_refreshes.setFixedWidth(90)
+        self._bonuses = Squares(3, 1, section)
         numbers = {
+            "bonuses": ("How many bonuses to claim each run", self._bonuses, "gift"),
             "pack_refreshes": ("Pack refreshes", self._pack_refreshes, "dice"),
             "retry_count": ("Retry count on defeat", self._retry_count, "hash"),
         }
@@ -4798,15 +4800,14 @@ class MirrorDungeonPage(QWidget):
         from .pixel_icons import pixel_icon
         from .widgets import windows_logo_pixmap
         glyphs = {
-            "bonus": "gift", "bonus_one": "one", "enkephalin": "bolt",
-            "skip": "skip", "winrate": "trophy", "swap_max_energy": "swap",
+            "enkephalin": "bolt", "skip": "skip", "winrate": "trophy", "swap_max_energy": "swap",
             "wishmaking": "sparkle", "restart": "loop",
             "claim_on_defeat": "chest", "last_card": "card", "bank_last": "bank",
             "altf4": "close",
         }
         by_key = {r[0]: r for r in rows}
         groups = (
-            ("RUN", ("bonus", "bonus_one", "enkephalin", "skip", "winrate",
+            ("RUN", ("bonuses", "enkephalin", "skip", "winrate",
                      "swap_max_energy", "wishmaking", "pack_refreshes")),
             ("ON DEFEAT", ("restart", "retry_count", "claim_on_defeat")),
             ("WHEN FINISHED", ("last_card", "bank_last", "altf4", "logout_on_finish")),
@@ -4836,9 +4837,6 @@ class MirrorDungeonPage(QWidget):
             col.addWidget(group)
             col.addStretch(1)
             cols.addWidget(colw, 1)
-        # One weekly bonus per run only means something while Claim bonus is on.
-        self._behaviour["bonus"].toggled.connect(self._behaviour["bonus_one"].setEnabled)
-        self._behaviour["bonus_one"].setEnabled(self._behaviour["bonus"].isChecked())
         section.body.addLayout(cols)
         return section
 

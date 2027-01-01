@@ -37,6 +37,15 @@ class _NoInput:
 bridge.bridge.Bridge = _NoInput
 
 
+def _no_question(*_args):
+    raise RuntimeError("a test asked Windows for administrator rights")
+
+
+import gui_v2.elevate
+gui_v2.elevate.SHELL = _no_question
+gui_v2.elevate._warned = True           # its window would wait for an answer
+
+
 @pytest.fixture(autouse=True)
 def _season_off():
     """Tests must not change with the calendar: the seasonal dress is date

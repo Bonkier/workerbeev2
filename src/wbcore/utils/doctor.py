@@ -29,7 +29,7 @@ GAME_ID = 1973530
 OPTIONS_KEY = r"Software\ProjectMoon\LimbusCompany"
 LANGUAGES = ("Korean", "English", "Japanese")
 # The PNGs under ImageAssets/UI; a test counts them.
-PICTURES = 889
+PICTURES = 890
 
 # --- the buttons, in words -------------------------------------------------
 

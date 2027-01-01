@@ -144,6 +144,7 @@ i{font-style:normal}img{display:block;object-fit:contain;-webkit-user-drag:none}
 /* those of a number are always there, and big enough to hit */
 .amt .ar{visibility:inherit;width:26px;height:28px;line-height:28px;margin:0 -4px 0 0;font-size:30px;text-align:center}.amt:not(.cur) .ar{color:var(--t)}.amt .ar:hover{color:var(--y)}
 .amt .v{min-width:92px}.amt .ar+.ar{margin-right:auto}
+.sqs{display:flex;gap:6px}.sq{width:20px;height:20px;box-shadow:inset 0 0 0 2px currentColor;color:var(--m);cursor:pointer}.sq.on{color:var(--y);background:currentColor}.row.cur .sq{color:inherit}
 .row .ic{color:var(--m)}.row.on .ic,.row.cur .ic{color:inherit}
 /* what is chosen lies on a plate */
 :is(.sing,.sin2,.aff,.ltypes) .on,.grace.on{background:var(--d);--in:var(--d)}
@@ -151,6 +152,7 @@ i{font-style:normal}img{display:block;object-fit:contain;-webkit-user-drag:none}
 .row.faint:not(.cur),.row.faint:not(.cur) .v{color:var(--m)}
 .row.still{cursor:default}
 .row.tall{height:42px}
+.row.twoline{height:auto;padding-top:3px;padding-bottom:5px}.row.twoline .t{white-space:normal;line-height:20px;text-wrap:balance}
 .row.tall>.v{margin-left:auto}.row.lost>.v{color:var(--r)}
 .k{flex:none}
 .tools{display:flex;align-items:center;gap:2px;margin-right:-6px;flex:none}

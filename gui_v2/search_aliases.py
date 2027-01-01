@@ -219,7 +219,8 @@ ALIASES = {
         "run toggles", "bot options", "automation options", "md toggles",
         "toggles", "bot habits", "run options",
     ),
-    "mirror_dungeon:claim bonus": (
+    "mirror_dungeon:how many bonuses to claim each run": (
+        "claim bonus", "one weekly bonus", "weekly bonus", "bonus charges",
         "floor end reward", "auto collect", "extra rewards", "weekly reward",
         "weekly", "use weekly", "floor reward", "missed reward",
     ),
@@ -686,6 +687,10 @@ ALIASES = {
         "black and white", "faster matching", "gray matching", "monochrome",
         "faster detection", "grey", "performance", "colour matching",
         "wrong detection",
+    ),
+    "settings:auto open lc": (
+        "restart game", "reopen limbus", "game crash", "crashed game", "unstable connection",
+        "server error restart", "relaunch game", "start limbus again",
     ),
     "settings:reconnect only when online": (
         "disconnected", "connection lost", "wifi drop", "internet drop",

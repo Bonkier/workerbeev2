@@ -195,14 +195,15 @@ class RunCoordinator(QObject):
         p.CAPTURE_DXGI = settings["dxgi_capture"]
         # That one belongs to the PC, not to a config.
         p.BACKGROUND = bool((load_section("app_settings") or {}).get("background"))
+        advanced = app.get("advanced") or {}
+        from wbcore.utils import reopen
+        reopen.set_up(advanced.get("auto_open", True), advanced.get("reconnect_online", True))
         prof = app.get("macro_profile", "Safe")
         settings["macro_profile"] = (
             prof if prof in ("Safe", "Fast", "Chaotic") else "Safe")
         settings["rhythm"] = bool(app.get("rhythm", True))
-        settings["skip_ego_battle"] = bool(
-            (app.get("advanced") or {}).get("skip_ego_battle", False))
-        settings["debug_matches"] = bool(
-            (app.get("advanced") or {}).get("debug_matches", False))
+        settings["skip_ego_battle"] = bool(advanced.get("skip_ego_battle", False))
+        settings["debug_matches"] = bool(advanced.get("debug_matches", False))
 
     def _md_state(self) -> dict:
         """MD page state with the custom runs' team config (edited in the

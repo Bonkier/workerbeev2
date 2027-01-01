@@ -13,8 +13,15 @@ DUPLICATES = False
 # "Debug image matches" (Settings > Advanced): trace every template match's
 # confidence against its threshold, misses included, into game.log.
 DEBUG_MATCH_CONF = False
-BONUS = False
-BONUS_ONE = False
+# Auto open LC (Settings > Advanced), set by the window before each run:
+# after a server error the game is opened again. WAIT_ONLINE waits for the
+# internet first, SERVER_ERROR is when the game last showed its error window,
+# AUTO_OPEN_OVER is on once half an hour of trying brought nothing.
+AUTO_OPEN = False
+WAIT_ONLINE = True
+SERVER_ERROR = 0.0
+AUTO_OPEN_OVER = False
+BONUS = 0                       # weekly bonuses a finished run claims
 # "Bank last run": the last run's reward is left unclaimed through To Window.
 # BANK_RUN is on while that run plays. A reward met before anything of a run
 # was played is an earlier one's: FROM_LOBBY says the start came through the

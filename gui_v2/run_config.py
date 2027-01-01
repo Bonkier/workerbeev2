@@ -951,6 +951,21 @@ def merge_market_tags(base: dict, floor: dict) -> dict:
     return out
 
 
+def bonus_count(md) -> int:
+    """How many weekly bonuses a finished run claims, 0 to 3. Settings from
+    before the count hold two switches: Claim bonus and One per run."""
+    md = md if isinstance(md, dict) else {}
+    beh = md.get("behaviour") or {}
+    if "bonuses" in md:
+        try:
+            return max(0, min(3, int(md["bonuses"])))
+        except (TypeError, ValueError):
+            return 1
+    if "bonus" not in beh:
+        return 1
+    return 0 if not beh["bonus"] else 1 if beh.get("bonus_one") else 3
+
+
 def skip_floor_set(value) -> set:
     """The floors a saved skip list names, as ints 1 to 5; junk dropped."""
     out = set()
@@ -1050,8 +1065,7 @@ def build_settings(md_state: dict) -> dict:
     market_gifts = dict(market_gifts_for(md_state) or {})
 
     return {
-        "bonus": bool(beh.get("bonus", True)),
-        "bonus_one": bool(beh.get("bonus_one", False)),
+        "bonus": bonus_count(md_state),
         "bank_last": bool(beh.get("bank_last", False)),
         "last_card": bool(beh.get("last_card", False)),
         "restart": bool(beh.get("restart", True)),

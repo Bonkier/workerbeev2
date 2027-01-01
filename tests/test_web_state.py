@@ -105,9 +105,10 @@ def shuffled(md, seed):
         swap["n"] = {k: r.randint(0, 4) for k in swap["n"]}
     page["order"] = [r.choice(list(MARKET_ACTIONS)).capitalize()
                      for _ in range(r.randint(0, 6))]
-    for k in ("bonus", "winrate", "altf4", "bank_last", "last_card"):
+    for k in ("winrate", "altf4", "bank_last", "last_card"):
         page["beh"][k] = r.random() < .5
     page["beh"]["pack_refreshes"] = r.randint(0, 99)
+    page["beh"]["bonuses"] = r.randint(0, 3)
     page["beh"]["retry_count"] = r.randint(0, 99)
     page["buy"] = {"refresh": r.randint(0, 20), "until": r.random() < .5,
                    "fuel": r.random() < .5, "own": r.random() < .5}

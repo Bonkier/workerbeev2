@@ -9,7 +9,7 @@ from .run_config import (BULLET_LABEL, HOLLOW_LABEL, IDEAL_LABEL, PLANNED_SLOTS,
                          THRILL_LABEL,
                          PRESET_GRACES, RUN_FIGHTS, RUN_FLIPS, RUN_HEALS,
                          RUN_SLOTS, RUN_STARTERS, SAIKAI_LABEL, _GRACE_ORDER,
-                         floors_phrase,
+                         bonus_count, floors_phrase,
                          market_actions, market_gifts_for, own_team,
                          planned_floor_tags, planned_tags, run_pack_names,
                          scripted_run,
@@ -19,8 +19,6 @@ from .run_config import (BULLET_LABEL, HOLLOW_LABEL, IDEAL_LABEL, PLANNED_SLOTS,
 # Behaviour toggles by state key. pack_search is left out: it is reported
 # with the pack settings instead of as a bare toggle.
 BEHAVIOUR_LABELS = {
-    "bonus": "Claim bonus",
-    "bonus_one": "One weekly bonus per run",
     "restart": "Restart on failure",
     "claim_on_defeat": "Claim rewards on defeat",
     "enkephalin": "Convert enkephalin",
@@ -398,14 +396,14 @@ def md_summary(md: dict, app: dict | None = None) -> list:
 
     # The runs with a plan decide win rate themselves.
     overridden = {"winrate"} if planned else set()
-    if not behaviour.get("bonus", True):
-        overridden = overridden | {"bonus_one"}    # no charge is spent at all
     if runs >= 9999:
         overridden = overridden | {"bank_last"}    # there is no last run
     if _difficulty(md, strategy) not in ("Hard", "Hard on every floor"):
         overridden = overridden | {"last_card"}    # the game doesn't ask then
-    on = [label for key, label in BEHAVIOUR_LABELS.items()
-          if behaviour.get(key) and key not in overridden]
+    bonuses = bonus_count(md)
+    on = ["%d bonus%s per run" % (bonuses, "es" if bonuses > 1 else "")] if bonuses else []
+    on += [label for key, label in BEHAVIOUR_LABELS.items()
+           if behaviour.get(key) and key not in overridden]
     options = [("Switched on", _join(on, "Nothing", limit=99))]
     if app:
         options.append(("Mouse", "%d%% speed, %s profile" % (

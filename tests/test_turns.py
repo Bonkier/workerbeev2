@@ -38,18 +38,19 @@ def fight(monkeypatch, clock):
         mouseDown=lambda: f.did.append(("down", clock())),
         mouseUp=lambda: f.did.append(("up", clock())),
         getActiveWindowTitle=lambda: f.front))
+    monkeypatch.setattr(BT.reopen, "get_past", lambda: f.did.append("looked"))
     monkeypatch.setattr(p, "stop_event", types.SimpleNamespace(is_set=lambda: False))
     f.clock = clock
     return f
 
 
-@pytest.mark.parametrize("mark", ["winrate", "RetryStage", "event", "loading"])
+@pytest.mark.parametrize("mark", ["winrate", "RetryStage", "event", "loading", "ServerError"])
 def test_the_button_is_held_until_the_turn_is_over(fight, mark):
     fight.shows = {mark: 9.0}
     BT.hold_through_turn()
     kinds = [d if isinstance(d, str) else d[0] for d in fight.did]
-    assert kinds == ["aside", "down", "up"]
-    assert 9.0 <= fight.did[-1][1] <= 9.3
+    assert kinds == ["aside", "down", "up", "looked"]       # the button is let go first
+    assert 9.0 <= fight.did[-2][1] <= 9.3
 
 
 def test_the_old_dashboard_does_not_end_the_hold(fight, monkeypatch):
@@ -59,13 +60,13 @@ def test_the_old_dashboard_does_not_end_the_hold(fight, monkeypatch):
                                                        or fight.clock() >= 9.0)
     monkeypatch.setattr(BT, "now", types.SimpleNamespace(button=up))
     BT.hold_through_turn()
-    assert 9.0 <= fight.did[-1][1] <= 9.3
+    assert 9.0 <= fight.did[-2][1] <= 9.3
 
 
 def test_another_window_in_front_ends_the_hold(fight):
     fight.front = "Notepad"
     BT.hold_through_turn()
-    assert fight.did[-1] == ("up", 0.0)
+    assert fight.did[-2] == ("up", 0.0)
 
 
 def test_the_button_comes_up_when_a_look_fails(fight, monkeypatch):
@@ -80,7 +81,7 @@ def test_the_button_comes_up_when_a_look_fails(fight, monkeypatch):
 def test_a_turn_that_never_ends_is_let_go(fight):
     fight.shows = {}
     BT.hold_through_turn()
-    assert BT._TURN_MAX <= fight.did[-1][1] <= BT._TURN_MAX + 0.2
+    assert BT._TURN_MAX <= fight.did[-2][1] <= BT._TURN_MAX + 0.2
 
 
 def test_a_turn_has_started_once_the_dashboard_is_gone(monkeypatch, clock):

@@ -282,7 +282,7 @@ class ChoiceDialog(FramelessDialog):
         super().__init__(title, parent)
         self.choice = None
         if self._look:
-            for part in str(text or "").split("\n\n"):
+            for part in tr(str(text or "")).split("\n\n"):
                 self.body.addWidget(px.Words(part, self._frame,
                                              lk=self._look))
             self._foot((primary, self._primary, True),

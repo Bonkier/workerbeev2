@@ -243,7 +243,7 @@ def test_luxcavation_looks_before_each_stage_and_before_it_leaves(monkeypatch, e
     monkeypatch.setattr(L.LocateRGB, "locate_all", lambda *_a, **_k: [])
     monkeypatch.setattr(L.gui, "getActiveWindowTitle", lambda: p.LIMBUS_NAME)
     monkeypatch.setattr(L.gui, "press", press)
-    monkeypatch.setattr(p, "BONUS", False)
+    monkeypatch.setattr(p, "BONUS", 0)
     monkeypatch.setattr(p, "NETZACH", False)
     monkeypatch.setattr(p, "LUX_SKIP_THD", False, raising=False)
     L.grind_lux(exp, thread, {})

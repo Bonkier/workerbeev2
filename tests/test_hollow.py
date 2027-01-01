@@ -1530,7 +1530,7 @@ def test_the_start_summary_describes_the_run():
                              "Seduction, Hatred and Despair, Line 2")
     own = dict(md, pack_search_cfg={"floors": {"1": {"enabled": True, "pack": "Line 2"}}})
     assert _rows(RS.md_summary(own))["Packs"].startswith("Line 2, Hell's Chicken")
-    assert rows["Switched on"] == "Claim bonus, Swap for max energy, Skip gift list"   # win rate hidden
+    assert rows["Switched on"] == "3 bonuses per run, Swap for max energy, Skip gift list"   # win rate hidden
     rows = _rows(RS.md_summary({"custom_run": True,
                                 "custom_strategy": RC.HOLLOW_LABEL}))
     assert rows["Fallback (miniboss)"] == "None"
@@ -1728,12 +1728,20 @@ def test_hollow_keeps_its_own_graces(ui):
     assert chips["Cumulating Starcloud"].state() == 0
 
 
-def test_one_bonus_per_run_follows_claim_bonus(ui):
+def test_the_two_bonus_switches_of_before_become_a_number(ui, monkeypatch):
+    from gui_v2 import mirror_dungeon_page as MDP, web_state as W
     md = ui.page("mirror_dungeon")
-    md._behaviour["bonus"].setChecked(True)
-    assert md._behaviour["bonus_one"].isEnabled()
-    md._behaviour["bonus"].setChecked(False)
-    assert not md._behaviour["bonus_one"].isEnabled()
+    assert md._defaults["bonuses"] == 1                   # a fresh install's
+    for old, count in (({"bonus": True}, 3), ({"bonus": True, "bonus_one": True}, 1),
+                       ({"bonus": False, "bonus_one": True}, 0)):
+        assert W.complete_mirror({"behaviour": old}, md._defaults)["bonuses"] == count
+        monkeypatch.setattr(MDP, "load_section", lambda _name, old=old: {"behaviour": old})
+        md._restore_md_state()
+        state = md.state()
+        assert state["bonuses"] == count and not {"bonus", "bonus_one"} & set(state["behaviour"])
+    monkeypatch.setattr(MDP, "load_section", lambda _name: {"run_count": 4})
+    md._restore_md_state()                                # says nothing about them
+    assert md.state()["bonuses"] == 0
 
 
 def test_an_existing_hollow_config_starts_from_the_sheets_graces(ui, monkeypatch):

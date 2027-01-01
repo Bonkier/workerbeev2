@@ -287,3 +287,15 @@ def test_five_floors_on_one_line(qapp_fonts):
         flow(sheet, 0, 0, room, chips, 24)
         assert len({y for words, x, y in at if words == "card"}) == lines, room
         assert max(x + 32 for words, x, y in at if words == "card") <= room
+
+
+@pytest.mark.parametrize("code", CODES)
+def test_a_question_of_two_parts_is_translated_as_a_whole(qapp_fonts, tables, code):
+    from gui_v2 import debug_tool, dialogs, elevate, pixel_look
+    for text in (elevate.TEXT, next(k for k in tables[code]["text"]
+                                    if k.startswith("Checking works like this"))):
+        lang.speak(code)
+        window = dialogs.ChoiceDialog("t", text, "a", "b")
+        said = [w.text() for w in window.findChildren(pixel_look.Words)]
+        assert all(part in said for part in tables[code]["text"][text].split("\n\n"))
+        window.deleteLater()

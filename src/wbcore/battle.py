@@ -1,7 +1,7 @@
 from .utils.utils import *
 from .event import event
 from .hollow import hollow_run
-from .utils import game_window, params as p
+from .utils import game_window, params as p, reopen
 from . import saikai, team_names
 from functools import lru_cache
 from itertools import product
@@ -533,6 +533,7 @@ def _turn_over(look):
     if now.button("winrate"):
         return True
     return look % 3 == 0 and (now_rgb.button("event") or now.button("RetryStage")
+                              or now.button("ServerError")
                               or any(now.button(i) for i in exit_if))
 
 
@@ -569,6 +570,7 @@ def hold_through_turn():
     finally:
         gui.mouseUp()
     logging.info("Turn over after %.1f s.", time.time() - start)
+    reopen.get_past()
 
 
 def _find_gears():
@@ -1065,7 +1067,8 @@ def fight(lux=False):
 
         if p.LIMBUS_NAME not in (win := gui.getActiveWindowTitle()):
             ck = True
-            pause(win)
+            if pause(win):
+                raise Interrupted("Limbus was opened again")
         
         if now.button("pause"):
             ck = True
@@ -1076,6 +1079,13 @@ def fight(lux=False):
         # stuck check
         if ck == False:
             if last_error != 0:
+                if time.time() - last_error > 3:
+                    if now.button("ServerError"):
+                        reopen.get_past()
+                        last_error = 0
+                        continue
+                    if reopen.lost():
+                        raise Interrupted("The connection broke in battle")
                 if time.time() - last_error > 50:
                     raise RuntimeError('Stuck in battle')
             else:

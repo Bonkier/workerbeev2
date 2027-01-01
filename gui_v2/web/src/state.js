@@ -17,7 +17,7 @@ const freshSwap=()=>({on:false,order:[...SWAPS],n:{'1>3':0,'2>3':0,'1>2':0}});
 function settings(){return{sec:0,checked:0,monitor:0,jolly:false,legacy:false,theme:'WorkerBee Yellow',accent:'#FFD23F',bg:'#161412',text:'#FFF6D8',font:'WorkerBee Pixel',ownfont:'',scale:0,tabs:'Top',slim:false,lang:'Auto',
  team:'Burn',types:Object.fromEntries(D.aff.map(a=>[a,{order:[...SIN],exclude:SIN.slice(0,7)}])),
  run:'SAIKAI',teams:Object.fromEntries(Object.keys(RUNS).map(r=>[r,{order:[],exclude:r==='SAIKAI'?[]:[...sheetOf(r).exclude],kw:D.aff.includes(sheetOf(r).kw)?RUNS[r].k:sheetOf(r).kw,s3:false,heal:r==='Hollow'?'Yi Sang':sheetOf(r).heal}])),
- profile:'Safe',pauses:true,speed:100,dxgi:true,background:false,skip_ego:false,good_pc:false,debug:false,gray:false,online:true,anim:true,
+ profile:'Safe',pauses:true,speed:100,dxgi:true,background:false,skip_ego:false,good_pc:false,debug:false,gray:false,autolc:true,online:true,anim:true,
  hud:true,vision:false,path:false,hudbg:85,keys:{md:'Ctrl+Q',exp:'Ctrl+E',thread:'Ctrl+R',schema:'',pause:'F9',stop:'F2'},
  discord:false,every:15,status:'Disabled',audio:true,vol:70,update:true,quiet:false}}
 function mirror(){return{plate:'Custom',applied:null,hf:1,custom:false,script:'SAIKAI [Ryoshu]',
@@ -94,6 +94,7 @@ const ACT={
  set:v=>{const i=v.indexOf('=');let x=v.slice(i+1);if(/^(run|help|set\.sec|set\.monitor)=/.test(v))x=+x;setPath(v.slice(0,i),x);touched(v);if(v==='set.font=Your own')CUR='in-'+(PEN='ownfont')},
  setn:v=>{const i=v.indexOf('=');setPath(v.slice(0,i),+v.slice(i+1));touched(v)},
  step:v=>{const[p,d,a=0,b=99]=v.split(':');setPath(p,clamp(getPath(p)+ +d,+a,+b));touched(p)},
+ bonus:n=>{S.beh.bonuses=S.beh.bonuses===+n?n-1:+n;touched('beh.bonuses')},
  turn:v=>{const[p,d,...l]=v.split(':'),o=l.join(':').split('|'),i=o.indexOf(String(getPath(p)));const x=o[(i+ +d+o.length)%o.length];setPath(p,typeof getPath(p)==='number'?+x:x);touched(p);if(p==='set.theme')theme()},
  hard:f=>{f=+f;flip(isHard(f)?f+1:f);dirty()},diff:v=>{if(v!=='Extreme'){flip(v==='Hard'?1:6);dirty()}},
  script:n=>{if(S.custom&&S.script===n)S.custom=false;else{S.custom=true;S.script=n}dirty()},

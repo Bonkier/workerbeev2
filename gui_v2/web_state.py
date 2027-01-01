@@ -12,7 +12,7 @@ from copy import deepcopy
 
 from . import themes
 from .run_config import (
-    DEFAULT_TEAMS, RUN_SLOTS, SAIKAI_LABEL, _MARKET_MODES, clean_actions,
+    DEFAULT_TEAMS, RUN_SLOTS, SAIKAI_LABEL, _MARKET_MODES, bonus_count, clean_actions,
     normal_tags, own_tags, planned_floor_tags, planned_tags, scripted_run,
     skip_floor_set, slot_start_actions, slot_start_tags, swap_seed,
     upgraded_market, PLANNED_SLOTS, RUN_GRACE_SEEDS, RUN_SWAP_SEEDS,
@@ -32,10 +32,10 @@ STEPS = {
 FLOOR_STEPS = {k: STEPS[k] for k in SHOP_STEP_KEYS}
 _CONTROLS = {"refresh": "refresh_count", "until": "refresh_until_cost",
              "fuel": "buy_ego_fuel", "own": "own_keywords"}
-_COUNTS = ("pack_refreshes", "retry_count")
+_COUNTS = {"bonuses": 3, "pack_refreshes": 99, "retry_count": 99}     # and their highest
 _ADVANCED = {"skip_ego": "skip_ego_battle", "good_pc": "good_pc",
              "debug": "debug_matches", "gray": "grayscale",
-             "online": "reconnect_online", "anim": "animations"}
+             "autolc": "auto_open", "online": "reconnect_online", "anim": "animations"}
 _PLAIN = {"monitor": "monitor", "profile": "macro_profile", "pauses": "rhythm",
           "speed": "mouse_speed", "dxgi": "dxgi_capture", "background": "background",
           "audio": "audio_alerts", "vol": "volume", "hudbg": "overlay_opacity"}
@@ -179,8 +179,8 @@ def page_to_mirror(page: dict, old: dict) -> dict:
         **{k: bool(beh.get(k, v)) for k, v in old["behaviour"].items()
            if k not in STEPS},
         **{k: not page_steps.get(name, True) for k, name in STEPS.items()}}
-    for k in _COUNTS:
-        md[k] = max(0, min(99, int(beh.get(k, old[k]))))
+    for k, most in _COUNTS.items():
+        md[k] = max(0, min(most, int(beh.get(k, old[k]))))
     md["run_count"] = LOOP if page.get("loop") else max(
         1, min(LOOP, int(page.get("runs") or 1)))
     buy = page["buy"]
@@ -275,6 +275,7 @@ def complete_mirror(saved, defaults: dict) -> dict:
         if key in md and (md[key] is None or value is None
                           or isinstance(value, type(md[key]))):
             md[key] = deepcopy(value)
+    md["bonuses"] = bonus_count(saved)
     if saved.get("difficulty") in ("Hard", "Extreme"):
         md["difficulty"], md["hard_from_floor"] = "Hard", 1
     elif "difficulty" in saved:

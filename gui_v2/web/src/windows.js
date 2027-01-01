@@ -2,7 +2,8 @@
 const mouseTxt=()=>`${S.set.speed}% speed, ${S.set.profile} profile`;
 const giftMsg=g=>`${g}${kind(g)?', '+kind(g):''}.${D.tip[g]?' '+recipe(g):''}`;
 const tiles=(l,max,k)=>`<div class="fv tl">${l.slice(0,max).map((g,i)=>tile(g,k+i,giftMsg(g),'',{cls:'s'})).join('')}${l.length>max?`<span>+${l.length-max}</span>`:''}</div>`;
-const onList=()=>D.behaviour.flatMap(g=>g[1]).filter(([k,,d])=>typeof d!=='number'&&S.beh[k]&&!(k==='bonus_one'&&!S.beh.bonus)&&!(k==='bank_last'&&S.loop)&&!(k==='last_card'&&S.hf!==1)).map(([k,l])=>TITLE[k]?TITLE[k]+' when finished':l);
+const bonusTxt=()=>S.beh.bonuses?[S.beh.bonuses>1?`${S.beh.bonuses} bonuses per run`:'1 bonus per run']:[];
+const onList=()=>bonusTxt().concat(D.behaviour.flatMap(g=>g[1]).filter(([k,,d])=>typeof d!=='number'&&S.beh[k]&&!(k==='bank_last'&&S.loop)&&!(k==='last_card'&&S.hf!==1)).map(([k,l])=>TITLE[k]?TITLE[k]+' when finished':l));
 /* what the shops go for: everything tagged on all floors or on one of them */
 const targets=()=>[...new Set([S.tags,...F5.map(f=>S.ftags[f])].flatMap(t=>[['buy','Buy'],['fuse','Fuse'],['enhance1','Enhance'],['enhance2','Enhance']].filter(([,a])=>S.order.includes(a)).flatMap(([m])=>t[m])))];
 const scripted=()=>S.custom?S.script.replace(' [Ryoshu]',''):null;

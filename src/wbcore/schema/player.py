@@ -13,8 +13,9 @@ from datetime import datetime
 
 import cv2
 
+from ..utils import params, reopen
 from ..utils import telemetry as tele
-from ..utils.utils import _prune_diag_dumps, _write_png, debug_dir
+from ..utils.utils import StopExecution, _prune_diag_dumps, _write_png, debug_dir
 from . import board as B
 from . import fields as F
 from . import hands as H
@@ -223,13 +224,34 @@ class Player:
                 self.step()
             except H.Taken as e:
                 self.save()
+                if self.back_in_game():
+                    continue
                 tele.phase("Paused")
                 H.pause(str(e), e.calm)
                 self.known = self.mark = H.clock()
                 self.repeat = 0
                 tele.phase(self.doing or "Schemacraft")
             except Stuck as e:
-                self.once_more(e)
+                if not self.back_in_game():
+                    self.once_more(e)
+
+    def back_in_game(self):
+        """Limbus opened again after a server error (Auto open LC). The run goes on from the main menu."""
+        if not (reopen.lost() or reopen.on() and self.last == "popup_again"):
+            return False
+        self.save()
+        self.tell("The game lost its connection, opening it again")
+        H.close()
+        try:
+            if not reopen.bring_back():
+                return False
+        except StopExecution:
+            raise H.Stopped from None
+        H.ready()
+        self.known = self.mark = H.clock()
+        self.last, self.repeat, self.covers, self.menu = "menu", 0, 0, None
+        self.failed, self.retried, self.settled = [], [], False
+        return True
 
     def step(self):
         H.check()
@@ -1576,6 +1598,7 @@ class Player:
     def on_popup_again(self, img):
         """Any other message with Close and Retry, as for a lost connection."""
         t = H.clock()
+        params.SERVER_ERROR = time.time()
         self.retried = [x for x in self.retried if t - x < 180] + [t]
         if len(self.retried) > 6:
             raise Stuck("a message comes back after every Retry")

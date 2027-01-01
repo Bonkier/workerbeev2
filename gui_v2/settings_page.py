@@ -488,11 +488,12 @@ class SettingsPage(QWidget):
             ("skip_ego_battle", "Skip EGO in battle"),
             ("good_pc", "Good PC mode"),
             ("grayscale", "Grayscale speed-boost"),
+            ("auto_open", "Auto open LC"),
             ("reconnect_online", "Reconnect only when online"),
             ("animations", "Enable UI animations"),
         ]
         for key, title in rows:
-            default = key in ("reconnect_online", "animations")
+            default = key in ("auto_open", "reconnect_online", "animations")
             tog = Toggle(default=default, parent=section)
             self._advanced[key] = tog
             section.body.addWidget(SettingRow(title, tog, parent=section))

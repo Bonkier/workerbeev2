@@ -2,10 +2,7 @@
 """The window that opens when a run gets into trouble, and the debug tool
 under Settings > Debug. What they know is in wbcore/utils/doctor.py, what the
 tool can change in wbcore/utils/repairs.py."""
-import ctypes
 import logging
-import os
-import sys
 import threading
 import time
 
@@ -480,20 +477,8 @@ class DebugTool(_Window):
 def restart_as_admin(window, shell=None) -> bool:
     """Start WorkerBee again with those rights, straight into the debug tool,
     and close this one. False when Windows or the user said no."""
-    if getattr(sys, "frozen", False):
-        exe, rest = sys.executable, []
-    else:
-        exe = sys.executable
-        rest = ['"%s"' % os.path.abspath(sys.argv[0])]
-    folder = os.path.dirname(os.path.abspath(exe if not rest else sys.argv[0]))
-    shell = shell or ctypes.windll.shell32.ShellExecuteW
-    answer = shell(None, "runas", exe, " ".join(rest + [FLAG, "--no-update-check"]), folder, 1)
-    if int(answer or 0) <= 32:
-        logging.info("Debug tool: no restart as administrator (%s)", answer)
-        return False
-    logging.info("Debug tool: WorkerBee restarts as administrator")
-    QTimer.singleShot(0, window, window.close)
-    return True
+    from . import elevate
+    return elevate.restart(window, FLAG, "--no-update-check", shell=shell)
 
 
 def ask_admin(parent) -> str | None:

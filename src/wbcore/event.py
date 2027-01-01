@@ -264,7 +264,8 @@ def event():
     waiting = True
     while True:
         if time.time() - start_time > 100: return False
-        if p.LIMBUS_NAME not in (win := gui.getActiveWindowTitle()): pause(win)
+        if p.LIMBUS_NAME not in (win := gui.getActiveWindowTitle()) and pause(win):
+            raise Interrupted("Limbus was opened again")
 
         if gone is None: gui.press("space")
         if now.button("choices"):

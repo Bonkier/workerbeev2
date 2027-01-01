@@ -194,6 +194,11 @@ from . import background, game_window, os_windows_backend as gui
 class StopExecution(Exception): pass
 
 
+class Interrupted(RuntimeError):
+    """The connection broke, or Limbus was opened again after it did: what the
+    step was about isn't on the screen any more."""
+
+
 class Missed(RuntimeError):
     """A button that was waited for did not come up; `button` names it."""
 
@@ -616,7 +621,9 @@ def _count_pause(title):
         raise_once("focus", dump=False, text=program_of(title))
 
 
-def pause(other_win=None):
+def pause(other_win=None) -> bool:
+    """Wait until the user wants to go on. True when it was Limbus that went
+    away, after a server error, and it has been opened again."""
     # Honor a pending stop up front, else clear()/wait() below would block
     # until the game window regains focus.
     if getattr(p, "stop_event", None) is not None and p.stop_event.is_set():
@@ -625,6 +632,10 @@ def pause(other_win=None):
         except Exception:
             pass
         raise StopExecution
+
+    from . import reopen
+    if reopen.lost() and reopen.bring_back():
+        return True
 
     logging.info(f"Execution paused")
     _count_pause(other_win)
@@ -643,6 +654,7 @@ def pause(other_win=None):
     else: raise StopExecution
     gui.set_window()
     logging.info("Execution resumed")
+    return False
 
 
 def close_limbus(error=None):
@@ -1400,7 +1412,8 @@ class LocatePreset:
                     raise AssertionError("Verification reqires action to verify")
                 params["wait"] = False
             for i in range(retries + 1):
-                if p.LIMBUS_NAME not in (win := gui.getActiveWindowTitle()): pause(win)
+                if p.LIMBUS_NAME not in (win := gui.getActiveWindowTitle()) and pause(win):
+                    raise Interrupted("Limbus was opened again")
                 if isinstance(ver, str):
                     condition = lambda: not self.button(ver, wait=False, click=False, error=False)
                 else:
@@ -1488,7 +1501,8 @@ def loading_halt():
 
 def connection():
     """Wait out the "connecting" mark: up to half a second for it, or for a
-    loading screen, to come up, then until it has gone."""
+    loading screen, to come up, then until it has gone. An error window in
+    its place gets Retry."""
     wait_while_condition(
         condition=lambda: not (now.button("connecting") or now.button("loading")),
         timer=0.5,
@@ -1496,7 +1510,10 @@ def connection():
     )
     wait_while_condition(
         condition=lambda: now.button("connecting"),
+        timer=60
     )
+    from . import reopen
+    reopen.get_past()
 
 
 class BaseAction:

@@ -140,6 +140,10 @@ def main() -> int:
         if p not in sys.path:
             sys.path.insert(0, p)
 
+    from gui_v2 import elevate
+    if elevate.takes_over():
+        return 0
+
     # Log into the writable data dir (%LOCALAPPDATA%\WorkerBee when frozen) so
     # game.log/game.csv - and the run statistics derived from them - survive the
     # self-updater's robocopy /MIR instead of being wiped with the old install.

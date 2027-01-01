@@ -701,7 +701,13 @@ class MainWindow(QMainWindow):
         self._splash.set_status("Ready")
         self._morph_to_main()
         from PySide6.QtCore import QTimer
-        QTimer.singleShot(2500, self._startup_lghub_check)
+        QTimer.singleShot(700, self._startup_admin_check)
+
+    def _startup_admin_check(self):
+        from PySide6.QtCore import QTimer
+        from . import elevate
+        elevate.warn(self)
+        QTimer.singleShot(1800, self._startup_lghub_check)
 
     def _startup_lghub_check(self):
         """G Hub open but refusing the bridge: say so now, with the steps,

@@ -1,5 +1,6 @@
 from .utils.utils import *
 from .battle import fight
+from .utils import reopen
 
 def is_full(shift):
     # Green-pixel count in the convertible-enkephalin bar (bottom-left).
@@ -627,14 +628,25 @@ def team_setup(teams, index):
         p.SELECTED = [list(SINNERS.keys())[i] for i in list(teams[team_idx[index]]["sinners"])]
 
 
+def _connected():
+    """Past the game's error window, or back in from its title screen."""
+    if now.button("ServerError"):
+        if not reopen.server_error():
+            raise RuntimeError("The game lost its connection.")
+    elif reopen.lost():
+        reopen.bring_back()
+
+
 def grind_lux(count_exp, count_thd, teams):
     team_setup(teams, index=0)
 
     while count_exp:
         try:
+            _connected()
             clear_lobby()
             if not now.button("winrate") and not now.button("Exp"): start_lux()
-            if p.LIMBUS_NAME not in (win := gui.getActiveWindowTitle()): pause(win)
+            if p.LIMBUS_NAME not in (win := gui.getActiveWindowTitle()) and pause(win):
+                continue
             time.sleep(0.5)
 
             # EnterDoor buttons mean we're on the stage-pick screen; if absent
@@ -661,15 +673,19 @@ def grind_lux(count_exp, count_thd, teams):
                 if not p.RESTART:
                     raise RuntimeError("Luxcavation failed!")
                 gui.press("enter")
+        except Interrupted as e:
+            logging.warning("Luxcavation: %s.", e)
         except gui.PauseException as e:
             pause(e.window)
 
     team_setup(teams, index=1)
     while count_thd:
         try:
+            _connected()
             clear_lobby()
             if not now.button("winrate") and not now.button("Exp"): start_lux()
-            if p.LIMBUS_NAME not in (win := gui.getActiveWindowTitle()): pause(win)
+            if p.LIMBUS_NAME not in (win := gui.getActiveWindowTitle()) and pause(win):
+                continue
 
             if now.button("Exp") and not now.button("EnterSmall", "thd!"):
                 if p.NETZACH: check_enkephalin(shift=227)
@@ -707,6 +723,8 @@ def grind_lux(count_exp, count_thd, teams):
                 if not p.RESTART:
                     raise RuntimeError("Luxcavation failed!")
                 gui.press("enter")
+        except Interrupted as e:
+            logging.warning("Luxcavation: %s.", e)
         except gui.PauseException as e:
             pause(e.window)
 
@@ -714,7 +732,12 @@ def grind_lux(count_exp, count_thd, teams):
     clear_lobby()
     time.sleep(1)
     gui.press("esc")
-    if p.BONUS: collect_dailies()
+    if p.BONUS:
+        try:
+            collect_dailies()
+        except Interrupted as e:
+            logging.warning("Luxcavation: %s.", e)
+            _connected()
     logging.info("Done with Luxcavation!")
 
 

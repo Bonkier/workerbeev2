@@ -1026,6 +1026,59 @@ class SettingRow(QWidget):
         outer.addLayout(title_row)
 
 
+class Squares(QWidget):
+    """A small number picked with squares: a click fills them up to that one,
+    a click on the last filled one takes it back."""
+    valueChanged = Signal(int)
+    _SIDE, _GAP = 18, 6
+
+    def __init__(self, most: int, value: int = 0, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._most, self._value = most, value
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFixedSize(self.sizeHint())
+
+    def sizeHint(self) -> QSize:
+        return QSize(self._most * (self._SIDE + self._GAP) - self._GAP, self._SIDE)
+
+    def minimumSizeHint(self) -> QSize:
+        return self.sizeHint()
+
+    def value(self) -> int:
+        return self._value
+
+    def setValue(self, value: int):
+        value = max(0, min(self._most, int(value)))
+        if value != self._value:
+            self._value = value
+            self.update()
+            self.valueChanged.emit(value)
+
+    def mousePressEvent(self, event):
+        if event.button() != Qt.MouseButton.LeftButton:
+            return super().mousePressEvent(event)
+        n = min(self._most, int(event.position().x()) // (self._SIDE + self._GAP) + 1)
+        self.setValue(n - 1 if n == self._value else n)
+
+    def keyPressEvent(self, event):
+        step = {Qt.Key.Key_Left: -1, Qt.Key.Key_Right: 1}.get(event.key())
+        if step is None:
+            return super().keyPressEvent(event)
+        self.setValue(self._value + step)
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        for n in range(self._most):
+            x = n * (self._SIDE + self._GAP)
+            on = n < self._value
+            p.fillRect(x, 0, self._SIDE, self._SIDE,
+                       QColor(Colors.ACCENT if on else Colors.TEXT_TERTIARY))
+            if not on:
+                p.fillRect(x + 2, 2, self._SIDE - 4, self._SIDE - 4, QColor(Colors.BG_BASE))
+        p.end()
+
+
 class Toggle(QAbstractButton):
     """Sliding switch: painted track + animated thumb."""
 

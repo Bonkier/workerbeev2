@@ -15,7 +15,7 @@ def lost(game, monkeypatch):                               # noqa: F811
         g = game(at, bank=False, **kw)
         monkeypatch.setattr(p, "CLAIM_ON_DEFEAT", claim)
         monkeypatch.setattr(B, "handle_bonus",
-                            lambda use=None: g.moves.setdefault("bonus", []).append(use))
+                            lambda count=None: g.moves.setdefault("bonus", []).append(count))
         return g
     return make
 
@@ -26,7 +26,7 @@ def test_a_lost_run_is_claimed_without_the_weekly_bonuses(lost, at, caplog):
     with caplog.at_level("WARNING"):
         B.dungeon_fail()
     assert g.at == "lobby" and g.claimed == 1
-    assert g.moves["bonus"] == [False] and "pictures" not in g.moves
+    assert g.moves["bonus"] == [0] and "pictures" not in g.moves
     assert "ClaimInvert" in g.clicks and not {"GiveUp", "ToWindow"} & set(g.clicks)
     assert not caplog.records
 
@@ -60,14 +60,13 @@ def test_a_lost_run_there_are_no_modules_for_keeps_its_reward(lost, monkeypatch)
 def test_the_bonuses_can_be_kept_whatever_the_setting(monkeypatch):
     from tests.test_weekly_bonus import _Screen
     import types
-    monkeypatch.setattr(p, "BONUS", True)
-    monkeypatch.setattr(p, "BONUS_ONE", False)
+    monkeypatch.setattr(p, "BONUS", 3)
     monkeypatch.setattr(B, "wait_while_condition", lambda cond, *a, **k: not cond())
     monkeypatch.setattr(B, "win_moveTo", lambda *a, **k: None)
     monkeypatch.setattr(B.time, "sleep", lambda s: None)
     scr = _Screen(["on", "on", "on"])
     monkeypatch.setattr(B, "now_rgb", types.SimpleNamespace(button=scr.button))
-    B.handle_bonus(False)
+    B.handle_bonus(0)
     assert scr.states == ["off", "off", "off"] and scr.clicks == ["bonus"]
 
 

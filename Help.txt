@@ -26,6 +26,10 @@ run.
 - Monitor: pick the screen the game is on, under Settings > Display.
 - Start: set up a run on the Mirror Dungeon page and press start. Ctrl+Q does
   the same from anywhere. F9 pauses the run, and F2 stops it.
+- Administrator: WorkerBee asks for it at every start. Without it, Auto open LC
+  doesn't work, and the debug tool only partly.
+- Auto open LC: if a server error ends the game, Limbus gets opened again and
+  the run goes on. Only for the PC game. It's under Settings > Advanced.
 - Can't find something? Press Ctrl+K and type what to look for.
 - Something wrong? Run the debug tool under Settings > Debug. It looks for the
   problem and fixes what it can.
@@ -74,6 +78,8 @@ There are two ways to set up a run. Switch between them at the top.
   one. Only want to play three floors? Turn it on for floor 4.
 - Claim rewards on defeat: claims the rewards of lost runs too. That costs
   modules like always, but the weekly bonuses are saved for finished runs.
+- Bonuses: how many of the three weekly bonuses each finished run claims. If
+  fewer are left this week, it claims those.
 - Card after floor 5: only for runs that are Hard on every floor. With the
   game's Parallel Superposition Mode, they go on past floor 5 for one more
   reward card, starlight if there is any, and then give floor 6 up. The run

@@ -430,16 +430,10 @@
 "Run",
 [
 [
-"bonus",
-"Claim bonus",
-true,
-"Uses the weekly bonuses on finished runs."
-],
-[
-"bonus_one",
-"One weekly bonus per run",
-false,
-"Uses one weekly bonus per run, instead of all of them at once."
+"bonuses",
+"How many bonuses to claim each run",
+1,
+"How many of the weekly bonuses each finished run claims. If fewer are left this week, it claims those.\nClick the last filled square again to claim one less."
 ],
 [
 "enkephalin",

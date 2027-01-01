@@ -1113,6 +1113,8 @@ def conf_gift() -> bool:
         if not Action("purchase", ver="connecting").execute(click(wait=3)):
             return False
         connection()
+    except Interrupted:
+        raise
     except RuntimeError:
         pass
     _close_gift_window()
@@ -2275,7 +2277,7 @@ def _fuel_pool(loose=()):
             time.sleep(0.5)
         try:
             coords, coords_agg, have = get_inventory()
-        except (gui.PauseException, StopExecution):
+        except (gui.PauseException, StopExecution, Interrupted):
             raise
         except Exception as exc:
             logging.warning("Market: the owned shelf did not read: %s", exc)
@@ -2404,7 +2406,7 @@ def _craft_recipe(name, owned):
     p.RUN_SPENT.update(parts)
     try:
         perform_clicks([owned[part] for part in parts])
-    except (gui.PauseException, StopExecution):
+    except (gui.PauseException, StopExecution, Interrupted):
         raise
     except Exception as exc:
         logging.warning("Market: the recipe errored: %s", exc)
@@ -2744,7 +2746,7 @@ def _plan_sale(plan, gifts, tiers=(2, 1, 3, 4), limit=None) -> bool:
             if tuple(tiers) == (2, 1, 3, 4) and limit is None:
                 return bool(sell(gifts))
             return bool(sell(gifts, tiers=tiers, limit=limit))
-    except (gui.PauseException, StopExecution):
+    except (gui.PauseException, StopExecution, Interrupted):
         raise
     except Exception as exc:
         logging.warning("HOLLOW: the sell pass errored: %s", exc)
@@ -2998,7 +3000,7 @@ def _hollow_first_uptie():
     logging.info("HOLLOW: floor 1 shop, %s first (%d levels).", name, levels)
     try:
         _enhance_catalog([(name, levels)], sure=True)
-    except (gui.PauseException, StopExecution):
+    except (gui.PauseException, StopExecution, Interrupted):
         raise
     except Exception as exc:
         logging.warning("HOLLOW: the %s uptie errored: %s", name, exc)
@@ -3204,7 +3206,7 @@ def _take_turn(action, actions, later):
     """One action of the visit; an error in it leaves the others standing."""
     try:
         _TURNS[action](actions, later)
-    except (gui.PauseException, StopExecution):
+    except (gui.PauseException, StopExecution, Interrupted):
         raise
     except Exception as exc:
         logging.warning("Market: %s errored: %s", action, exc)

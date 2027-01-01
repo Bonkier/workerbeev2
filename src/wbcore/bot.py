@@ -15,7 +15,7 @@ from .lux import grind_lux, check_enkephalin
 from .teams import TEAMS, HARD
 from . import starter_gifts
 from .utils import params as p
-from .utils import doctor, envcheck
+from .utils import doctor, envcheck, reopen
 from .utils import telemetry as tele
 
 
@@ -688,6 +688,10 @@ def dungeon_start() -> bool:
     missed = ""
     while True:
         try:
+            if now.button("ServerError"):
+                if not reopen.server_error():
+                    return False
+                continue
             if close_guide():
                 continue
             if now_click.button("resume"):
@@ -822,10 +826,10 @@ def _set_bonus(key, want) -> bool:
     return False
 
 
-def handle_bonus(use=None):
-    """The toggles as the Behaviour settings want them, or all off with
-    `use` False."""
-    use = p.BONUS if use is None else use
+def handle_bonus(count=None):
+    """The first `count` toggles on and the others off, p.BONUS of them when
+    nothing is said. With fewer charges left this week, those."""
+    count = p.BONUS if count is None else count
     time.sleep(0.5)
     wait_while_condition(lambda: _bonus_state("bonus") is None, interval=0.2,
                          timer=2)
@@ -834,7 +838,7 @@ def handle_bonus(use=None):
     if states[0] is None:
         logging.warning("Weekly bonus toggles not readable; claiming as is.")
         return
-    if not use:
+    if not count:
         if states[0] == "on":
             _set_bonus("bonus", "off")
     else:
@@ -845,13 +849,12 @@ def handle_bonus(use=None):
         if all(s != "on" for s in states) and not _set_bonus("bonus", "on"):
             logging.info("Weekly bonuses: used up for the week.")
             return
-        if p.BONUS_ONE:
-            _set_bonus("bonus", "on")
-            _set_bonus("bonus2", "off")
+        for key in _BONUS_TOGGLES[:count]:
+            if not _set_bonus(key, "on"):
+                break
         else:
-            for key in _BONUS_TOGGLES:
-                if not _set_bonus(key, "on"):
-                    break
+            for key in _BONUS_TOGGLES[count:count + 1]:
+                _set_bonus(key, "off")
     logging.info("Weekly bonuses: %s.", ", ".join(
         _bonus_state(key) or "?" for key in _BONUS_TOGGLES))
 
@@ -996,6 +999,10 @@ def _walk_end(chain, locations):
     failed = 0
     while True:
         try:
+            if now.button("ServerError"):
+                if not reopen.server_error():
+                    break
+                continue
             key = next((k for k in locations if now.button(k)), None)
             if key in (None, "Confirm.0"):
                 # A message over the lobby reads like the claim's own.
@@ -1064,7 +1071,7 @@ LOST = [
     Action("defeat", click=(1693, 841)),
     lambda: win_moveTo(1710, 982),
     Action("Claim", ver="ClaimInvert"),
-    lambda: handle_bonus(False),
+    lambda: handle_bonus(0),
     Action("ClaimInvert"),
     Action("ConfirmInvert", ver="Confirm.0"),
     collect_rewards,
@@ -1130,13 +1137,15 @@ def dungeon_fail():
 
 
 def _play() -> bool:
-    """main_loop(), entered again when the focus was lost at a step that has
-    no pause of its own: an open run goes on from where it is."""
+    """main_loop(), entered again when the focus or the connection was lost at
+    a step that has no pause of its own: an open run goes on from where it is."""
     while True:
         try:
             return main_loop()
         except gui.PauseException as e:
             pause(e.window)
+        except Interrupted as e:
+            logging.warning("main_loop: %s (floor %d).", e, p.LVL)
 
 
 def main_loop():
@@ -1157,16 +1166,7 @@ def main_loop():
         wait_while_condition(lambda: now.button("connecting"), timer=60)
 
         if now.button("ServerError"):
-            for _ in range(3):
-                time.sleep(6)
-                win_click(1100, 700)
-                time.sleep(1)
-                if not now.button("ServerError"): break
-
-            time.sleep(10)
-            if now_click.button("ServerError"):
-                logging.error('Server error happened')
-                doctor.raise_once("server", dump=False)
+            reopen.server_error()
 
         if now.button("EventEffect"):
             win_click(773, 521)
@@ -1215,7 +1215,12 @@ def main_loop():
             logging.debug(
                 "main_loop tick: floor=%d, ck=%s, error=%d, last_phase=%s",
                 p.LVL, ck, error, phase)
+        except Interrupted as e:
+            logging.warning("main_loop: %s (floor %d).", e, p.LVL)
+            continue
         except RuntimeError:
+            if now.button("ServerError"):
+                continue
             logging.warning(
                 "main_loop tick: RuntimeError during phase=%s (floor %d, "
                 "error=%d). Calling handle_fuckup.",
@@ -1257,6 +1262,10 @@ def main_loop():
                         return True
                 
                 if last_error != 0:
+                    if time.time() - last_error > 3 and reopen.lost():
+                        reopen.bring_back()
+                        last_error = 0
+                        continue
                     if time.time() - last_error > 30:
                         # Stuck >30s, no phase claimed the screen. Log which
                         # known markers are visible so the cause is traceable.
@@ -1387,8 +1396,7 @@ def execute_me(count, count_exp, count_thd, teams, settings, hard, app, warning)
     p.STUCK_FORFEIT = False
     p.FORFEIT_FLOORS = {int(f) for f in (settings.get('forfeit_floors') or ())}
 
-    p.BONUS = settings['bonus']
-    p.BONUS_ONE = bool(settings.get('bonus_one', False))
+    p.BONUS = int(settings['bonus'])
     p.BANK_LAST = bool(settings.get('bank_last', False))
     p.BANK_RUN = p.NO_MODULES = False
     p.LAST_CARD = bool(settings.get('last_card', False))

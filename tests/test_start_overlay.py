@@ -49,7 +49,7 @@ def test_saikai_summary_reads_like_the_run_that_will_happen():
     assert rows["Pack search"] == "One pack per floor, 3 refreshes"
     # A pack set on two floors is one pack, not two.
     assert rows["Packs"] == "1 picked, 2 avoided"
-    assert rows["Switched on"] == "Claim bonus, Restart on failure"
+    assert rows["Switched on"] == "3 bonuses per run, Restart on failure"
     assert rows["Mouse"] == "110% speed, Safe profile"
 
 
@@ -65,7 +65,7 @@ def test_standard_run_summary():
     md = {
         "custom_run": False, "custom_strategy": SAIKAI_LABEL,   # ignored
         "difficulty": "Hard", "run_count": 3, "retry_count": 2,
-        "pack_refreshes": 1, "gift_search": [],
+        "pack_refreshes": 1, "gift_search": [], "bonuses": 0,
         "teams": [{"name": "Burn", "affinities": ["Burn", "Wrath"]},
                   {"name": "Poise", "affinities": ["Poise"]}],
         "behaviour": {"pack_search": False},

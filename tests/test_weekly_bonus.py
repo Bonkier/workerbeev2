@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The weekly bonus toggles on the reward screen: every charge, one charge
-per run, or none, read from the three ON/OFF toggles."""
+"""The weekly bonuses: how many a run claims, set on the reward screen's three
+ON/OFF toggles, and how the number gets from the pages to the bot."""
 import types
 
 import cv2
@@ -57,8 +57,7 @@ def screen(monkeypatch):
 
 
 def test_every_charge_is_switched_back_on(screen, monkeypatch):
-    monkeypatch.setattr(p, "BONUS", True)
-    monkeypatch.setattr(p, "BONUS_ONE", False)
+    monkeypatch.setattr(p, "BONUS", 3)
     scr = screen(["on", "off", "off"])              # last run took one
     B.handle_bonus()
     assert scr.states == ["on", "on", "on"] and scr.clicks == ["bonus2", "bonus3"]
@@ -75,8 +74,7 @@ def test_every_charge_is_switched_back_on(screen, monkeypatch):
 
 
 def test_one_charge_per_run(screen, monkeypatch):
-    monkeypatch.setattr(p, "BONUS", True)
-    monkeypatch.setattr(p, "BONUS_ONE", True)
+    monkeypatch.setattr(p, "BONUS", 1)
     scr = screen(["on", "on", "on"])
     B.handle_bonus()
     assert scr.states == ["on", "off", "off"] and scr.clicks == ["bonus2"]
@@ -88,21 +86,38 @@ def test_one_charge_per_run(screen, monkeypatch):
     assert scr.states == ["on", "off", "off"] and scr.clicks == []
 
 
+def test_two_take_the_last_one_when_only_one_is_left(screen, monkeypatch, caplog):
+    monkeypatch.setattr(p, "BONUS", 2)
+    scr = screen(["on", "on", "on"])
+    B.handle_bonus()
+    assert scr.states == ["on", "on", "off"] and scr.clicks == ["bonus3"]
+    for greyed in (True, False):                    # the next run of that week
+        scr = screen(["on", "off", "off"], available=1, greyed=greyed)
+        B.handle_bonus()
+        assert scr.states == ["on", "off", "off"]
+    scr = screen(["off", "off", "off"], available=0)        # and the one after it
+    with caplog.at_level("INFO"):
+        B.handle_bonus()
+    assert scr.clicks == [] and "none left" in caplog.text
+    scr = screen(["on", "off", "off"])              # a new week, last run's choice kept
+    B.handle_bonus()
+    assert scr.states == ["on", "on", "off"] and scr.clicks == ["bonus2"]
+
+
 def test_no_bonus_switches_the_first_off(screen, monkeypatch):
-    monkeypatch.setattr(p, "BONUS", False)
+    monkeypatch.setattr(p, "BONUS", 0)
     scr = screen(["on", "on", "on"])
     B.handle_bonus()
     assert scr.states == ["off", "off", "off"] and scr.clicks == ["bonus"]
 
 
-@pytest.mark.parametrize("one", [False, True])
-@pytest.mark.parametrize("use", [None, False])
-def test_nothing_is_clicked_once_none_is_left(screen, monkeypatch, caplog, one, use):
-    monkeypatch.setattr(p, "BONUS", True)
-    monkeypatch.setattr(p, "BONUS_ONE", one)
+@pytest.mark.parametrize("wanted", [1, 2, 3])
+@pytest.mark.parametrize("count", [None, 0])
+def test_nothing_is_clicked_once_none_is_left(screen, monkeypatch, caplog, wanted, count):
+    monkeypatch.setattr(p, "BONUS", wanted)
     scr = screen(["off", "off", "off"], available=0)
     with caplog.at_level("INFO"):
-        B.handle_bonus(use)
+        B.handle_bonus(count)
     assert scr.clicks == [] and "none left" in caplog.text
 
 
@@ -128,8 +143,7 @@ def test_a_spent_toggle_is_told_from_one_switched_off(monkeypatch, light, scale)
 
 
 def test_three_off_is_the_week_used_up_only_when_a_charge_will_not_take(screen, monkeypatch, caplog):
-    monkeypatch.setattr(p, "BONUS", True)
-    monkeypatch.setattr(p, "BONUS_ONE", False)
+    monkeypatch.setattr(p, "BONUS", 3)
     scr = screen(["off", "off", "off"], available=0, greyed=False)    # nothing takes
     with caplog.at_level("INFO"):
         B.handle_bonus()
@@ -140,28 +154,32 @@ def test_three_off_is_the_week_used_up_only_when_a_charge_will_not_take(screen, 
     scr = screen(["off", "off", "off"])                   # last run claimed none
     B.handle_bonus()
     assert scr.states == ["on", "on", "on"]
-    monkeypatch.setattr(p, "BONUS_ONE", True)
+    monkeypatch.setattr(p, "BONUS", 1)
     scr = screen(["off", "off", "off"])
     B.handle_bonus()
     assert scr.states == ["on", "off", "off"]
-    monkeypatch.setattr(p, "BONUS", False)
+    monkeypatch.setattr(p, "BONUS", 0)
     scr = screen(["off", "off", "off"])
     B.handle_bonus()
     assert scr.clicks == []
 
 
-def test_the_summary_hides_one_per_run_without_claim_bonus():
-    from gui_v2 import run_summary as RS
-
-    def switched_on(behaviour):
-        rows = dict(sum((rows for _cap, rows in RS.md_summary({"behaviour": behaviour})), []))
-        return rows["Switched on"]
-    assert "One weekly bonus per run" in switched_on({"bonus": True, "bonus_one": True})
-    assert "One weekly bonus per run" not in switched_on({"bonus": False, "bonus_one": True})
+@pytest.mark.parametrize("md, count", [
+    ({}, 1), ({"bonuses": 2}, 2), ({"bonuses": 0}, 0), ({"bonuses": 9}, 3), ({"bonuses": "x"}, 1),
+    ({"behaviour": {"bonus": False, "bonus_one": True}}, 0),       # the two switches of before
+    ({"behaviour": {"bonus": True, "bonus_one": True}}, 1),
+    ({"behaviour": {"bonus": True}}, 3),
+    ({"bonuses": 2, "behaviour": {"bonus": True}}, 2)])
+def test_the_count_reaches_the_bot_and_the_summary(md, count):
+    from gui_v2 import run_config as RC, run_summary as RS
+    assert RC.bonus_count(md) == count and RC.build_settings(md)["bonus"] == count
+    rows = dict(sum((rows for _cap, rows in RS.md_summary(md)), []))
+    said = [x for x in rows["Switched on"].split(", ") if "bonus" in x]
+    assert said == [[], ["1 bonus per run"], ["2 bonuses per run"], ["3 bonuses per run"]][count]
 
 
 def test_unreadable_toggles_claim_as_they_are(screen, monkeypatch, caplog):
-    monkeypatch.setattr(p, "BONUS", False)
+    monkeypatch.setattr(p, "BONUS", 0)
     scr = screen(["on", "on", "on"])
     monkeypatch.setattr(B, "now_rgb", types.SimpleNamespace(button=lambda *a, **k: False))
     with caplog.at_level("WARNING"):
@@ -169,10 +187,21 @@ def test_unreadable_toggles_claim_as_they_are(screen, monkeypatch, caplog):
     assert scr.clicks == [] and "not readable" in caplog.text
 
 
-def test_the_option_reaches_the_bot_and_the_summary():
-    from gui_v2 import run_config as RC, run_summary as RS
-    md = {"behaviour": {"bonus": True, "bonus_one": True}}
-    settings = RC.build_settings(md)
-    assert settings["bonus"] is True and settings["bonus_one"] is True
-    assert RC.build_settings({"behaviour": {}})["bonus_one"] is False
-    assert RS.BEHAVIOUR_LABELS["bonus_one"] == "One weekly bonus per run"
+def test_the_squares_fill_up_and_give_back():
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+    from gui_v2.widgets import Squares
+    _app = QApplication.instance() or QApplication([])
+    squares, said = Squares(3, 1), []
+    squares.valueChanged.connect(said.append)
+
+    def click(n):
+        at = QPointF((n - 1) * 24 + 9, 9)
+        squares.mousePressEvent(QMouseEvent(
+            QEvent.Type.MouseButtonPress, at, at, Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+        return squares.value()
+    assert [click(n) for n in (3, 3, 1, 1, 2)] == [3, 2, 1, 0, 2] and said == [3, 2, 1, 0, 2]
+    squares.setValue(7)
+    assert squares.value() == 3
