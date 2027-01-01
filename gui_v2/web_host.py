@@ -18,8 +18,8 @@ from PySide6.QtGui import QFontDatabase, QGuiApplication
 from PySide6.QtWidgets import QWidget
 
 from . import (
-    file_windows, pixel_look, presets, seasonal, stats, themes, web_data,
-    web_state,
+    file_windows, lang, pixel_look, presets, seasonal, stats, themes,
+    web_data, web_state,
 )
 from .settings import (layout, load_section, load_settings, save_section,
                        save_settings, set_layout)
@@ -301,9 +301,17 @@ class Pages(QWidget):
         if "legacy" in value and value["legacy"] != (ui.get("skin") == "legacy"):
             save_section("ui", {**ui, "skin": "legacy" if value["legacy"] else "voxel"})
         if set_layout(value):
+            self._speak()
             self.laid_out.emit()
         self._sent = {**value}
         self._tell_set()
+
+    def _speak(self):
+        """Another language, for the page and the windows beside it."""
+        if lang.code() != lang.chosen():
+            lang.speak()
+            pixel_look.look(fresh=True)
+            self.push(lang=lang.sheet())
 
     def _dress(self):
         """The windows beside the page take on its colours and letters."""
@@ -340,6 +348,7 @@ class Pages(QWidget):
                  for i, s in enumerate(QGuiApplication.screens())]}
         if fonts:
             d["fonts"] = list(QFontDatabase.families())
+            more["lang"] = lang.sheet()
         d["schema"]["live"] = web_data.schema_live(self._schema.live())
         self.push(
             part={"mirror": self._shown, "set": self._sent,
@@ -573,6 +582,7 @@ class Pages(QWidget):
         if seasonal.season():
             seasonal.set_enabled(True)
         self._reload_after_config()
+        self._speak()
         self.laid_out.emit()
 
     # --- running

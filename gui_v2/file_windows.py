@@ -9,6 +9,8 @@ import re
 from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import QFileDialog
 
+from .lang import tr
+
 _last = ""
 
 
@@ -30,10 +32,10 @@ def save_as(parent, title: str, name: str, kinds: str) -> str:
     """Where the file goes, or "" when the window was closed."""
     name = re.sub(r'[\\/:*?"<>|]', "_", name)
     return _kept(QFileDialog.getSaveFileName(
-        parent, title, f"{_folder()}/{name}", kinds)[0])
+        parent, tr(title), f"{_folder()}/{name}", kinds)[0])
 
 
 def pick(parent, title: str, kinds: str) -> str:
     """The file to open, or "" when the window was closed."""
     return _kept(QFileDialog.getOpenFileName(
-        parent, title, _folder(), kinds)[0])
+        parent, tr(title), _folder(), kinds)[0])

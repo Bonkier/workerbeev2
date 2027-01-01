@@ -25,6 +25,14 @@ NEW_PACKS = {
 }
 
 
+@pytest.mark.parametrize("key", ["TheWedgeDawnbreak", "TwiningThreads", "MnesticExperience"])
+def test_the_packs_of_floor_5_can_be_searched_for(key):
+    from wbcore.pack_search_catalog import PACK_SEARCH_KEYS
+    name = next(n for n, k in PACK_SEARCH_KEYS.items() if k == key)
+    assert humanize_pack(key) == name and key in FLOORS[5] and key in HARD_FLOORS[5]
+    assert cv2.imread(PTH["ps_" + name]).shape == (296, 157, 3)
+
+
 def test_the_menu_entries_are_looked_for_where_they_moved_to():
     assert REG["MD"] == (539, 266, 247, 126)
     assert REG["Lux"] == (543, 123, 240, 124)

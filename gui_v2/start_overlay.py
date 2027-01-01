@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from . import pixel_look as px
 from . import seasonal
+from .lang import tr
 from .theme import Colors, Sizing
 from .widgets import GhostButton, PrimaryButton
 
@@ -133,22 +134,22 @@ class StartSheet:
         lk, ops, y = self._look, self._head, 0
         room = self.inner - 128 - 24
         if not self._window:
-            ops.append((0, 0, "Starting in", lk.font(20), "m", 24, None))
+            ops.append((0, 0, tr("Starting in"), lk.font(20), "m", 24, None))
             y = 24
         title = str(self.summary.get("title") or "")
-        for line in px.wrap(title, lk.font(50, True), room):
+        for line in px.wrap(tr(title), lk.font(50, True), room):
             ops.append((0, y, line, lk.font(50, True), "w", 52,
                         px.season_marks(line, lk)))
             y += 52
         subtitle = str(self.summary.get("subtitle") or "")
         if subtitle:
-            for line in px.wrap(subtitle, lk.font(30, True), room):
+            for line in px.wrap(tr(subtitle), lk.font(30, True), room):
                 ops.append((0, y, line, lk.font(30, True), "w", 36, None))
                 y += 36
             y += 8 if self._window else 6
         elif self._window:
             y += 6
-        for line in px.wrap(self._hint, lk.font(20), room):
+        for line in px.wrap(tr(self._hint), lk.font(20), room):
             ops.append((0, y, line, lk.font(20), "w", 24, None))
             y += 24
         self.head_height = max(self.HEAD, y) + (12 if self._window else 8)
@@ -175,7 +176,7 @@ class StartSheet:
         for i, (caption, rows) in enumerate(self.sections):
             c = int(i >= half)
             x, at = c * right, ends[c]
-            self._text(x, at, _spoken(caption), 28, bold=True)
+            self._text(x, at, tr(_spoken(caption)), 28, bold=True)
             at += 28
             for label, value in rows:
                 at += self._row(x, at, label, value, labels[c], 28)
@@ -203,7 +204,7 @@ class StartSheet:
 
     def _label_width(self, rows, least: int) -> int:
         font = self._look.font(20)
-        return max([least] + [round(px.width(font, _LABELS.get(k, k))) + 12
+        return max([least] + [round(px.width(font, tr(_LABELS.get(k, k)))) + 12
                               for k, _v in rows])
 
     def _text(self, x, y, text, line, tone="w", bold=False):
@@ -222,7 +223,7 @@ class StartSheet:
 
     def _row(self, x, y, label, value, label_w, line) -> int:
         """One row; returns how much it moves the next one down."""
-        self._text(x, y + (line - 24) // 2 - 2, _LABELS.get(label, label), 28,
+        self._text(x, y + (line - 24) // 2 - 2, tr(_LABELS.get(label, label)), 28,
                    "m")
         room = self._col - label_w
         at = x + label_w
@@ -231,7 +232,7 @@ class StartSheet:
         chips = self._chips(label, value)
         if chips:
             return max(line, self._flow(at, y, room, chips, line))
-        lines = px.wrap(value, self._look.font(20), room)
+        lines = px.wrap(tr(value), self._look.font(20), room)
         for i, text in enumerate(lines):
             self._text(at, y + (line - 24) // 2 + 24 * i, text, 24)
         return 24 * len(lines) + line - 24
@@ -271,7 +272,7 @@ class StartSheet:
     def _sinners(self, value: str, named: bool) -> list:
         """Names of sinners as their emblems; text after the last one stays
         text."""
-        m = re.match(r"(.*?)( on .*| \+\d+ more)?$", value)
+        m = re.match(r"(.*?)( on .*| \+\d+)?$", value)
         icons = [self._icon("sinner", n) for n in m.group(1).split(", ")]
         if not all(icons):
             return []
@@ -279,14 +280,14 @@ class StartSheet:
         out = [((icon,), name if named else "")
                for icon, name in zip(icons, names)]
         if m.group(2):
-            out.append(((), m.group(2).strip()))
+            out.append(((), tr(m.group(2).strip())))
         return out
 
     def _packs(self, value: str) -> list:
         """The packs by floor: handed over as [(floor, [keys]), ...], or the
         names of a run that has one for each of its floors."""
         given = self.summary.get("packs")
-        text = [((), value)]
+        text = [((), tr(value))]
         if not given:
             keys = [px.pack_key(n) for n in value.split(", ")]
             if len(keys) != 5 or not all(keys):
@@ -298,7 +299,7 @@ class StartSheet:
                 px.pack_art(k, 28, 52, self._dpr) for k in keys)
                 if not img.isNull())
             if cards:
-                out.append((cards, "F%s" % floor if floor else "All"))
+                out.append((cards, tr("F%s" % floor if floor else "All")))
         return text + out if out else []
 
     def _flow(self, x, y, room, chips, line) -> int:
@@ -306,11 +307,22 @@ class StartSheet:
         need."""
         plain, bold = self._look.font(20), self._look.font(20, True)
         at, down, high = 0, 0, 0
+        # A letter for "floor" wider than the F: closer, not on two lines.
+        row = [round(px.width(bold, words)) + 34 * len(icons)
+               for icons, words in chips if icons and words
+               and icons[0].height() > 24 * self._dpr + 1]
+        lead, gap = 6, 14
+        if row and len(row) == len(chips):
+            lead, gap = next(
+                ((a, b) for a, b in ((6, 14), (6, 6), (4, 5))
+                 if sum(row) + a * len(row) + b * (len(row) - 1) <= room),
+                (6, 14))
         for icons, words in chips:
             cards = bool(icons) and icons[0].height() > 24 * self._dpr + 1
             wide = px.width(bold if cards else plain, words) if words else 0
             step = 34 if cards else 32
-            w = round(wide) + step * len(icons) + (6 if words and icons else 0)
+            w = round(wide) + step * len(icons) + (
+                (lead if cards else 6) if words and icons else 0)
             tall = 60 if cards else max(line, 32) if icons else line
             if at and at + w > room:
                 at, down, high = 0, down + high, 0
@@ -321,7 +333,7 @@ class StartSheet:
             if cards and words:
                 # F1 and its card, the number first.
                 self._text(cx, cy + (tall - 24) // 2, words, 24, bold=True)
-                cx += round(wide) + 6
+                cx += round(wide) + lead
             for icon in icons:
                 if cards:
                     self._picture(cx, cy + 4, 32, 52, icon)
@@ -331,11 +343,11 @@ class StartSheet:
             if words and not cards:
                 self._text(cx if icons else x + at, cy + (tall - 24) // 2,
                            words, 24)
-            at += w + (14 if words else 6)
+            at += w + (gap if words else 6)
         return down + high
 
     def _gift_group(self, group: dict, x: int, y: int):
-        self._text(x, y, _spoken(group.get("caption")), 28, bold=True)
+        self._text(x, y, tr(_spoken(group.get("caption"))), 28, bold=True)
         self._gifts(x, y + 28, self._col, group, 60)
 
     def _gifts(self, x, y, room, group, line) -> int:
@@ -343,7 +355,7 @@ class StartSheet:
         for the many of the market."""
         lk, names = self._look, list(group.get("names") or [])
         if not names:
-            self._text(x, y + (line - 24) // 2, "None", 24)
+            self._text(x, y + (line - 24) // 2, tr("None"), 24)
             return 36 if self._window else line
         if not group.get("named"):
             per = max(1, (room + 4) // 44 if self._window

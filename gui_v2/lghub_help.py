@@ -378,6 +378,7 @@ class FindingsSheet(QWidget):
             col = part.widget().layout()
             col.setContentsMargins(0, 0, 0, 0)
             need = part.body_height(w)
+            part.set_bar(need > most)
             if need > most:                     # clear of the bar
                 col.setContentsMargins(0, 0, 8, 0)
             high = max(high, need)

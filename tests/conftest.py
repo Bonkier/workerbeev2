@@ -48,6 +48,17 @@ def _season_off():
     seasonal.force("off")
 
 
+@pytest.fixture(autouse=True)
+def _english():
+    """Nor with the language of the PC they run on."""
+    from gui_v2 import lang
+    was, lang.device = lang.device, lambda: "en"
+    lang.speak("en")
+    yield was
+    lang.device = was
+    lang.speak("en")
+
+
 def _settings_in(folder, monkeypatch):
     from gui_v2 import settings
     monkeypatch.setattr(settings, "_CONFIG_DIR", str(folder))

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 
 from . import pixel_look as px
 from . import seasonal
+from .lang import tr
 from .spinner import Spinner
 from .theme import Sizing
 from .voxel import PixelWordmark, VoxelLogo
@@ -598,7 +599,7 @@ class _PixelLoading(_LoadingPane):
     def paintEvent(self, _event):
         p, lk = QPainter(self), px.look()
         font, w = lk.font(20), self.width()
-        px.draw_text(p, 0, 0, px.elide(_spoken(self._current_subtitle_raw),
+        px.draw_text(p, 0, 0, px.elide(tr(_spoken(self._current_subtitle_raw)),
                                        font, w), font, lk.colour("m"))
         for i, level in enumerate(self._levels()):
             p.drawImage(60 * i, 68, px.honey(level))
@@ -608,7 +609,7 @@ class _PixelLoading(_LoadingPane):
                      lk.colour("m"))
         # The tail of the status carries the download's count: the middle of
         # a long one goes.
-        px.draw_text(p, 0, 150, px.elide(self._status_raw, font,
+        px.draw_text(p, 0, 150, px.elide(tr(self._status_raw), font,
                                          w - version - 20, middle=True),
                      font, lk.colour("w"))
         p.end()
@@ -663,7 +664,7 @@ class _PixelRow(QPushButton):
             px.block(p, 36, 3, 260, 30, lk.colour("c"), lk.colour("l"),
                      lk.colour("k"), 2, down)
             p.drawImage(0, 0, px.blown_up(px.bee(True, self._flap)))
-        px.draw_text(p, 46, 7 if down else 5, self.text(), lk.font(20),
+        px.draw_text(p, 46, 7 if down else 5, tr(self.text()), lk.font(20),
                      lk.colour("w"))
         p.end()
 
@@ -704,9 +705,9 @@ class _PixelPrompt(QWidget):
 
     def paintEvent(self, _event):
         p, lk = QPainter(self), px.look()
-        px.draw_text(p, 10, 16, "Update available", lk.font(30, True),
+        px.draw_text(p, 10, 16, tr("Update available"), lk.font(30, True),
                      lk.colour("w"), 34)
-        px.draw_text(p, 10, 50, self._meta, lk.font(20), lk.colour("w"))
+        px.draw_text(p, 10, 50, tr(self._meta), lk.font(20), lk.colour("w"))
         p.drawImage(426, 0, px.blown_up(px.bee(True, self._flap), 8))
         p.end()
 

@@ -25,7 +25,7 @@ WEB = os.path.join(ROOT, "gui_v2", "web")
 SRC = os.path.join(WEB, "src")
 ART = os.path.join(ROOT, "ImageAssets")
 # One scope, in this order; events.js starts the page.
-PARTS = ("state", "ui", "fonts", "motion", "pages1", "schema", "pages2",
+PARTS = ("state", "lang", "ui", "fonts", "motion", "pages1", "schema", "pages2",
          "pages3", "overlay", "windows", "sheets", "host", "events")
 FONTS = {"FONTR": "WorkerBeePixel-Regular", "FONTB": "WorkerBeePixel-Bold",
          "ROMR": "WorkerBeeRoman-Regular", "ROMB": "WorkerBeeRoman-Bold",
@@ -219,9 +219,19 @@ def tables() -> dict:
     return D
 
 
+def names(D: dict) -> list:
+    """What stays in English in every language, as src/lang.js has it. The
+    program's own windows read it from a file (gui_v2/lang.py)."""
+    return sorted({*D["packs"].values(), *D["nart"], *D["keywords"], *D["aff"], *(s[0] for s in D["sinners"]),
+                   *(g["n"] for g in D["graces"]), *(p["name"] for p in D["presets"]),
+                   *(p[0] for floor in D["psearch"].values() for p in floor),
+                   *(n for group in D["names"] for n in group[1])} - {"Gift"})
+
+
 def main() -> None:
     D = tables()
     s = sprites()
+    write("../lang/names.json", json.dumps(names(D), ensure_ascii=False, indent=0) + "\n")
     write("index.html", page(D, s))
     write("art.js", "const ART=" + json.dumps(pictures(D, s), separators=(",", ":")) + ";\n")
 

@@ -599,5 +599,7 @@
    "exp": 338,
    "week": 338
   }
- }
+ },
+ "elite_replace": {"screen": "elite_replace", "craft": 850, "before": 816, "places": [850, 1183, 1516]},
+ "elite_reward": {"screen": "elite_reward", "craft": 1303, "before": null}
 }

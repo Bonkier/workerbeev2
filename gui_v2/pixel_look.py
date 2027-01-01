@@ -8,6 +8,7 @@ not touched by any of it. Sprites and letters lie in ImageAssets/pixel."""
 
 import json
 import os
+import re
 
 from PySide6.QtCore import QPointF, QSize, Qt
 from PySide6.QtGui import (
@@ -16,7 +17,8 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QPushButton, QScrollArea, QWidget
 
-from . import seasonal
+from . import lang, seasonal
+from .lang import tr
 
 _ASSETS = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ImageAssets")
@@ -209,10 +211,14 @@ class Look:
         self._colours, self._fonts = {}, {}
         self._choose(str(theme.get("font") or PIXEL),
                      str(theme.get("ownfont") or "").strip())
-        self.key = (accent, ground, text, season, self.name, self._face["family"])
+        self.key = (accent, ground, text, season, self.name, self._face["family"],
+                    lang.code())
 
     def _choose(self, name: str, own: str):
         face = _FACES.get(name)
+        if lang.code() == "vi" and not (face or {}).get("fit") and name != OWN:
+            # It stacks its marks too high for the pixel letters.
+            name, face = "Segoe UI", _FACES["Segoe UI"]
         if name == OWN:
             family = installed(own)
             face = {"family": family, "fit": True} if family else None
@@ -244,6 +250,8 @@ class Look:
                 part = "title" if size < 60 else "count" if size < 70 else "logo"
                 families, px, heavy = list(face[part]), face["sizes"][size], False
             families += [face["family"], PIXEL]
+            if lang.code() in lang.LETTERS:
+                families.append(lang.LETTERS[lang.code()])
             got = _sized(dict.fromkeys(families), px, heavy, self.smooth)
             self._fonts[(size, bold)] = got
         return got
@@ -314,7 +322,7 @@ def draw_text(p: QPainter, x: float, y: float, text: str, font: QFont,
               ) -> float:
     """One line of text whose top is y; returns how far it reaches. `marks`
     are the letters with a colour of their own, by their place."""
-    text = str(text)
+    text = str(text).replace(_NBSP, " ")
     p.setFont(font)
     at = y + baseline(font, line)
     if not marks:
@@ -336,6 +344,17 @@ def season_marks(text: str, lk: Look) -> dict:
 _NBSP = chr(0xA0)
 
 
+# Chinese and Japanese break between any two signs, but no line begins with
+# one of the first of these or ends with one of the others. Korean has spaces.
+_EAST = "\u2e80-\u312f\u3190-\u31ff\u3400-\u9fff\uf900-\ufaff\uff00-\uff65"
+_CLOSES = ("\u3001\u3002\uff0c\uff0e\uff1a\uff1b\uff01\uff1f\uff09\u300d\u300f\u3011\u3015\u300b\u3009"
+           "\u30fc\u30fb\u3005\u3041\u3043\u3045\u3047\u3049\u3063\u3083\u3085\u3087\u30a1\u30a3\u30a5\u30a7\u30a9"
+           "\u30c3\u30e3\u30e5\u30e7\u201d\u2019%.,:;!?)\\]")
+_OPENS = "\uff08\u300c\u300e\u3010\u3014\u300a\u3008\u201c\u2018(\\["
+_BREAKS = re.compile("(?<=[%s])(?<![%s])(?![%s ])|(?<![%s ])(?=[%s])(?![%s])" % (
+    _EAST, _OPENS, _CLOSES, _OPENS, _EAST, _CLOSES))
+
+
 def wrap(text: str, font: QFont, room: float, even: bool = False) -> list:
     """`text` in lines no wider than room. A word that alone is wider (a
     path in a traceback) goes on where the line ends, best behind one of its
@@ -352,10 +371,11 @@ def wrap(text: str, font: QFont, room: float, even: bool = False) -> list:
         for part in str(text).replace("\t", "    ").split("\n"):
             lead = len(part) - len(part.lstrip(" "))
             now = ""
-            for word in part[lead:].split(" "):
+            for word, glue in ((bit, " " if not i else "") for w in part[lead:].split(" ")
+                               for i, bit in enumerate(_BREAKS.split(w) if len(w) > 1 else [w])):
                 word = " " * lead + word if not now and lead else word
                 lead = 0
-                more = now + " " + word if now else word
+                more = now + glue + word if now else word
                 if wide(more) <= limit:
                     now = more
                     continue
@@ -376,8 +396,10 @@ def wrap(text: str, font: QFont, room: float, even: bool = False) -> list:
         return lines
 
     lines = fill(room)
+    widest = max((wide(w) for part in re.split("[ \n\t]+", str(text))
+                  for w in _BREAKS.split(part)), default=0) if len(lines) > 1 else 0
     if even and len(lines) > 1:
-        low = max(room / len(lines), *(wide(w) for w in str(text).split()))
+        low = max(room / len(lines), widest)
         low, high = min(low, room), room
         while high - low > 2:
             mid = (low + high) / 2
@@ -390,8 +412,8 @@ def wrap(text: str, font: QFont, room: float, even: bool = False) -> list:
         # No single word on the last line when there is a way around it.
         for less in range(8, int(room / 4), 8):
             other = fill(room - less)
-            if len(other) > len(lines):
-                break
+            if len(other) > len(lines) or room >= widest > room - less:
+                break                       # nor by tearing one apart
             if " " in other[-1].strip():
                 return other
     return lines
@@ -682,6 +704,10 @@ class Words(QWidget):
     def text(self) -> str:
         return self._text
 
+    def shown(self) -> str:
+        """The text in the language that is set."""
+        return tr(self._text)
+
     def setText(self, text: str):
         if str(text) != self._text:
             self._text = str(text)
@@ -694,10 +720,10 @@ class Words(QWidget):
 
     def lines(self, room: int) -> list:
         if self._single:
-            return [elide(self._text, self._font(), room)]
+            return [elide(self.shown(), self._font(), room)]
         got = self._cut.get(room)
         if got is None:
-            got = self._cut[room] = wrap(self._text, self._font(),
+            got = self._cut[room] = wrap(self.shown(), self._font(),
                                          max(20, room))
         return got
 
@@ -710,11 +736,11 @@ class Words(QWidget):
     def natural(self) -> int:
         """The width of the text on lines of its own."""
         return max(int(width(self._font(), part) + 0.99)
-                   for part in self._text.split("\n"))
+                   for part in self.shown().split("\n"))
 
     def sizeHint(self) -> QSize:
         return QSize(self.natural(), self._line * (
-            1 if self._single else self._text.count("\n") + 1))
+            1 if self._single else self.shown().count("\n") + 1))
 
     def minimumSizeHint(self) -> QSize:
         return QSize(20, self._line)
@@ -729,7 +755,7 @@ class Words(QWidget):
         lk = self._look
         font, colour = self._font(), lk.colour(self._tone)
         title = self._single or self._size > 20
-        marks = season_marks(self._text, lk) if title else None
+        marks = season_marks(self.shown(), lk) if title else None
         first, last = min(self._marked), max(self._marked)
         for i, (at, line) in enumerate(self._placed()):
             shown, y = line.replace(_NBSP, " "), top + i * self._line
@@ -742,13 +768,13 @@ class Words(QWidget):
                           {n: lk.colour("k") for n in range(a, b)})
                 continue
             draw_text(p, left, y, shown, font, colour, self._line,
-                      marks if line == self._text else None)
+                      marks if line == self.shown() else None)
 
     # --- marking a part of it
     def _placed(self) -> list:
         """(where it starts in the text, the line) for every line."""
         out, at = [], 0
-        text = self._text.replace("\t", "    ")
+        text = self.shown().replace("\t", "    ")
         for line in self.lines(self.width()):
             found = text.find(line, at)
             at = found if found >= 0 else at
@@ -758,7 +784,7 @@ class Words(QWidget):
 
     def selected(self) -> str:
         first, last = min(self._marked), max(self._marked)
-        return self._text.replace("\t", "    ")[first:last].replace(
+        return self.shown().replace("\t", "    ")[first:last].replace(
             _NBSP, " ")
 
     def _at(self, point) -> int:
@@ -789,7 +815,7 @@ class Words(QWidget):
         if not self._pick:
             super().mouseDoubleClickEvent(event)
             return
-        text = self._text.replace("\t", "    ")
+        text = self.shown().replace("\t", "    ")
         a = b = self._at(event.position())
         while a > 0 and not text[a - 1].isspace():
             a -= 1
@@ -805,7 +831,7 @@ class Words(QWidget):
 
     def keyPressEvent(self, event):
         if self._pick and event.matches(QKeySequence.StandardKey.SelectAll):
-            self._marked = (0, len(self._text.replace("\t", "    ")))
+            self._marked = (0, len(self.shown().replace("\t", "    ")))
             self.update()
         elif (self._pick and event.matches(QKeySequence.StandardKey.Copy)
                 and self.selected()):
@@ -878,7 +904,7 @@ class Button(QPushButton):
 
     def sizeHint(self) -> QSize:
         wide = [self.text()] + ([self._held] if self._held else [])
-        return QSize(max(int(width(self._look.font(20, True), t) + 0.99)
+        return QSize(max(int(width(self._look.font(20, True), tr(t)) + 0.99)
                          for t in wide) + 24, 34 if self._main else 32)
 
     def hold(self, other: str):
@@ -908,9 +934,9 @@ class Button(QPushButton):
             frame, lower, face, foot = "m", "m", None, 2
         block(p, 0, 0, w, h, lk.colour(frame), lk.colour(lower),
               face and lk.colour(face), foot, down)
-        font = lk.font(20, True)
-        x = (w - round(width(font, self.text()))) // 2
-        draw_text(p, x, 6 if down else 4, self.text(), font, lk.colour(ink))
+        font, text = lk.font(20, True), tr(self.text())
+        x = (w - round(width(font, text))) // 2
+        draw_text(p, x, 6 if down else 4, text, font, lk.colour(ink))
         p.end()
 
 
@@ -974,6 +1000,13 @@ class Scroll(QScrollArea):
     def set_body(self, body: QWidget):
         self.setWidget(body)
         body.setAutoFillBackground(False)       # setWidget switches it on
+
+    def set_bar(self, wanted: bool):
+        """No bar where all of it fits: its 8 px can wrap one more line, and
+        then it would stay."""
+        self.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded if wanted
+            else Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
     def body_height(self, w: int) -> int:
         """How high all of it is at that width."""

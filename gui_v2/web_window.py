@@ -17,7 +17,7 @@ from PySide6.QtCore import QEvent, Qt, QTimer, QUrl
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import QApplication, QStackedWidget, QVBoxLayout, QWidget
 
-from . import pixel_look
+from . import lang, pixel_look
 from .main_window import _QWIDGETSIZE_MAX, MainWindow
 from .settings import layout, load_section, save_section
 from .splash import SplashWidget
@@ -327,6 +327,7 @@ class WebWindow(MainWindow):
             QTimer.singleShot(500, self._give_up)
             return
         logging.error("window: no page, the older window opens")
+        lang.speak("en")                # the older window has no other
         older = MainWindow(mode="init")
         QApplication.instance()._wb_window = older
         older.show()

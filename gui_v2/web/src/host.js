@@ -75,6 +75,7 @@ const redraw=()=>{if(MOVE){clearTimeout(LATE);LATE=setTimeout(redraw,60)}else dr
 function push(m){const first=!READY;let look=false,hit=first;if(m.ack!=null&&m.ack>=HOLD)HOLD=0;if('block'in m)BLOCK=!!m.block;if('full'in m&&FULL!==!!m.full){FULL=!!m.full;hit=true}if(m.adv&&!WENT['md-basic']){WENT['md-basic']='md-general';hit=true}
  for(const k in m.part||{}){if(!first&&(JSON.stringify(PART[k]())!==SENT[k]||(NUM[k]||0)>((m.at||{})[k]||0)))continue;const v=m.part[k];if(k==='mirror')Object.assign(S,v);else if(k==='set'){look=true;Object.assign(S.set,v)}else S[k]=v;SENT[k]=JSON.stringify(PART[k]());hit=true}
  if(m.s){if(m.s.configs)m.s.configs=m.s.configs.map(told);Object.assign(S,m.s);hit=true}if(m.set){Object.assign(S.set,m.set);hit=hit||S.view==='settings'}if(m.in){Object.assign(S.in,m.in);hit=true}
+ if('lang'in m){speak(m.lang);document.documentElement.lang=LANG?LANG.code:'en';look=hit=true}
  if(m.checks)CHECKS.splice(0,99,...m.checks);
  if(m.d){for(const k in m.d)if(k==='schema'){Object.assign(XC,m.d[k]);if(XC.live)XC.live.at=Date.now()}else D[k]=m.d[k];if(m.d.runs)nameRuns(D.runs);if(m.d.overall)nameAll(D.overall);hit=true;S.run=clamp(S.run,0,Math.max(0,D.runs.length-1));S.srun=clamp(S.srun,0,Math.max(0,XC.runs.length-1))}
  /* how long ago each run was */

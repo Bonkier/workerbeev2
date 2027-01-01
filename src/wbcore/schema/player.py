@@ -1317,7 +1317,11 @@ class Player:
         self.report("Elite reward")
         now = self.value(F.craft_elite, 2.5)              # a toast can cover it
         got, old = {}, []
+        dead = self.m.get("dead") or [None]
+        dead = dead[1:] if dead[0] == self.m["fights"] else []
         for name, x in (("replace", 268), ("recruit", 737), ("upgrade", 1207)):
+            if name in dead:
+                continue
             if not self.at("elite_reward"):
                 return
             self.tap(x, 450, wait=.45)
@@ -1325,16 +1329,21 @@ class Player:
             im = H.grab()
             old.append(F.craft_old(im))
             got[name] = v if v and F.lit(im, (1600, 1000, 170, 40)) else None
-        seen = [v for v in (now, old[1], old[0], old[2]) if v]
+        seen = [v for v in (now, *old[1:2], *old[:1], *old[2:]) if v]
         now = max(seen, key=lambda v: (seen.count(v), -seen.index(v))) if seen else min([v for v in got.values() if v] or [0])
         got = {k: -1 if v is None else v - now for k, v in got.items()}
+        if len(dead) == 3:
+            self.say("Elite reward: none of the three can be taken")
+            self.tap(1676, 450, wait=.4)                  # Decline
+            self.press(1687, 1021, "elite_reward")
+            return
         free = self.limit() - self.m["roster"]
-        hope = free > 0 and got["recruit"] > 0 and self.m.get("known") != self.m["fights"]
+        hope = free > 0 and got.get("recruit", 0) > 0 and self.m.get("known") != self.m["fights"]
         if hope:
             got["recruit"] += 12
-        elif free <= 0 and got["recruit"] > 0:            # somebody has to leave for it
+        elif free <= 0 and got.get("recruit", 0) > 0:     # somebody has to leave for it
             got["recruit"] -= max(self.m.get("loss", 12), 8)
-        best = max(got, key=got.get)
+        best = max(got, key=lambda k: (got[k], k == "upgrade"))      # Slivers are never lost, an identity may be
         self.say(f"Elite reward at {now}: {got}, free {free} -> {best}")
         self.tap({"replace": 268, "recruit": 737, "upgrade": 1207}[best], 450, wait=.4)
         if best == "recruit" and hope:
@@ -1343,8 +1352,9 @@ class Player:
             self.save()
         self.press(1687, 1021, "elite_reward")
 
-    def best_of(self, places, tag):
-        """Clicks every place once, reads the Craftpower it leads to, and leaves the best one chosen."""
+    def best_of(self, places, tag, reward):
+        """Clicks every place once, reads the Craftpower it leads to, and leaves the best one chosen.
+        False when there is none to choose: then it goes back to the rewards, where this one is left out."""
         got = []
         for x, y in places:
             self.tap(x, y, wait=.3)
@@ -1353,12 +1363,20 @@ class Player:
                 got.append((v or 0, x, y))
         self.say(f"{tag}: {[(v, x) for v, x, _ in got]}")
         if not got:
-            raise Stuck(f"{tag}: nothing can be chosen")
+            dead = self.m.get("dead") or [None]
+            self.m["dead"] = [self.m["fights"], *(dead[1:] if dead[0] == self.m["fights"] else []), reward]
+            self.save()
+            self.tap(147, 70)
+            if self.next((tag,), 5) != "elite_reward":
+                raise Stuck(f"{tag}: nothing can be chosen")
+            self.say(f"{tag}: nothing can be chosen, another reward instead")
+            return False
         v, x, y = max(got)
         if (x, y) != got[-1][1:]:
             self.tap(x, y, wait=.4)
         if not F.lit(H.grab(), (1600, 1000, 170, 40)):    # the second click dropped it
             self.tap(x, y, wait=.4)
+        return True
 
     def on_upgrade(self, img):
         im = self.sure("upgrade")
@@ -1368,15 +1386,15 @@ class Player:
             places = [(x, 556) for x in (256, 540, 821, 1101, 1383, 1664)]
         else:
             places = [(x, y) for y in (407, 707) for x in (256, 540, 821, 1101, 1383, 1664)]
-        self.best_of([(x, y) for x, y in places if im[y - 60:y + 60, x - 60:x + 60].std() > 22], "upgrade")
-        self.press(1687, 1021, "upgrade", 3.0)
+        if self.best_of([(x, y) for x, y in places if im[y - 60:y + 60, x - 60:x + 60].std() > 22], "upgrade", "upgrade"):
+            self.press(1687, 1021, "upgrade", 3.0)
 
     def on_elite_replace(self, img):
         im = self.sure("elite_replace")
         if im is None:
             return
-        self.best_of([(x, 560) for x in (850, 1183, 1515) if im[480:600, x - 90:x + 90].std() > 22], "elite_replace")
-        self.press(1687, 1021, "elite_replace", 3.0)
+        if self.best_of([(x, 560) for x in F.incoming(im)], "elite_replace", "replace"):
+            self.press(1687, 1021, "elite_replace", 3.0)
 
     def take(self, name, places):
         """The first of these reward cards that lights Confirm up, and Confirm."""

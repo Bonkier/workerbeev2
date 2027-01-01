@@ -5,17 +5,17 @@ const defKey=()=>S.view.startsWith('stats-')&&noRuns()?'s-'+S.view:S.view==='sch
 const TALL={'md-build':1,logs:1};
 let LAST='',HOME='';
 function render(){const a=$('#app'),ov=over(),root=document.documentElement;a.className='';root.style.zoom=scale();root.style.setProperty('--z',scale());document.body.classList.toggle('jolly',jolly());document.body.classList.toggle('still',!S.set.anim);document.body.classList.toggle('wide',WORN.f!=='Pix');
- if(ov){a.innerHTML=S.view==='overlay'?vOverlay():vBefore();const b=$('.bee');if(b)b.remove();$('#over').innerHTML='';LAST=S.view;return}
- if(S.view==='loading'||S.view==='update'){a.innerHTML=vLoad();$('#over').innerHTML='';if(LAST!==S.view)CUR='upnow';LAST=S.view;snow();return}
+ if(ov){a.innerHTML=S.view==='overlay'?vOverlay():vBefore();tongue(a);const b=$('.bee');if(b)b.remove();$('#over').innerHTML='';LAST=S.view;return}
+ if(S.view==='loading'||S.view==='update'){a.innerHTML=vLoad();tongue(a);$('#over').innerHTML='';if(LAST!==S.view)CUR='upnow';LAST=S.view;snow();return}
  const id=S.view+S.floor+S.sec+(S.view==='schema'&&S.running==='schema');if(LAST&&LAST!==id&&!S.open.ask)S.open={};if(LAST!==id)CUR=NEXT||defKey()||'start';else if(NEXT)CUR=NEXT;LAST=id;
- const bar=side()||dock(),page=top()+(V[S.view]||vTitle)()+msg()+keys();a.className=bar&&S.set.tabs.toLowerCase();a.innerHTML=bar?`${bar}<div class="room">${page}</div>${tabsAt()==='Right'?winKeys():''}`:page;$('.msg').classList.toggle('tall',!!TALL[S.view]||S.open.log!=null);fitRail();fitBars();fitFaces();fitFigs();noBars();tighten();{const t=$('.msg').getBoundingClientRect().top;root.style.setProperty('--foot',Math.ceil((innerHeight-t)/zoom())+'px');root.style.setProperty('--room',Math.floor(t/zoom())+'px')}$('#over').innerHTML=sheet()+pop();noBars();
+ const bar=side()||dock(),page=top()+(V[S.view]||vTitle)()+msg()+keys();a.className=bar&&S.set.tabs.toLowerCase();a.innerHTML=bar?`${bar}<div class="room">${page}</div>${tabsAt()==='Right'?winKeys():''}`:page;tongue(a);$('.msg').classList.toggle('tall',!!TALL[S.view]||S.open.log!=null);fitRail();fitBars();fitFaces();fitFigs();noBars();tighten();{const t=$('.msg').getBoundingClientRect().top;root.style.setProperty('--foot',Math.ceil((innerHeight-t)/zoom())+'px');root.style.setProperty('--room',Math.floor(t/zoom())+'px')}$('#over').innerHTML=sheet()+pop();tongue($('#over'));noBars();
  const o=$('.pop')||$('.sheet');if(o&&!$(`[data-key="${CSS.escape(CUR)}"]`,o)){const e=$('.on[data-c],.main[data-c]',o)||$('[data-c]',o);if(e){HOME=HOME||CUR;CUR=e.dataset.key}}
  /* a box that closes gives the cursor back to where it was opened */
  if(!o&&HOME){if(!$(`[data-key="${CSS.escape(CUR)}"]`))CUR=HOME;HOME=''}
  if(NEXT){const e=$(`[data-key="${CSS.escape(NEXT)}"]`);if(e)e.scrollIntoView({block:'center'});NEXT=''}snow()}
 const BEE='.row,.menu li';
 /* a text too long for the box loses its last line or sentence */
-const fit=m=>{const max=$('.msg').classList.contains('tall')?102:50;while(m.offsetHeight>max){const t=m.textContent,i=Math.max(t.lastIndexOf('\n'),t.slice(0,-1).lastIndexOf('. ')+1);if(i<=0)break;m.textContent=t.slice(0,i).trim()}};
+const fit=m=>{const max=$('.msg').classList.contains('tall')?102:50;while(m.offsetHeight>max){const t=m.textContent,i=Math.max(t.lastIndexOf('\n'),t.slice(0,-1).lastIndexOf('. ')+1,t.slice(0,-1).lastIndexOf('\u3002')+1);if(i<=0)break;m.textContent=t.slice(0,i).trim()}};
 function setCur(el){if(S.view==='loading'||over()){const b=$('.bee');if(b)b.remove();return}if(!el)el=$('main [data-c]')||$('[data-c]');if(!el)return;$$('.cur').forEach(e=>e.classList.remove('cur'));el.classList.add('cur');CUR=el.dataset.key;
  const m=$('#msg');if(m)say(m,el.dataset.msg||(layer()?'':S.view==='dashboard'?summary():D.phrases[S.view]||runsTxt()),CUR);
  let b=$('.bee');if(!b){b=document.createElement('div');b.className='bee';document.body.append(b)}b.style.backgroundImage=`url(${src(beeArt())})`;const r=el.getBoundingClientRect(),z=zoom(),p=el.closest('.scroll'),q=p&&p.getBoundingClientRect();b.style.left=Math.round(r.left/z-36)+'px';b.style.top=Math.round((r.top+r.height/2)/z-18)+'px';b.hidden=!el.matches(BEE)||!!el.closest('.pop')||r.left/z<34||(!!q&&(r.bottom>q.bottom+4||r.top<q.top-4))||($('.pop')&&!el.closest('.pop'))||($('.sheet')&&!el.closest('.sheet'))}

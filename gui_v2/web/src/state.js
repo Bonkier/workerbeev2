@@ -3,7 +3,7 @@ const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelecto
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const clone=o=>JSON.parse(JSON.stringify(o)),F5=[1,2,3,4,5],ROM={1:'I',2:'II',3:'III',4:'IV',5:'V',6:'EX'};
 const pk=k=>D.packs[k]||k,mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
-const plural=(n,w)=>n+' '+w+(n===1?'':'s'),words=l=>l.length<2?l.join(''):l.slice(0,-1).join(', ')+' and '+l.at(-1);
+const plural=(n,w)=>n+' '+w+(n===1?'':'s'),AND=' and\u00a0',words=l=>l.length<2?l.join(''):l.slice(0,-1).join(', ')+AND+l.at(-1);
 /* pictures as object URLs: short to write, decoded once */
 const URLS={};
 const src=(kind,key)=>{const d=ART[kind]&&(key==null?ART[kind]:ART[kind][key]);if(!d)return '';const id=kind+'/'+key;if(!URLS[id]){const[h,b]=d.split(','),t=atob(b),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);URLS[id]=URL.createObjectURL(new Blob([u],{type:h.slice(5,h.indexOf(';'))}))}return URLS[id]};
@@ -14,7 +14,7 @@ const noTags=()=>Object.fromEntries(MODES.map(k=>[k,[]]));
 /* the custom runs: their sinner, what they are, and the keyword they pick gifts for */
 const RUNS=Object.fromEntries(D.runs_scripted.map(([n,e,m,k])=>[n.replace(' [Ryoshu]',''),{e,m,k}])),sheetOf=r=>Object.values(D.sheets).find(s=>s.run===r);
 const freshSwap=()=>({on:false,order:[...SWAPS],n:{'1>3':0,'2>3':0,'1>2':0}});
-function settings(){return{sec:0,checked:0,monitor:0,jolly:false,legacy:false,theme:'WorkerBee Yellow',accent:'#FFD23F',bg:'#161412',text:'#FFF6D8',font:'WorkerBee Pixel',ownfont:'',scale:0,tabs:'Top',slim:false,
+function settings(){return{sec:0,checked:0,monitor:0,jolly:false,legacy:false,theme:'WorkerBee Yellow',accent:'#FFD23F',bg:'#161412',text:'#FFF6D8',font:'WorkerBee Pixel',ownfont:'',scale:0,tabs:'Top',slim:false,lang:'Auto',
  team:'Burn',types:Object.fromEntries(D.aff.map(a=>[a,{order:[...SIN],exclude:SIN.slice(0,7)}])),
  run:'SAIKAI',teams:Object.fromEntries(Object.keys(RUNS).map(r=>[r,{order:[],exclude:r==='SAIKAI'?[]:[...sheetOf(r).exclude],kw:D.aff.includes(sheetOf(r).kw)?RUNS[r].k:sheetOf(r).kw,s3:false,heal:r==='Hollow'?'Yi Sang':sheetOf(r).heal}])),
  profile:'Safe',pauses:true,speed:100,dxgi:true,background:false,skip_ego:false,good_pc:false,debug:false,gray:false,online:true,anim:true,

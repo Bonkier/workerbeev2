@@ -7,6 +7,8 @@ import sys
 import logging
 from typing import Any
 
+from .lang import AUTO, LANGUAGES
+
 _log = logging.getLogger(__name__)
 
 
@@ -86,13 +88,13 @@ def replace_all_settings(data: dict[str, Any]) -> None:
 
 SCALES = range(50, 201, 5)      # per cent
 _LAYOUT = {"scale": (0, *SCALES), "tabs": ("Top", "Bottom", "Left", "Right"),
-           "slim": (False, True)}
+           "slim": (False, True), "lang": (AUTO, *LANGUAGES)}
 
 
 def layout() -> dict[str, Any]:
     """How the window is laid out on this PC: how big everything in it is
-    drawn (0 leaves it to the size of the window), where the tabs are, and
-    whether their column is closed to its icons."""
+    drawn (0 leaves it to the size of the window), where the tabs are,
+    whether their column is closed to its icons, and the language."""
     ui = load_section("ui")
     return {k: ui[k] if ui.get(k) in known else known[0]
             for k, known in _LAYOUT.items()}

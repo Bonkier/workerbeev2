@@ -11,7 +11,7 @@ import pytest
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QApplication
 
-from gui_v2 import presets, seasonal, settings, stats, themes, web_data, web_host
+from gui_v2 import lang, presets, seasonal, settings, stats, themes, web_data, web_host
 from tests.conftest import destroy
 
 _app = QApplication.instance() or QApplication([])
@@ -249,7 +249,7 @@ def test_the_place_of_the_tabs_is_saved(open_page):
     assert (set_(open_page)["tabs"], set_(open_page)["slim"]) == ("Top", False)
     left = {**set_(open_page), "tabs": "Left", "slim": True}
     open_page.say(("state", [1, "set", left]), ("state", [2, "set", left]))
-    assert settings.layout() == {"scale": 0, "tabs": "Left", "slim": True}
+    assert settings.layout() == {"scale": 0, "tabs": "Left", "slim": True, "lang": "Auto"}
     assert told == ["Left"]
     for wrong in ("left", "Middle", "", None, 1, ["Left"]):
         open_page.say(("state", [3, "set", {**left, "tabs": wrong, "slim": wrong or "no"}]))
@@ -257,6 +257,14 @@ def test_the_place_of_the_tabs_is_saved(open_page):
     for place in ("Right", "Bottom", "Top"):
         open_page.say(("state", [4, "set", {**left, "tabs": place}]))
         assert settings.layout()["tabs"] == told[-1] == place
+
+
+def test_another_language_comes_at_once(open_page):
+    for own, code in (("ja", "ja"), ("en", None), ("de", "de"), ("Auto", None)):
+        back = open_page.say(("state", [1, "set", {**set_(open_page), "lang": own}]))
+        assert settings.layout()["lang"] == own
+        assert (back["lang"] or {}).get("code") == code
+        assert (lang.tr("Settings") == "Settings") == (code is None)
 
 
 @pytest.mark.parametrize("saved", ({}, {"ui": {"scale": 75, "tabs": "Top", "slim": True}}))
@@ -267,7 +275,7 @@ def test_the_layout_stays_with_the_pc(open_page, saved):
     configs["theirs"].pop("ui", None)
     configs["theirs"].update(saved)
     settings._save_configs(configs)
-    mine = {"scale": 125, "tabs": "Left", "slim": False}
+    mine = {"scale": 125, "tabs": "Left", "slim": False, "lang": "ko"}
     settings.set_layout(mine)
     back = open_page.say(("act", [1, "load", "theirs"]))
     assert settings.layout() == mine
@@ -276,8 +284,8 @@ def test_the_layout_stays_with_the_pc(open_page, saved):
 
 def test_a_layout_nobody_offers_counts_as_none():
     for wrong in ("150", 151, 1000, None, [100]):
-        settings.save_section("ui", {"scale": wrong, "tabs": wrong, "slim": wrong})
-        assert settings.layout() == {"scale": 0, "tabs": "Top", "slim": False}
+        settings.save_section("ui", {"scale": wrong, "tabs": wrong, "slim": wrong, "lang": wrong})
+        assert settings.layout() == {"scale": 0, "tabs": "Top", "slim": False, "lang": "Auto"}
 
 
 def test_back_to_a_fresh_install(open_page):
@@ -288,7 +296,7 @@ def test_back_to_a_fresh_install(open_page):
     open_page.say(("state", [1, "mirror", m]), ("act", [2, "save", "kept"]))
     back = open_page.say(("act", [3, "defaults", ""]))
     assert back["part"]["mirror"]["runs"] == 1
-    assert settings.layout() == {"scale": 0, "tabs": "Top", "slim": False}
+    assert settings.layout() == {"scale": 0, "tabs": "Top", "slim": False, "lang": "Auto"}
     assert [c["n"] for c in back["s"]["configs"]] == ["kept"]
     assert settings.load_section("discord") == {"channel_id": "1"}
 

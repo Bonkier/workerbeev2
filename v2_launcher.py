@@ -152,9 +152,11 @@ def main() -> int:
 
     from PySide6.QtWidgets import QApplication
 
-    from gui_v2 import web_window
+    from gui_v2 import lang, web_window
     web_window.prepare()
     app = QApplication(sys.argv)
+    if web_window.usable():         # the older window is only there in English
+        lang.speak()
     # Load the saved theme before building the QSS so splash + the rest
     # open in the chosen theme.
     try:

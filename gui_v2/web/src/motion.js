@@ -9,7 +9,7 @@ const along=(ax,l)=>l.map(v=>({transform:`translate${ax}(${v}px)`}));
 /* a new tip slides up into its box; a number being turned up only changes */
 const RISE=[40,22,10,4,0],bare=t=>t.replace(/\d+[a-z]*/gi,'#').replace(/[#\s]+/g,' ').replace(/s\b/g,'');
 let SAID={k:'',t:''};
-function say(m,t,k){const o=SAID;SAID={k,t};m.textContent=t;fit(m);if(t&&t!==o.t&&!(o.k===k&&bare(o.t)===bare(t))&&moving())steps(m,along('Y',RISE),130)}
+function say(m,t,k){const o=SAID;SAID={k,t};m.textContent=T(t);fit(m);if(t&&t!==o.t&&!(o.k===k&&bare(o.t)===bare(t))&&moving())steps(m,along('Y',RISE),130)}
 /* the page left goes out on one side, the page opened comes in on the other */
 const SUBS=['md-basic','md-general','md-build','md-floors','md-hunt','stats-runs','stats-overall'],PAN=220,LIFT=130;
 const shown=()=>({v:S.view,tab:TABS.findIndex(t=>t[0]===tabOf()),sub:SUBS.indexOf(S.view),fl:S.floor,sec:SECS.findIndex(s=>s[0]===S.sec),pane:S.view==='settings'?S.set.sec:S.view==='help'?S.help:0,kw:D.keywords.indexOf(S.view==='md-hunt'?S.huntKw:S.tagKw)});

@@ -28,6 +28,7 @@ from PySide6.QtWidgets import QWidget
 
 from . import pixel_look as px
 from . import seasonal
+from .lang import tr
 from .theme import Colors, Fonts
 
 _LOGICAL_W, _LOGICAL_H = 1920.0, 1080.0
@@ -407,16 +408,18 @@ class _PixelHud:
         lk, tale = px.look(), ov._tale
         target = ("%d, %d" % (int(ov._target[0]), int(ov._target[1]))
                   if ov._target else "-")
-        rows = [("Phase", tale.phase)] + tale.more() + [
+        rows = [("Phase", tr(tale.phase))] + tale.more() + [
             ("Target", target),
-            ("Path tracer", "On" if ov._show_path else "Off"),
+            ("Path tracer", tr("On" if ov._show_path else "Off")),
             ("Run time", "-" if ov._run_start is None
              else ov._fmt_elapsed(time.time() - ov._run_start))]
         need = _number(tale.schema.get("need") or 0)
         art = px.pack_key(tale.pack) if tale.kind == "md" else None
-        parts = (ov._panel_alpha(), tale.run_text(ov._run),
-                 tuple(tale.honey()), art, tuple(tale.heads()), need,
-                 tuple(rows), tuple(ov._actions), self._slide)
+        parts = (ov._panel_alpha(), tr(tale.run_text(ov._run)),
+                 tuple(tale.honey()), art,
+                 tuple((tr(text), tone) for text, tone in tale.heads()), need,
+                 tuple((tr(label), value) for label, value in rows),
+                 tuple(ov._actions), self._slide)
         key = (lk.key, self.scale, parts)
         if key != self._box_key:
             self._box_key = key
@@ -475,7 +478,7 @@ class _PixelHud:
             if need and i == len(lines) - 1:
                 # What the next fight asks for, beside what the team has.
                 for word in ("recommended", "rec."):
-                    text = "%s %s" % (word, "{:,}".format(need))
+                    text = "%s %s" % (tr(word), "{:,}".format(need))
                     if end + 10 + px.width(plain, text) <= self.WIDE - pad:
                         px.draw_text(p, end + 10, y, text, plain, m)
                         break
@@ -486,7 +489,7 @@ class _PixelHud:
             px.draw_text(p, value_x, y, px.elide(
                 value, plain, self.WIDE - pad - value_x), plain, w)
             y += 24
-        px.draw_text(p, pad, log_y, "Recent", plain, m)
+        px.draw_text(p, pad, log_y, tr("Recent"), plain, m)
         p.setClipRect(QRect(pad, log_y + 24, inner, 120))
         for i, line in enumerate(log):
             px.draw_text(p, pad, log_y + 24 + 24 * i + slide,
@@ -502,20 +505,21 @@ class _PixelHud:
         if key != self._note_key:
             self._note_key = key
             font, s = lk.font(20), self.scale
+            hold, end = tr("Pause"), tr("Stop")
             wide = (12 + px.key_width(lk, pause) + 8
-                    + round(px.width(font, "Pause ")) + 16
+                    + round(px.width(font, hold + " ")) + 16
                     + px.key_width(lk, stop) + 8
-                    + round(px.width(font, "Stop")) + 12)
+                    + round(px.width(font, end)) + 12)
             img = QImage(round(wide * s), round(40 * s),
                          QImage.Format.Format_ARGB32_Premultiplied)
             img.setDevicePixelRatio(s)
             img.fill(lk.colour("k", ov._panel_alpha()))
             p = QPainter(img)
             x = 12 + px.draw_key(p, lk, 12, 6, pause) + 8
-            px.draw_text(p, x, 7, "Pause", font, lk.colour("w"))
-            x += round(px.width(font, "Pause ")) + 16
+            px.draw_text(p, x, 7, hold, font, lk.colour("w"))
+            x += round(px.width(font, hold + " ")) + 16
             x += px.draw_key(p, lk, x, 6, stop) + 8
-            px.draw_text(p, x, 7, "Stop", font, lk.colour("w"))
+            px.draw_text(p, x, 7, end, font, lk.colour("w"))
             p.end()
             self._note = img
         note, s = self._note, self.scale
@@ -563,7 +567,7 @@ class _PixelHud:
                     ("bee", sheet, column, row, wide, flip), bee))
         if fly.say:
             out.append(self._words(lk, x + (50 if lk.season else 42), y - 14,
-                                   fly.say, fly.loudness()))
+                                   tr(fly.say), fly.loudness()))
         return out
 
     @staticmethod

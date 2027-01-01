@@ -44,6 +44,9 @@ READERS = {
     "report": [("failed", F.failed)],
     "start_team": [("start", F.start)],
     "boss_reward4": [("rewards", F.rewards)],
+    "elite_reward": [("craft", F.craft_elite), ("before", F.craft_old)],
+    "elite_replace": [("craft", F.craft_elite), ("before", F.craft_old),
+                      ("places", F.incoming)],
     "lobby": [("paused", F.paused), ("standing", M.standing)],
 }
 
@@ -108,6 +111,26 @@ def through(im, w):
 def test_a_picture_reads_as_stored(name):
     got = readings(picture(name))
     assert near(WANT[name], got), (name, got)
+
+
+def offering(n):
+    """The replacement after an Elite with `n` identities on offer: they stand
+    around the same middle, 333 apart."""
+    im = picture("elite_replace")
+    cards = [im[340:830, 850 + 333 * i - 160:850 + 333 * i + 160].copy() for i in range(3)]
+    im[340:830, 680:1690] = im[340:830, 1691:1692]
+    for i in range(n):
+        x = round(1183 + 333 * (i - (n - 1) / 2))
+        im[340:830, x - 160:x + 160] = cards[i]
+    return im
+
+
+@pytest.mark.parametrize("n, places", [
+    (1, [1183]), (2, [1016, 1350]), (3, [850, 1183, 1516])])
+@pytest.mark.parametrize("width", [2560, 1920, 1600, 1280])
+def test_where_the_identities_on_offer_stand(n, places, width):
+    im = L.old(H.full(through(offering(n), width)))[0]
+    assert V.screen(im) == "elite_replace" and F.incoming(im) == places
 
 
 @pytest.mark.parametrize("width", [2560, 1600, 1280])

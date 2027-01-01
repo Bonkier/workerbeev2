@@ -55,6 +55,7 @@ datas = [
      "wbcore/utils/movement"),
     ("gui_v2/web/index.html", "gui_v2/web"),
     ("gui_v2/web/art.js", "gui_v2/web"),
+    ("gui_v2/lang/*.json", "gui_v2/lang"),
 ]
 
 binaries = [

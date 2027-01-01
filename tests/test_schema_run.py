@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 import pytest
 
-from tests.test_schema_screens import picture, through
+from tests.test_schema_screens import offering, picture, through
 from wbcore.schema import hands as H
 from wbcore.schema import memory, session
 from wbcore.schema import player as P
@@ -446,6 +446,47 @@ def test_a_reward_is_taken_wherever_it_stands(play, at, then, window):
     out = play(game, {"upto": 1}, PLAYED)
     assert game.way == [at, then, "map schema 2", "gear", "give up", "result", "lobby"]
     assert not out.over and out.pictures == [] and out.notices == []
+
+
+def _with_confirm(im):
+    """The same screen once something is chosen: Confirm is lit."""
+    im = im.copy()
+    im[960:1070, 1560:1830] = shot("elite_reward")[960:1070, 1560:1830]
+    return im
+
+
+@pytest.mark.parametrize("n", [1, 2, 3])
+def test_an_identity_is_chosen_however_many_are_on_offer(play, monkeypatch, n):
+    monkeypatch.setitem(_PICTURES, "offer", offering(n))
+    monkeypatch.setitem(_PICTURES, "chosen", _with_confirm(offering(n)))
+    card = [(round(1183 + 333 * (i - (n - 1) / 2)), 560, 120, "chosen") for i in range(n)]
+    states = {**WON, "offer": ("offer", card, None),
+              "chosen": ("chosen", card + [(1687, 1021, 60, "map schema 2")], None)}
+    game = Game(states, "offer")
+    out = play(game, {"upto": 1}, PLAYED)
+    assert game.way[-5:] == ["map schema 2", "gear", "give up", "result", "lobby"]
+    assert not out.over and out.pictures == [] and out.notices == []
+
+
+def test_a_reward_that_leads_nowhere_gives_way_to_another(play):
+    """Nothing can be chosen there: back to the rewards, and not that one again."""
+    states = {**WON, "offer": ("elite_replace", [(147, 70, 60, "rewards")], None),
+              "rewards": ("elite_reward", [(268, 450, 150, "offer"),
+                                           (1687, 1021, 60, "map schema 2")], None)}
+    game = Game(states, "offer")
+    out = play(game, {"upto": 1}, PLAYED)
+    assert game.way == ["offer", "rewards", "map schema 2", "gear", "give up",
+                        "result", "lobby"]
+    assert not out.over and out.pictures == [] and out.notices == []
+
+
+def test_slivers_go_before_an_identity_that_brings_nothing(play):
+    states = {**WON, "rewards": ("elite_reward", [(1687, 1021, 60, "map schema 2")], None)}
+    game = Game(states, "rewards")
+    play(game, {"upto": 1}, PLAYED)
+    x = [x for s, x, y in game.clicks if s == "rewards" and y < 900]
+    near = [min((268, 737, 1207), key=lambda a: abs(a - b)) for b in x]
+    assert near == [268, 737, 1207, 1207]
 
 
 EGO = {**WON, "ego": ("pack_ego_only", [(1745, 985, 60, "map schema 2")], None),

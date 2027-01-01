@@ -335,6 +335,13 @@ def craft_old(img):
     return int(s) if s.isdigit() else None
 
 
+def incoming(img):
+    """Where the identities on offer stand after an Elite: three around the middle, or two or one when the Sinner has no more left."""
+    art = [img[480:600, x - 25:x + 25].std() > 12 for x in (850, 1017, 1183, 1350, 1515)]
+    n = 2 if art[1] or art[3] else 3 if art[0] or art[4] else 1
+    return [round(1183 + 333 * (i - (n - 1) / 2)) for i in range(n)]
+
+
 TEMPTATION = (417, 787, 1158)
 
 

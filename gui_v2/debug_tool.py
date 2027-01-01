@@ -385,9 +385,12 @@ class DebugTool(_Window):
             text = "One thing to look at." if len(bad) == 1 else "%d things to look at." % len(bad)
             fixable = sum(self._fixes(row) for row in bad)
             if fixable and not self._can:
-                text += " After a restart as administrator, WorkerBee can fix %s." % (
-                    "it" if len(bad) == 1 else "all of them" if fixable == len(bad)
-                    else "%d of them" % fixable)
+                text += (" After a restart as administrator, WorkerBee can fix it."
+                         if len(bad) == 1 else
+                         " After a restart as administrator, WorkerBee can fix all of them."
+                         if fixable == len(bad) else
+                         " After a restart as administrator, WorkerBee can fix %d of them."
+                         % fixable)
             elif fixable:
                 text += (" Press the button to fix it." if len(bad) == 1 else
                          " The ones with a button can be fixed right here.")

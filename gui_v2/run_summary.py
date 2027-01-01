@@ -46,7 +46,7 @@ def _join(names, empty="None", limit=6):
     if not names:
         return empty
     if len(names) > limit:
-        return ", ".join(names[:limit]) + " +%d more" % (len(names) - limit)
+        return ", ".join(names[:limit]) + " +%d" % (len(names) - limit)
     return ", ".join(names)
 
 
@@ -272,7 +272,7 @@ def _thrill_market(md, slot):
             if not isinstance(wanted.get(name), range):
                 wanted.setdefault(name, []).append(int(floor))
     if wanted:
-        bits.append("With all of that done, buys %s." % ", ".join(
+        bits.append("With all of that done, buys %s." % "; ".join(
             "%s on %s" % (name, "every floor" if isinstance(on, range)
                           else floors_phrase(on)) for name, on in wanted.items()))
     return " ".join(bits or ["Heals."])

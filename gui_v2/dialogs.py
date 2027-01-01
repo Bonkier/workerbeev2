@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import pixel_look as px
+from .lang import tr
 from .theme import Colors, Sizing
 from .widgets import GhostButton, PrimaryButton
 
@@ -66,7 +67,7 @@ class FramelessDialog(QDialog):
         col.addLayout(head)
         self._cross = px.CloseButton(self._frame, self._look)
         self._cross.setObjectName("titleBarBtnClose")
-        self._cross.setToolTip("Close")
+        self._cross.setToolTip(tr("Close"))
         self._cross.clicked.connect(self.reject)
         self._main = None
         self.body = col
@@ -74,23 +75,30 @@ class FramelessDialog(QDialog):
     def _foot(self, *buttons, note: str | None = None) -> list:
         """The last row: the buttons (text, what a click calls, whether it
         is the main one), at the right with a note before them, or at the
-        left without one."""
+        left without one. Where long words leave it hardly any room, the
+        note goes above them."""
         self.body.addSpacing(6)
         row = QHBoxLayout()
         row.setSpacing(10)
-        if note:
-            words = px.Words(note, self._frame, tone="m", lk=self._look)
-            row.addWidget(words, 1, Qt.AlignmentFlag.AlignVCenter)
-        elif note is not None:
-            row.addStretch(1)
         out = []
         for text, call, main in buttons:
             b = px.Button(text, self._frame, main, self._look)
             b.clicked.connect(call)
             if main:
                 self._main = b
-            row.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
             out.append(b)
+        if note:
+            words = px.Words(note, self._frame, tone="m", lk=self._look)
+            room = 828 - sum(b.sizeHint().width() + 10 for b in out)
+            if room < 60 or len(words.lines(room)) > 4:
+                self.body.addWidget(words)
+                note = ""
+            else:
+                row.addWidget(words, 1, Qt.AlignmentFlag.AlignVCenter)
+        if note == "":
+            row.addStretch(1)
+        for b in out:
+            row.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
         if note is None:
             row.addStretch(1)
         self.body.addLayout(row)
@@ -209,7 +217,9 @@ class NoticeDialog(FramelessDialog):
         box.set_body(host)
         # As high as the text, up to twenty lines or the screen's end.
         most = min(24 * 20 + 24, self._room().height() - 180)
-        box.setFixedHeight(min(box.body_height(inside), most))
+        high = box.body_height(inside)
+        box.set_bar(high > most)
+        box.setFixedHeight(min(high, most))
         self.body.addWidget(box)
         self._copy, _ = self._foot(("Copy", self._on_copy, False),
                                    ("OK", self.accept, True), note="")
